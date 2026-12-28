@@ -29,7 +29,7 @@ object OfflineReflexEngine {
                 ReflexIntent("flashlight", argInt = 1, speakReply = "Flashlight on.")
             text.contains("flashlight off") || text.contains("torch off") || text == "light off" ->
                 ReflexIntent("flashlight", argInt = 0, speakReply = "Flashlight off.")
-            text.contains("max volume") || text.contains("full volume") ->
+            text.contains("max volume") || text.contains("volume max") || text.contains("full volume") || text.contains("volume full") ->
                 ReflexIntent("volume", argStr = "media", argInt = 100, speakReply = "Volume at 100 percent.")
             text.contains("mute") && text.contains("volume") ->
                 ReflexIntent("volume", argStr = "media", argInt = 0, speakReply = "Volume muted.")
@@ -39,7 +39,7 @@ object OfflineReflexEngine {
                 ReflexIntent("volume", argStr = "media", deltaInt = -20, speakReply = "Volume down.")
             text.contains("volume") && num != null ->
                 ReflexIntent("volume", argStr = "media", argInt = num.coerceIn(0, 100), speakReply = "Volume set to ${num.coerceIn(0, 100)} percent.")
-            text.contains("max brightness") || text.contains("full brightness") ->
+            text.contains("max brightness") || text.contains("brightness max") || text.contains("full brightness") || text.contains("brightness full") ->
                 ReflexIntent("brightness", argInt = 100, speakReply = "Brightness at 100 percent.")
             text.contains("brightness up") || text.contains("brighter") ->
                 ReflexIntent("brightness", deltaInt = 20, speakReply = "Brightness up.")
