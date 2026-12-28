@@ -30,7 +30,10 @@ import subprocess
 import sys
 import threading
 import time
+import hashlib
 import urllib.parse
+import urllib.request
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -933,7 +936,6 @@ refreshLog();
 
         if path == "/api/update_check":
             try:
-                import urllib.request
                 with urllib.request.urlopen("https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json", timeout=8) as r:
                     info = json.loads(r.read().decode("utf-8"))
                 self._send_json({"ok": True, "current": "5.1.0", "updateAvailable": int(info.get("versionCode", 0)) > 510, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
@@ -955,12 +957,10 @@ refreshLog();
         if path == "/api/tasks":
             self._send_json({"ok": True, "tasks": STATE.task_queue}); return
         if path == "/api/pair_info":
-            import hashlib
             fp = hashlib.sha256(TOKEN.encode("utf-8")).hexdigest()[:12]
             self._send_json({"ok": True, "scheme": f"lumendesk://pair?port={PORT}&host=127.0.0.1&fp={fp}", "port": PORT, "tokenFingerprint": fp}); return
         if path == "/api/ollama":
             try:
-                import urllib.request
                 with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3) as r:
                     d = json.loads(r.read().decode("utf-8"))
                 self._send_json({"ok": True, "models": [m.get("name") for m in d.get("models", [])]})
@@ -1231,7 +1231,6 @@ refreshLog();
 
 def _is_already_running(port: int) -> bool:
     try:
-        import urllib.request
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=0.9) as r:
             return r.status == 200 and b"LumenDesk" in r.read()
     except Exception:

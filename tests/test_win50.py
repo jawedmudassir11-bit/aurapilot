@@ -18,7 +18,25 @@ def test_safety_gate_and_audit():
     assert len(win.STATE.audit_log) == 1
     assert len(win.STATE.timeline) == 1
 
+def test_live_http_health_and_studio():
+    import json, threading, urllib.request
+    srv = win.ThreadingHTTPServer(("127.0.0.1", 0), win.AuraHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
+            body = json.loads(r.read().decode("utf-8"))
+            assert body["ok"] is True and body["version"] == "5.1.0"
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
+            html = r.read().decode("utf-8")
+            assert "Lumen" in html and "5.1.0" in html
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
 if __name__ == "__main__":
     test_privacy_shield()
     test_safety_gate_and_audit()
+    test_live_http_health_and_studio()
     print("test_win50 OK")
