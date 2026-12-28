@@ -14,6 +14,9 @@
   let batchResults = [];
   let batchFlushTimer = null;
   let lastLiveMeta = null;
+  let lastWatchSentAt = 0;
+  let watchTimer = null;
+  let watchBusy = false;
   let contextDead = false;
 
   function send(msg) {
@@ -115,7 +118,8 @@
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
       <span class="ap-title">AuraPilot</span>
-      <button id="ap-live" title="Toggle interactive Live Viewport">Live</button>
+      <button id="ap-live" title="Toggle interactive Live Viewport (Alt+L)">Live</button>
+      <button id="ap-watch" title="Motion-triggered Watch Live: auto-sends frame when screen changes">Watch</button>
       <button id="ap-tools" title="Paste tool prompt into chat (Alt+A)">Tools</button>
       <button id="ap-snap" title="Attach live screenshot to chat">Snap</button>
       <button id="ap-auto" title="Toggle Auto-Run for new AI tool blocks">Auto ON</button>
@@ -124,6 +128,20 @@
     document.body.appendChild(dockEl);
 
     dockEl.querySelector("#ap-live").onclick = () => toggleLivePanel();
+
+    const watchBtn = dockEl.querySelector("#ap-watch");
+    const syncWatchBtn = () => {
+      watchBtn.textContent = cfg.watchLive ? "Watch ON" : "Watch";
+      watchBtn.className = cfg.watchLive ? "ap-auto-on" : "";
+    };
+    syncWatchBtn();
+    watchBtn.onclick = async () => {
+      cfg.watchLive = !cfg.watchLive;
+      await send({ type: "SAVE_CONFIG", payload: { watchLive: cfg.watchLive } });
+      syncWatchBtn();
+      syncWatchLoop();
+      updateDockStatus(cfg.watchLive ? `Watch Live ON (≥${cfg.watchThreshold || 8}%)` : "Watch Live OFF", true);
+    };
 
     dockEl.querySelector("#ap-tools").onclick = async () => {
       if (!toolPrompt) {
@@ -492,6 +510,28 @@
     }
   }
 
+  function syncWatchLoop() {
+    if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+    if (!cfg.watchLive || contextDead) return;
+    watchTimer = setInterval(async () => {
+      if (!cfg.watchLive || watchBusy || contextDead) return;
+      const now = Date.now();
+      if (now - lastWatchSentAt < 6000) return; // avoid flooding chat
+      watchBusy = true;
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 1024, quality: 0.65 });
+      watchBusy = false;
+      if (!res.ok || !res.result?.imageBase64) return;
+      const diff = Number(res.result.frameDiffPct || 0);
+      const thr = Number(cfg.watchThreshold || 8);
+      if (diff >= thr) {
+        lastWatchSentAt = now;
+        attachImageToChat(res.result.imageBase64);
+        insertTextIntoChat(`AuraPilot Watch Live update (motion Δ${diff}%). What changed or what should we do next?`, false);
+        updateDockStatus(`Motion Δ${diff}% → queued`, true);
+      }
+    }, 2200);
+  }
+
   async function init() {
     const res = await send({ type: "GET_CONFIG" });
     if (res.ok) {
@@ -501,6 +541,7 @@
     if (cfg.enabledSites && cfg.enabledSites[HOST] === false) return;
 
     createDock();
+    syncWatchLoop();
     scanCodeBlocks(true);
 
     let scanTimer = null;
@@ -534,6 +575,12 @@
         autoBtn.textContent = cfg.autoRun ? "Auto ON" : "Ask";
         autoBtn.className = cfg.autoRun ? "ap-auto-on" : "";
       }
+      const watchBtn = dockEl?.querySelector("#ap-watch");
+      if (watchBtn) {
+        watchBtn.textContent = cfg.watchLive ? "Watch ON" : "Watch";
+        watchBtn.className = cfg.watchLive ? "ap-auto-on" : "";
+      }
+      syncWatchLoop();
       refreshHealth();
     }
   });

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "AuraPilot Bridge — Universal AI Computer Control",
   "short_name": "AuraPilot",
-  "version": "1.2.0",
-  "description": "Connect Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, and AI Studio to AuraPilot with an interactive Live Viewport, full mouse/keyboard/Game Mode control, FastClient (Minecraft) support, and auto-vision loop.",
+  "version": "1.3.0",
+  "description": "Vision Hub for AuraPilot: switch between Browser AI Watch Live (motion-triggered), AI Studio Live + Mic Reflex, standalone Gemini/Groq/OpenRouter/OpenAI/Ollama/LM Studio loops, Direct Live Viewport, and Desktop MCP.",
   "permissions": [
     "storage",
     "activeTab",

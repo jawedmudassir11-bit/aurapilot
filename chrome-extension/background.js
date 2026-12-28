@@ -8,6 +8,9 @@ const DEFAULT_CONFIG = {
   autoRun: true,           // Active loop when user installs & configures
   autoSendResult: true,    // Sends results/screenshots back cleanly after batch finishes
   showDock: true,
+  visionMode: "browser_watch",
+  watchLive: false,
+  watchThreshold: 8,
   liveOpen: false,
   liveFPS: 2,
   selectedDisplayId: null,
@@ -180,6 +183,7 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "game_sequence": result = await callAuraPilot("POST", "/api/game/sequence", args); break;
     case "game_release_all": result = await callAuraPilot("POST", "/api/game/release_all", {}); break;
     case "speak": result = await callAuraPilot("POST", "/api/voice/speak", args); break;
+    case "voice_listen": result = await callAuraPilot("POST", "/api/voice/listen", { on: args.on !== false }); break;
     case "voice_latest": result = await callAuraPilot("GET", `/api/voice/latest?pop=${args.pop ? "true" : "false"}`); break;
     case "glow": result = await callAuraPilot("POST", "/api/glow", args); break;
     case "session": result = await callAuraPilot("POST", "/api/session", args); break;

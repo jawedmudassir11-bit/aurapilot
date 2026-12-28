@@ -18,6 +18,34 @@
   </header>
 
   <section class="card">
+    <h2>Vision Hub Switcher (9 Modes)</h2>
+    <div class="row">
+      <select id="visionModeSelect" style="flex:1;background:rgba(3,8,20,0.95);border:1px solid var(--border);border-radius:7px;padding:6px;color:var(--text);font-size:11px;">
+        <option value="browser_watch">1. Browser AI + Watch Live (Motion)</option>
+        <option value="aistudio_live">2. AI Studio Live Screen Share + Mic</option>
+        <option value="reflex">3. Instant Reflex (&lt;10ms Local Only)</option>
+        <option value="gemini">4. Standalone Gemini Vision Loop</option>
+        <option value="groq">5. Ultra-Fast Groq Vision Loop</option>
+        <option value="openrouter">6. OpenRouter Multi-Model Loop</option>
+        <option value="ollama">7. Ollama Offline Local Vision</option>
+        <option value="lmstudio">8. LM Studio Offline Local Vision</option>
+        <option value="hybrid">9. Hybrid Smart Auto-Router</option>
+      </select>
+      <button id="launchModeBtn" class="primary">Use</button>
+    </div>
+    <div id="modeHint" class="hint">Switch seamlessly between browser AIs, free live share, offline models, and cloud loops.</div>
+    <label class="toggle">
+      <span>Watch Live (Auto-send on motion ≥ <span id="watchThrVal">8</span>%)</span>
+      <input id="watchLiveChk" type="checkbox" />
+    </label>
+    <input id="watchThrRange" type="range" min="2" max="35" value="8" style="width:100%;" />
+    <div class="grid">
+      <button id="openAiStudioBtn">AI Studio Live + Mic</button>
+      <button id="voiceMicBtn">Toggle Voice Mic</button>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Live Viewport (Click / Right-Click / Scroll)</h2>
     <div style="position:relative;background:#02050c;border-radius:8px;overflow:hidden;border:1px solid rgba(0,217,255,0.3);min-height:150px;display:flex;align-items:center;justify-content:center;">
       <img id="livePreview" alt="Live Viewport" style="width:100%;height:auto;display:block;cursor:crosshair;" />
