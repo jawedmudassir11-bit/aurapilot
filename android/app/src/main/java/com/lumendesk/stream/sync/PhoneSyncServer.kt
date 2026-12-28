@@ -6,6 +6,7 @@ import android.content.Context
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
 import com.lumendesk.stream.device.DeviceControlEngine
 import com.lumendesk.stream.ui.StreamState
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -127,10 +128,12 @@ class PhoneSyncServer(
                         val dc = DeviceControlEngine(context)
                         val res = when (obj.optString("type")) {
                             "tap" -> {
-                                val ok = LumenAccessibilityService.instance?.tapNormalized(
-                                    obj.optDouble("nx", 0.5).toFloat(),
-                                    obj.optDouble("ny", 0.5).toFloat()
-                                )?.first ?: false
+                                val ok = runBlocking {
+                                    LumenAccessibilityService.instance?.tapNormalized(
+                                        obj.optDouble("nx", 0.5).toFloat(),
+                                        obj.optDouble("ny", 0.5).toFloat()
+                                    )?.first ?: false
+                                }
                                 JSONObject().put("ok", ok)
                             }
                             "volume" -> dc.setVolume("media", obj.optInt("levelPct", 60), null)
