@@ -227,8 +227,10 @@ let userBubble = null;
 let modelBubble = null;
 
 function setStatus(text, state = "idle") {
-  $("statusText").textContent = text;
-  $("statusOrb").className = "orb" + (state === "live" ? " live" : state === "connecting" ? " connecting" : state === "err" ? " err" : "");
+  const txt = $("statusText");
+  if (txt) txt.textContent = text;
+  const orb = $("statusOrb");
+  if (orb) orb.className = "orb" + (state === "live" ? " live" : state === "connecting" ? " connecting" : state === "err" ? " err" : "");
 }
 
 function addMsg(cls, text) {
@@ -917,4 +919,4 @@ $("reflexForm").onsubmit = async (e) => {
 
 window.addEventListener("beforeunload", () => stopLive(false));
 
-loadInitialConfig().then(() => previewPump());
+loadInitialConfig().catch((e) => setStatus(String(e.message || e), "err")).finally(() => previewPump());

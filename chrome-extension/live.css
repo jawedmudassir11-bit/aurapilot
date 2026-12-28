@@ -20,6 +20,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   height: 100vh;
+  max-height: 100vh;
   overflow: hidden;
   background: radial-gradient(ellipse 65% 45% at 75% -5%, rgba(33, 216, 247, 0.10), transparent 60%),
               radial-gradient(ellipse 60% 45% at 15% 105%, rgba(56, 97, 232, 0.14), transparent 62%),
@@ -43,6 +44,10 @@ body {
   backdrop-filter: blur(26px);
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.orb { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.28); flex-shrink: 0; transition: background 0.2s; }
+.orb.live { background: var(--ok); }
+.orb.connecting { background: #ffd60a; }
+.orb.err { background: var(--danger); }
 .ld-mark { width: 24px; height: 24px; flex-shrink: 0; }
 .wordmark { font-size: 16px; font-weight: 700; letter-spacing: -0.4px; }
 .wordmark.sm { font-size: 15px; }
@@ -79,12 +84,13 @@ button.xs { padding: 4px 10px; font-size: 11px; }
 
 /* Spacious main stage */
 .stage {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: 16px;
-  padding: 16px 20px 18px;
+  padding: 14px 18px 16px;
 }
 @media (max-width: 900px) {
   body { height: auto; overflow: auto; }
@@ -93,17 +99,18 @@ button.xs { padding: 4px 10px; font-size: 11px; }
 
 .viewport-col {
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
 }
 .screen-wrap {
   position: relative;
   width: 100%;
-  flex: 1;
-  min-height: 280px;
+  flex: 1 1 0;
+  min-height: 0;
   border-radius: 22px;
   background: var(--bg-deep);
   border: 1px solid var(--border);
@@ -117,6 +124,7 @@ button.xs { padding: 4px 10px; font-size: 11px; }
   max-height: 100%;
   width: auto;
   height: auto;
+  object-fit: contain;
   display: none;
   cursor: crosshair;
   user-select: none;
