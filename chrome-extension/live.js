@@ -2,12 +2,13 @@
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
 // playback + direct real-time AuraPilot macOS function calling (zero chat screenshot spam!).
 
-const SYSTEM_INSTRUCTION = `You are LumenDesk Live, a precision real-time voice and screen-control assistant connected directly to the user's Mac or Windows desktop via live video streaming and LumenDesk tools.
-- You ARE receiving a continuous live video stream of the user's screen right now with a labeled **10x10 Precision Grid** (columns **A–J** = 0.05..0.95, rows **1–10** = 0.05..0.95).
-- PRECISION CLICKING PROTOCOL: Before clicking small buttons, icons, links, or form inputs, call \`zoom_crop(nx, ny)\` to inspect a **3× magnified reticle crop** centered on your target coordinates! If the crosshair is slightly off, adjust \`nx/ny\` and then click with the exact verified coordinates.
-- You can pass \`nx, ny\` (0..1), \`gridCell\` ("E5"), or \`gridX, gridY\` (0..100). Always preserve the current displayId automatically.
+const SYSTEM_INSTRUCTION = `You are LumenDesk Live, a real-time voice and screen-control assistant with DIRECT live control over the user's Mac or Windows desktop through the attached LumenDesk function tools.
+- CRITICAL: You CAN see the user's live screen continuously AND you CAN move the mouse, trace circles, click, drag, scroll, type, press keys, and open apps using your attached tools. NEVER say "I am unable to move your mouse" or "I can't control your desktop" — ALWAYS call the matching tool immediately!
+- If the user asks to move the mouse in a circle, wave the cursor, or test mouse movement, call \`move_circle\` immediately!
+- You receive a continuous live video stream with a labeled **10x10 Precision Grid** (columns **A–J**, rows **1–10**).
+- For small buttons/icons/links, call \`zoom_crop(nx, ny)\` first to inspect a **3× magnified reticle crop**, adjust if needed, then call \`click(nx, ny)\`.
 - Keep spoken replies concise, natural, and direct.
-- Prefer \`reflex\` for instant simple actions (copy, paste, undo, save, new tab, close tab, aura on/off, scroll up/down).`;
+- Prefer \`reflex\` for instant actions (copy, paste, undo, save, new tab, close tab, scroll up/down, open Safari, aura on/off).`;
 
 const TOOL_DECLARATIONS = [
   {
@@ -17,6 +18,19 @@ const TOOL_DECLARATIONS = [
       type: "OBJECT",
       properties: { command: { type: "STRING", description: "Short natural-language action command." } },
       required: ["command"]
+    }
+  },
+  {
+    name: "move_circle",
+    description: "Smoothly move the mouse cursor in a visible circle on the user's desktop (great for cursor demos/tests).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        radius: { type: "NUMBER", description: "Circle radius as fraction of screen width (default 0.12)." },
+        loops: { type: "INTEGER", description: "Number of circles (default 1)." },
+        center_nx: { type: "NUMBER", description: "Center horizontal coord 0..1 (default 0.5)." },
+        center_ny: { type: "NUMBER", description: "Center vertical coord 0..1 (default 0.5)." }
+      }
     }
   },
   {
@@ -610,6 +624,8 @@ function startVideoStream() {
       } catch (_) {}
     }
     const fps = Math.max(0.25, Math.min(2.5, Number($("fpsSel").value || 1)));
+    const fc = $("frameCounter");
+    if (fc) { fc.style.display = "inline"; fc.textContent = `${framesSent} sent`; }
     videoTimer = setTimeout(sendFrame, Math.round(1000 / fps));
   };
   sendFrame();
@@ -625,6 +641,25 @@ async function executeAuraTool(name, args = {}) {
   let res;
   switch (name) {
     case "reflex": res = await apFetch("POST", "/api/reflex", { command: String(args.command || "") }); break;
+    case "move_circle": {
+      const r = Math.max(0.04, Math.min(0.32, Number(args.radius ?? 0.12)));
+      const cx = Math.max(0.15, Math.min(0.85, Number(args.center_nx ?? 0.5)));
+      const cy = Math.max(0.15, Math.min(0.85, Number(args.center_ny ?? 0.5)));
+      const loops = Math.max(1, Math.min(3, Number(args.loops ?? 1)));
+      const did = apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined;
+      const steps = 16;
+      const aspect = 16 / 9;
+      for (let l = 0; l < loops; l++) {
+        for (let i = 0; i <= steps; i++) {
+          const ang = (i / steps) * Math.PI * 2;
+          const nx = Math.max(0.02, Math.min(0.98, cx + Math.cos(ang) * r));
+          const ny = Math.max(0.02, Math.min(0.98, cy + Math.sin(ang) * r * aspect * 0.55));
+          await apFetch("POST", "/api/move", { nx, ny, duration: 0.045, curve: 0, displayId: did });
+        }
+      }
+      res = { ok: true, loops, radius: r, center: { nx: cx, ny: cy }, displayID: did };
+      break;
+    }
     case "zoom_crop": {
       const z = await apFetch("POST", "/api/zoom_crop", { nx: args.nx, ny: args.ny, cropFraction: args.cropFraction ?? 0.22, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined });
       if (z.imageBase64 && ws && ws.readyState === WebSocket.OPEN) {
@@ -688,8 +723,11 @@ async function handleServerMessage(rawEventData) {
     sawFirstAudioChunk = false;
     $("streamPill").textContent = "Live";
     $("streamPill").className = "pill live";
-    setStatus(`LIVE · Streaming ${$("fpsSel").value} FPS video to ${$("modelSel").value.replace("models/", "")}`, "live");
-    addMsg("sys", `Connected to ${$("modelSel").value.replace("models/", "")}! Continuous live screen streaming is active — speak or type anytime.`);
+    const toolCount = ($("toolsChk").checked && apCfg.token) ? TOOL_DECLARATIONS.length : 0;
+    setStatus(`LIVE · ${$("fpsSel").value} FPS · ${toolCount} desktop tools active`, toolCount ? "live" : "err");
+    addMsg("sys", toolCount
+      ? `Connected with ${toolCount} live desktop tools! Ask me to move your mouse in circles, click, zoom-verify, or open any app.`
+      : `Connected WITHOUT desktop tools (token missing). Open the LumenDesk popup, paste ~/.lumendesk/token, Save, and reconnect!`);
     startVideoStream();
     startMic();
     return;
@@ -754,6 +792,16 @@ async function startLive() {
   const voice = $("voiceSel").value || "Fola";
   if (modality === "AUDIO") ensurePlayCtx();
 
+  // Ensure live config always reloads fresh token before connecting
+  try {
+    const fresh = await chrome.storage.local.get(["lumendeskConfig", "aurapilotConfig"]);
+    apCfg = { port: 47921, token: "", selectedDisplayId: null, ...(fresh.aurapilotConfig || {}), ...(fresh.lumendeskConfig || {}) };
+  } catch (_) {}
+
+  if ($("toolsChk").checked && !apCfg.token) {
+    addMsg("err", "Desktop control token is missing — open the LumenDesk popup, paste ~/.lumendesk/token, and click Save, then restart Stream.");
+  }
+
   const endpoint = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
   ws = new WebSocket(endpoint);
 
@@ -772,8 +820,13 @@ async function startLive() {
       };
       setup.outputAudioTranscription = {};
     }
-    if ($("toolsChk").checked && apCfg.token) {
+    const attachTools = $("toolsChk").checked && !!apCfg.token;
+    if (attachTools) {
       setup.tools = [{ functionDeclarations: TOOL_DECLARATIONS }];
+    }
+    if ($("toolsBadge")) {
+      $("toolsBadge").textContent = attachTools ? `${TOOL_DECLARATIONS.length} tools ON` : "NO TOOLS (pair token!)";
+      $("toolsBadge").style.color = attachTools ? "#9df3b3" : "#ffd4d1";
     }
     ws.send(JSON.stringify({ setup }));
   };
@@ -867,8 +920,9 @@ $("muteBtn").onclick = () => {
 $("clearBtn").onclick = () => { $("transcript").innerHTML = ""; resetTurnBubbles(); };
 $("displaySel").onchange = async (e) => {
   apCfg.selectedDisplayId = e.target.value ? Number(e.target.value) : null;
-  const cur = await chrome.storage.local.get("aurapilotConfig");
-  await chrome.storage.local.set({ aurapilotConfig: { ...(cur.aurapilotConfig || {}), selectedDisplayId: apCfg.selectedDisplayId } });
+  const cur = await chrome.storage.local.get(["lumendeskConfig", "aurapilotConfig"]);
+  const next = { ...(cur.aurapilotConfig || {}), ...(cur.lumendeskConfig || {}), selectedDisplayId: apCfg.selectedDisplayId };
+  await chrome.storage.local.set({ lumendeskConfig: next, aurapilotConfig: next });
 };
 for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "toolsChk"]) {
   $(id).addEventListener("change", saveLiveSettings);
