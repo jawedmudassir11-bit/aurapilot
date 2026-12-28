@@ -25,9 +25,11 @@ import androidx.core.content.IntentCompat
 import com.lumendesk.stream.R
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
 import com.lumendesk.stream.audio.PcmAudioEngine
+import com.lumendesk.stream.automation.DemoAndQaEngine
 import com.lumendesk.stream.capture.MotionStripBuffer
 import com.lumendesk.stream.capture.ScreenGridRenderer
 import com.lumendesk.stream.data.ApiKeyPool
+import com.lumendesk.stream.data.EncryptedMemoryStore
 import com.lumendesk.stream.data.MacroAndMemoryStore
 import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
@@ -37,7 +39,11 @@ import com.lumendesk.stream.gaming.GameCalibrationStore
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.HudTelemetryReader
 import com.lumendesk.stream.gaming.Match3Solver
+import com.lumendesk.stream.gaming.ReflexWatcherEngine
 import com.lumendesk.stream.gaming.UniversalGameEngine
+import com.lumendesk.stream.security.CostAndScopeEngine
+import com.lumendesk.stream.security.PermissionScope
+import com.lumendesk.stream.security.SafetyGateAndTimeline
 import com.lumendesk.stream.live.DeepPlannerClient
 import com.lumendesk.stream.live.GeminiLiveClient
 import com.lumendesk.stream.notifications.LumenNotificationService
@@ -155,6 +161,7 @@ class StreamForegroundService : Service() {
     private val deepPlanner = DeepPlannerClient()
     private lateinit var deviceControl: DeviceControlEngine
     private lateinit var macroStore: MacroAndMemoryStore
+    private lateinit var encMemory: EncryptedMemoryStore
     private lateinit var gameCalStore: GameCalibrationStore
     private lateinit var hudReader: HudTelemetryReader
     private val motionBuffer = MotionStripBuffer(5)
@@ -184,6 +191,7 @@ class StreamForegroundService : Service() {
         activeInstance = this
         deviceControl = DeviceControlEngine(this)
         macroStore = MacroAndMemoryStore(this)
+        encMemory = EncryptedMemoryStore(this)
         gameCalStore = GameCalibrationStore(this)
         hudReader = HudTelemetryReader(this)
         phoneSyncServer = PhoneSyncServer(this) { StreamState.state.value.latestPreviewJpeg }
@@ -239,7 +247,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 4.5 live — tap Stop to end")
+        val notif = buildNotification("LumenDesk 5.0 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -320,7 +328,7 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 52 tools",
+                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 63 tools",
                         framesSent = 0,
                         isMuted = false
                     )
@@ -664,7 +672,58 @@ class StreamForegroundService : Service() {
     private suspend fun executeTool(name: String, args: JSONObject): JSONObject {
         val a11y = LumenAccessibilityService.instance
         forceNextFrame = true
+        val scopeEnum = PermissionScope.values().firstOrNull { it.id == currentSettings.permissionScope } ?: PermissionScope.FULL
+        if (!CostAndScopeEngine.isToolAllowed(scopeEnum, name)) {
+            CostAndScopeEngine.logAudit(name, false, "Blocked by scope=${scopeEnum.id}")
+            return JSONObject().put("ok", false).put("error", "Tool '$name' blocked by permission scope '${scopeEnum.label}'.")
+        }
+        if (currentSettings.safetyGateEnabled && !args.optBoolean("confirmed", false)) {
+            SafetyGateAndTimeline.checkRisk(name, args.toString())?.let { warning ->
+                CostAndScopeEngine.logAudit(name, false, warning)
+                return JSONObject().put("ok", false).put("needsConfirmation", true).put("warning", warning)
+            }
+        }
+        CostAndScopeEngine.logAudit(name, true, "Executed")
+        CostAndScopeEngine.recordUsage(currentSettings.liveModel, args.toString().length, 160)
+        SafetyGateAndTimeline.recordStep(name, args.toString().take(80), 0f)
         return when (name) {
+            "search_encrypted_memory" -> encMemory.search(args.optString("query"))
+            "forget_app_memory" -> encMemory.forgetApp(args.optString("app"))
+            "add_reflex_watcher" -> ReflexWatcherEngine.addRule(
+                args.optString("id"), args.optString("region"), args.optString("operator", "lt"),
+                args.optString("threshold"), args.optString("actionNote")
+            )
+            "list_reflex_watchers" -> ReflexWatcherEngine.listJson()
+            "get_cost_report" -> CostAndScopeEngine.costReportJson()
+            "get_audit_log" -> CostAndScopeEngine.auditLogJson(25)
+            "get_timeline" -> SafetyGateAndTimeline.timelineJson(20)
+            "start_demo_recording" -> DemoAndQaEngine.startRecording()
+            "stop_demo_recording" -> {
+                val exp = DemoAndQaEngine.stopAndExport(args.optString("name", "DemoWorkflow"))
+                macroStore.saveMacro(exp.optString("name"), exp.optJSONArray("steps") ?: JSONArray())
+                exp
+            }
+            "translate_screen" -> {
+                val lang = args.optString("targetLanguage", "English")
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                val ocr = try { OfflineOcrEngine.scanJson(snap, 45) } finally { snap.recycle() }
+                if (currentSettings.plannerEnabled) {
+                    runPlanner("Translate all visible OCR text cleanly into $lang. Keep exact short UI lines.\n$ocr")
+                } else JSONObject().put("ok", true).put("targetLanguage", lang).put("ocr", ocr)
+            }
+            "run_qa_suite" -> {
+                val suite = args.optString("suite", "QA")
+                val exp = args.optJSONArray("expectedTexts") ?: JSONArray()
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                val ocr = try { OfflineOcrEngine.scanAll(snap, 60) } finally { snap.recycle() }
+                val corpus = ocr.joinToString(" ") { it.text }.lowercase(Locale.US)
+                val rows = (0 until exp.length()).map { i ->
+                    val label = exp.optString(i)
+                    val ok = corpus.contains(label.lowercase(Locale.US))
+                    Triple(label, ok, if (ok) "Found on screen" else "Missing")
+                }
+                DemoAndQaEngine.buildQaReport(suite, rows)
+            }
             "get_motion_strip" -> {
                 val strip = motionBuffer.buildStripJpeg(82)
                     ?: return JSONObject().put("ok", false).put("error", "Not enough frames yet.")
@@ -1084,7 +1143,7 @@ class StreamForegroundService : Service() {
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 4.5")
+            .setContentTitle("LumenDesk Stream 5.0")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

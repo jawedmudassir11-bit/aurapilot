@@ -31,6 +31,10 @@ data class StreamSettings(
     val genreBrainId: String = "auto",
     val motionStripAuto: Boolean = false,
     val phoneSyncEnabled: Boolean = false,
+    val permissionScope: String = "full",
+    val voiceStyle: String = "balanced",
+    val safetyGateEnabled: Boolean = true,
+    val preferOfflineRouter: Boolean = false,
     val selfHealEnabled: Boolean = true,
     val privacyShieldEnabled: Boolean = true,
     val thermalGuardEnabled: Boolean = true,
@@ -84,6 +88,10 @@ class SettingsStore(context: Context) {
             genreBrainId = prefs.getString("genre_brain_id", "auto").orEmpty().ifBlank { "auto" },
             motionStripAuto = prefs.getBoolean("motion_strip_auto", false),
             phoneSyncEnabled = prefs.getBoolean("phone_sync_enabled", false),
+            permissionScope = prefs.getString("permission_scope", "full").orEmpty().ifBlank { "full" },
+            voiceStyle = prefs.getString("voice_style", "balanced").orEmpty().ifBlank { "balanced" },
+            safetyGateEnabled = prefs.getBoolean("safety_gate_enabled", true),
+            preferOfflineRouter = prefs.getBoolean("prefer_offline_router", false),
             selfHealEnabled = prefs.getBoolean("self_heal_enabled", true),
             privacyShieldEnabled = prefs.getBoolean("privacy_shield_enabled", true),
             thermalGuardEnabled = prefs.getBoolean("thermal_guard_enabled", true),
@@ -125,6 +133,10 @@ class SettingsStore(context: Context) {
             .putString("genre_brain_id", s.genreBrainId)
             .putBoolean("motion_strip_auto", s.motionStripAuto)
             .putBoolean("phone_sync_enabled", s.phoneSyncEnabled)
+            .putString("permission_scope", s.permissionScope)
+            .putString("voice_style", s.voiceStyle)
+            .putBoolean("safety_gate_enabled", s.safetyGateEnabled)
+            .putBoolean("prefer_offline_router", s.preferOfflineRouter)
             .putBoolean("self_heal_enabled", s.selfHealEnabled)
             .putBoolean("privacy_shield_enabled", s.privacyShieldEnabled)
             .putBoolean("thermal_guard_enabled", s.thermalGuardEnabled)

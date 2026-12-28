@@ -1123,6 +1123,7 @@ private struct SafetyMCPView: View {
     @ObservedObject var voice: AudioAndVoiceEngine
     @ObservedObject private var updater = DesktopUpdater.shared
     @ObservedObject private var keyPool = DesktopKeyPool.shared
+    @ObservedObject private var hub = DesktopHubState.shared
     @State private var copied = false
     @State private var newKeysText = ""
     @State private var testingKeys = false
@@ -1174,7 +1175,7 @@ private struct SafetyMCPView: View {
                 .foregroundStyle(.secondary)
         }
 
-        CardBox(title: "In-App Auto-Updater (LumenDesk 4.5.0 Universal)", icon: "arrow.down.circle.fill") {
+        CardBox(title: "In-App Auto-Updater (LumenDesk 5.0.0 Universal)", icon: "arrow.down.circle.fill") {
             HStack {
                 Text(updater.statusText).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -1191,6 +1192,29 @@ private struct SafetyMCPView: View {
             Text("4K 60 FPS SCStream ring buffer + 2×2 Motion Strip (`/api/motion_strip`) + Apple Vision OCR (`/api/ocr`) + 8 Universal Genre Brains (fair play).")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+        }
+
+        CardBox(title: "LumenDesk 5.0 Security, Offline AI & Multi-Device Hub", icon: "lock.shield") {
+            Toggle("Privacy Shield (auto-pause banking/passwords)", isOn: $hub.privacyEnabled)
+            Toggle("Safety Confirmation Gate (risky actions)", isOn: $hub.safetyGateEnabled)
+            Picker("Permission Scope", selection: $hub.permissionScope) {
+                Text("Full Control").tag("full")
+                Text("Chrome Only").tag("chrome_only")
+                Text("Read-Only Coach").tag("read_only")
+                Text("No Terminal").tag("no_terminal")
+            }
+            Picker("Voice Style", selection: $hub.voiceStyle) {
+                Text("Balanced").tag("balanced")
+                Text("Gaming Callout").tag("gaming")
+                Text("Study Detail").tag("study")
+            }
+            HStack {
+                Text("Ollama Offline AI: \(hub.ollamaStatus)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Probe Ollama") { hub.probeOllama { _ in } }.buttonStyle(.bordered)
+            }
+            Text("Timeline steps: \(hub.timelineCount) · API calls: \(hub.costCalls) · Pairing: `/api/pair_info` (token stays local).")
+                .font(.caption2).foregroundStyle(.secondary)
         }
 
         CardBox(title: "API Key Pool & Latency Tester (\(keyPool.entries.count) saved)", icon: "key.fill") {

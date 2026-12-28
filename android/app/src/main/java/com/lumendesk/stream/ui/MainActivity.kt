@@ -110,6 +110,9 @@ import com.lumendesk.stream.data.StreamSettings
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.ShizukuHelper
 import com.lumendesk.stream.gaming.UniversalGameEngine
+import com.lumendesk.stream.security.CostAndScopeEngine
+import com.lumendesk.stream.security.PermissionScope
+import com.lumendesk.stream.security.SafetyGateAndTimeline
 import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.service.StreamForegroundService
 import com.lumendesk.stream.update.AppUpdater
@@ -843,6 +846,22 @@ private fun LumenDeskStreamApp(
                 ) { gid -> saveSettings(settings.copy(genreBrainId = gid)) }
                 CheckLine("Auto 2×2 Motion Strip (velocity vision for live games)", settings.motionStripAuto) { saveSettings(settings.copy(motionStripAuto = it)) }
                 CheckLine("PC ↔ Phone Sync Bridge (loopback port 47922 / USB adb)", settings.phoneSyncEnabled) { saveSettings(settings.copy(phoneSyncEnabled = it)) }
+                OptionRow(
+                    "Per-AI Permission Scope (LumenDesk 5.0)",
+                    PermissionScope.values().map { it.id },
+                    settings.permissionScope
+                ) { sc -> saveSettings(settings.copy(permissionScope = sc)) }
+                OptionRow(
+                    "Context-Aware Voice Style",
+                    listOf("balanced", "gaming", "study"),
+                    settings.voiceStyle
+                ) { vs -> saveSettings(settings.copy(voiceStyle = vs)) }
+                CheckLine("Safety Confirmation Gate (payments, deletes, calls)", settings.safetyGateEnabled) { saveSettings(settings.copy(safetyGateEnabled = it)) }
+                CheckLine("Prefer Offline Router (zero-API reflexes first)", settings.preferOfflineRouter) { saveSettings(settings.copy(preferOfflineRouter = it)) }
+                Text(
+                    "5.0 Hub · Timeline: ${SafetyGateAndTimeline.timelineJson().optInt("count")} steps · Est. API calls: ${CostAndScopeEngine.costReportJson().optInt("calls")} · NFC: lumendesk://mode/gaming",
+                    color = Color(0x99E2ECFA), fontSize = 10.5.sp
+                )
                 CheckLine("Self-healing auto-retry (zoom → Carbon → re-tap)", settings.selfHealEnabled) { saveSettings(settings.copy(selfHealEnabled = it)) }
                 CheckLine("Privacy Shield (auto-pause banking / UPI / passwords)", settings.privacyShieldEnabled) { saveSettings(settings.copy(privacyShieldEnabled = it)) }
                 if (settings.privacyShieldEnabled) {

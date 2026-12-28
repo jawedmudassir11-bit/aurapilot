@@ -57,29 +57,35 @@ jobs:
           LD_KEY_ALIAS: ${{ secrets.LD_KEY_ALIAS }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Rename & Verify APK Signature
+      - name: Rename, Checksum & Verify APK Signature
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v4.5.0.apk
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.0.0.apk
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v4.5.0.apk
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.0.0.apk
+          sha256sum LumenDesk-Stream-v5.0.0.apk > SHA256SUMS-android.txt
+          cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v4.5.0
-          path: android/LumenDesk-Stream-v4.5.0.apk
+          name: LumenDesk-Stream-Android-v5.0.0
+          path: |
+            android/LumenDesk-Stream-v5.0.0.apk
+            android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Public Release Asset (direct website & in-app auto-updater download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v4.5.0
-          name: "LumenDesk Stream Android v4.5.0"
+          tag_name: android-v5.0.0
+          name: "LumenDesk Stream Android v5.0.0"
           body: |
-            In-place update over `4.4.0` (signed with the **same persistent certificate** — keeps all API keys & settings!).
-            - **Universal Game Engine (Zero Cheats / Zero Aimbots):** **2×2 Motion Strip** (`get_motion_strip`), **8 Universal Genre Brains**, **`auto_map_game`** per-app auto-calibration, **Zero-API Match-3 Solver** (`solve_match3_board`), **HUD Telemetry Reader** (`read_hud_telemetry` OCR + HSV bar %), **3-finger `multi_finger_game`**, and **Self-Learning Death Replay** (`analyze_death_replay`).
-            - **Bilingual Reflexes & Sync:** **Hindi / Hinglish** offline `<20ms` voice reflexes + optional authenticated **PC ↔ Phone Sync Bridge** (`port 47922`, loopback/USB `adb forward`).
-            - **52 Native Android Tools** + refined Apple-style Liquid Glass UI.
-          files: android/LumenDesk-Stream-v4.5.0.apk
+            In-place update over `4.5.0` (signed with the **same persistent certificate** — keeps all API keys & settings!).
+            - **Security & Trust:** **AES-256-GCM Encrypted Memory**, **Per-AI Permission Scopes** (`full` / `no_messaging` / `read_only` / `gaming_only`), **Audit Log**, **Safety Confirmation Gate**, **Visual Replay Timeline**, and published **SHA-256 checksum**.
+            - **Smart AI & Automation:** **Cost-Aware Model Router & Spend Tracker**, **`"Watch Me Once"` OCR-Anchor Demo Recorder**, **Local `<15ms` Reflex Watchers**, **Live On-Screen Translator**, **Auto QA Pass/Fail Runner**, **Auto-Detect Match-3 Board Bounds**, **Context-Aware Voice Style**, and **NFC Desk-Tag Modes** (`lumendesk://mode/work|gaming|study`).
+            - **63 Native Android Tools** (includes all `4.5.0` gaming, OCR, motion strip, notifications, and Hindi/Hinglish voice reflex features).
+          files: |
+            android/LumenDesk-Stream-v5.0.0.apk
+            android/SHA256SUMS-android.txt
           make_latest: "false"

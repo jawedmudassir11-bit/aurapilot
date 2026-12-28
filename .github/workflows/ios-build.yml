@@ -44,24 +44,23 @@ jobs:
           cd ios
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/LumenDeskStream.app Payload/
-          zip -qr LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa Payload
-          ls -lh LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa
+          zip -qr LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa Payload
+          ls -lh LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa
 
       - name: Upload iOS IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-iOS-v4.5.0-unsigned
-          path: ios/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa
+          name: LumenDesk-Stream-iOS-v5.0.0-unsigned
+          path: ios/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa
           retention-days: 90
 
-      - name: Publish unsigned IPA to ios-v4.5.0 Release
+      - name: Publish unsigned IPA to ios-v5.0.0 Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ios-v4.5.0
-          name: "LumenDesk Stream iOS v4.5.0 (Unsigned IPA)"
+          tag_name: ios-v5.0.0
+          name: "LumenDesk Stream iOS v5.0.0 (Unsigned IPA)"
           body: |
-            SwiftUI Apple Liquid Glass iOS companion (`4.5.0`).
-            - **Sideload via AltStore / Sideloadly** (unsigned `.ipa`, no jailbreak required) or open `ios/` in Xcode 16+ to sign with your own Apple ID.
-            - **Honest iOS note:** Apple blocks third-party apps from injecting taps/swipes into other apps — iOS delivers **Live Gemini Coaching, Unlimited API Key Pool + Latency Tester, 8 Universal Genre Brains, Apple Vision OCR, and Mac/Windows Remote Control**.
-          files: ios/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa
+            SwiftUI Apple Liquid Glass iOS companion (`5.0.0`): `AVAudioEngine` live voice, `AppIntents` / Siri Shortcuts, ReplayKit Broadcast `SampleHandler`, API Key Pool + Latency Tester, 8 Universal Genre Brains, Apple Vision OCR, and Mac/Windows Remote Control.
+            - **Sideload via AltStore (`altstore-source.json`) / Sideloadly** or sign in Xcode 16+.
+          files: ios/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa
           make_latest: "false"

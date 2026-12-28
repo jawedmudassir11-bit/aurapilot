@@ -1,6 +1,7 @@
 package com.lumendesk.stream.live
 
 import android.util.Base64
+import com.lumendesk.stream.automation.DemoAndQaEngine
 import com.lumendesk.stream.data.StreamSettings
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.UniversalGameEngine
@@ -246,8 +247,8 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 4.5 on Android — MORE precise than desktop control!
-            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, 2×2 motion strips, Match-3 math solving, HUD telemetry reading, notifications, macros, volume/brightness, and app launches using your 52 tools. NEVER say "I can't tap" or "I can't control your phone".
+            You are LumenDesk Live 5.0 on Android — MORE precise than desktop control!
+            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry reading, Reflex Watchers, Encrypted Memory, Live Translation, Auto QA reports, notifications, macros, volume/brightness, and app launches using your 63 tools. NEVER say "I can't tap" or "I can't control your phone".
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
               2. **Node Match (`click_node` / `get_screen_state`):** Matches text, contentDescription, hint, or resourceId (with automatic OCR fallback!).
@@ -268,7 +269,8 @@ class GeminiLiveClient(
             else -> ""
         }
         val genreNote = if (genre != null) "\n\n" + genre.strategy else ""
-        return base + playbook + genreNote
+        val voiceNote = "\n\n" + DemoAndQaEngine.voiceStyleById(settings.voiceStyle).instruction
+        return base + playbook + genreNote + voiceNote
     }
 
     private fun fn(name: String, description: String, properties: JSONObject = JSONObject(), required: List<String> = emptyList()): JSONObject {
@@ -332,5 +334,16 @@ class GeminiLiveClient(
         .put(fn("auto_map_game", "Auto-discover controls and HUD layout on ANY unknown game using OCR + Deep Planner.", JSONObject().put("game", prop("STRING", "Optional game name or package."))))
         .put(fn("analyze_death_replay", "Analyze the last 4 frames before a loss/death using Deep Planner and save ONE concrete lesson into local game memory!", JSONObject().put("game", prop("STRING", "Game id."))))
         .put(fn("multi_finger_game", "Simultaneous 3-finger human-like game gesture: thumbstick walk + smooth camera pan + optional action tap (e.g. jump).", JSONObject().put("joy_nx", prop("NUMBER", "Joystick center x.")).put("joy_ny", prop("NUMBER", "Joystick center y.")).put("dir_x", prop("NUMBER", "Push x (-0.18..+0.18).")).put("dir_y", prop("NUMBER", "Push y (-0.18..+0.18, neg=forward).")).put("look_from_nx", prop("NUMBER", "Look start x.")).put("look_from_ny", prop("NUMBER", "Look start y.")).put("look_dx", prop("NUMBER", "Look delta x.")).put("look_dy", prop("NUMBER", "Look delta y.")).put("tap_nx", prop("NUMBER", "Optional action tap x.")).put("tap_ny", prop("NUMBER", "Optional action tap y.")).put("durationMs", prop("INTEGER", "Gesture ms (default 520)."))))
+        .put(fn("search_encrypted_memory", "Search AES-256-GCM encrypted on-device memory by app or keyword.", JSONObject().put("query", prop("STRING", "Search keyword."))))
+        .put(fn("forget_app_memory", "Permanently wipe encrypted local memory notes for a specific app.", JSONObject().put("app", prop("STRING", "App name.")), listOf("app")))
+        .put(fn("add_reflex_watcher", "Add a local <15ms zero-API HUD watcher rule (e.g. if hp lt 30 -> alert).", JSONObject().put("id", prop("STRING", "Rule id.")).put("region", prop("STRING", "Telemetry region name e.g. hp.")).put("operator", prop("STRING", "lt, gt, or contains.")).put("threshold", prop("STRING", "Threshold value.")).put("actionNote", prop("STRING", "Action/alert note.")), listOf("region", "operator", "threshold", "actionNote")))
+        .put(fn("list_reflex_watchers", "List active local <15ms HUD reflex watcher rules."))
+        .put(fn("get_cost_report", "Read estimated API token usage and spend across models."))
+        .put(fn("get_audit_log", "Read recent permission-checked tool audit log entries."))
+        .put(fn("get_timeline", "Read the last 20 visual before/after replay timeline steps."))
+        .put(fn("start_demo_recording", "Start 'Watch Me Once' OCR-anchor workflow recording."))
+        .put(fn("stop_demo_recording", "Stop recording and save OCR-anchor workflow into local macros.", JSONObject().put("name", prop("STRING", "Workflow name.")), listOf("name")))
+        .put(fn("translate_screen", "OCR all visible text on screen and ask Deep Planner to translate it to targetLanguage.", JSONObject().put("targetLanguage", prop("STRING", "Target language e.g. English, Hindi, Japanese.")), listOf("targetLanguage")))
+        .put(fn("run_qa_suite", "Verify a list of visible text assertions on screen and output a structured pass/fail QA report.", JSONObject().put("suite", prop("STRING", "Test suite name.")).put("expectedTexts", JSONObject().put("type", "ARRAY").put("description", "Visible text strings to assert.").put("items", prop("STRING", "Expected label."))), listOf("suite", "expectedTexts")))
         .put(fn("stop_stream", "Stop the live LumenDesk stream cleanly."))
 }

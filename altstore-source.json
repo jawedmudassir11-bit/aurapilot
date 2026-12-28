@@ -1,0 +1,23 @@
+{
+  "name": "LumenDesk Stream",
+  "identifier": "com.lumendesk.source",
+  "sourceURL": "https://jawedmudassir11-bit.github.io/aurapilot/altstore-source.json",
+  "apps": [
+    {
+      "name": "LumenDesk Stream",
+      "bundleIdentifier": "com.lumendesk.stream.ios",
+      "developerName": "LumenDesk",
+      "localizedDescription": "Liquid Glass Gemini Live coach, API Key Pool, 8 Genre Brains, Apple Vision OCR, App Intents & Mac/Windows Remote Control. (Note: iOS blocks third-party cross-app touch injection.)",
+      "iconURL": "https://jawedmudassir11-bit.github.io/aurapilot/assets/lumendesk-icon-1024.png",
+      "versions": [
+        {
+          "version": "5.0.0",
+          "date": "2026-12-29",
+          "localizedDescription": "LumenDesk 5.0: AVAudioEngine live voice, App Intents/Siri Shortcuts, ReplayKit Broadcast handler, API Key Pool, and 8 Universal Genre Brains.",
+          "downloadURL": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa",
+          "size": 0
+        }
+      ]
+    }
+  ]
+}

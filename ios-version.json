@@ -1,6 +1,6 @@
 {
-  "versionCode": 450,
-  "versionName": "4.5.0",
-  "ipaUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v4.5.0/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa",
-  "notes": "SwiftUI Apple Liquid Glass iOS companion: Gemini Live 1 (text coach), Unlimited API Key Pool + 1-Tap Latency Tester, 8 Universal Genre Brains, Apple Vision OCR helper, and Mac/Windows Remote Control Client. (Note: iOS blocks third-party touch injection into other apps; sideload unsigned IPA via AltStore/Sideloadly once built on Xcode or GitHub macOS runner.)"
+  "versionCode": 500,
+  "versionName": "5.0.0",
+  "ipaUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa",
+  "notes": "LumenDesk 5.0 iOS: AVAudioEngine 16kHz/24kHz PCM live audio engine, App Intents/Siri Shortcuts, ReplayKit Broadcast SampleHandler, Unlimited API Key Pool + Latency Tester, 8 Universal Genre Brains, Apple Vision OCR, Mac/Windows Remote Control, and altstore-source.json. (Unsigned IPA builds via Xcode 16+ or GitHub Actions macOS runner when capacity opens.)"
 }

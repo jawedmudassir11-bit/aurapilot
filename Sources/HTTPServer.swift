@@ -120,7 +120,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "4.5.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "5.0.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
             return
         }
 
@@ -181,6 +181,33 @@ final class HTTPServer {
                 return
             case "/api/windows":
                 sendJSON(conn: conn, obj: ["ok": true, "windows": AppManager.shared.visibleWindowsJSON()])
+                return
+            case "/api/privacy":
+                let st = DesktopPrivacyShield.isFrontmostSensitive()
+                sendJSON(conn: conn, obj: ["ok": true, "enabled": DesktopPrivacyShield.enabled, "blockedNow": st.blocked, "app": st.app])
+                return
+            case "/api/cost":
+                sendJSON(conn: conn, obj: DesktopHubState.shared.costJSON())
+                return
+            case "/api/audit":
+                sendJSON(conn: conn, obj: ["ok": true, "entries": DesktopHubState.shared.auditJSON()])
+                return
+            case "/api/timeline":
+                sendJSON(conn: conn, obj: ["ok": true, "steps": DesktopHubState.shared.timelineJSON()])
+                return
+            case "/api/tasks":
+                sendJSON(conn: conn, obj: ["ok": true, "tasks": DesktopHubState.shared.tasksJSON()])
+                return
+            case "/api/pair_info":
+                sendJSON(conn: conn, obj: DesktopHubState.shared.pairInfoJSON())
+                return
+            case "/api/ollama":
+                DesktopHubState.shared.probeOllama { [weak self] info in
+                    self?.sendJSON(conn: conn, obj: info)
+                }
+                return
+            case "/api/scopes":
+                sendJSON(conn: conn, obj: ["ok": true, "scope": DesktopHubState.shared.permissionScope, "voiceStyle": DesktopHubState.shared.voiceStyle, "safetyGate": DesktopHubState.shared.safetyGateEnabled])
                 return
             case "/api/genres":
                 sendJSON(conn: conn, obj: ["ok": true, "genres": UniversalDesktopGames.jsonArray()])
@@ -310,7 +337,45 @@ final class HTTPServer {
 
     private func handlePost(conn: NWConnection, path: String, json: [String: Any], query: [String: String] = [:]) {
         do {
+            if !DesktopHubState.shared.isAllowed(path: path) {
+                DesktopHubState.shared.record(action: path, allowed: false, detail: "Blocked by scope=\(DesktopHubState.shared.permissionScope)")
+                sendJSON(conn: conn, status: "403 Forbidden", obj: ["ok": false, "error": "Blocked by permission scope '\(DesktopHubState.shared.permissionScope)'"])
+                return
+            }
+            if let risk = DesktopHubState.shared.checkRisk(action: path, text: "\(json)"), (json["confirmed"] as? Bool) != true {
+                DesktopHubState.shared.record(action: path, allowed: false, detail: risk)
+                sendJSON(conn: conn, status: "409 Conflict", obj: ["ok": false, "needsConfirmation": true, "warning": risk])
+                return
+            }
             switch path {
+            case "/api/scopes":
+                if let sc = json["scope"] as? String { DesktopHubState.shared.permissionScope = sc }
+                if let vs = json["voiceStyle"] as? String { DesktopHubState.shared.voiceStyle = vs }
+                if let sg = json["safetyGate"] as? Bool { DesktopHubState.shared.safetyGateEnabled = sg }
+                if let pe = json["privacyEnabled"] as? Bool { DesktopHubState.shared.privacyEnabled = pe }
+                sendJSON(conn: conn, obj: ["ok": true, "scope": DesktopHubState.shared.permissionScope, "voiceStyle": DesktopHubState.shared.voiceStyle, "safetyGate": DesktopHubState.shared.safetyGateEnabled, "privacyEnabled": DesktopHubState.shared.privacyEnabled])
+            case "/api/tasks":
+                let t = DesktopHubState.shared.addTask(device: (json["device"] as? String) ?? "mac", goal: (json["goal"] as? String) ?? "")
+                sendJSON(conn: conn, obj: ["ok": true, "task": t])
+            case "/api/demo/start":
+                DesktopHubState.shared.startDemo()
+                sendJSON(conn: conn, obj: ["ok": true, "recording": true])
+            case "/api/demo/stop":
+                sendJSON(conn: conn, obj: DesktopHubState.shared.stopDemo(name: (json["name"] as? String) ?? "DemoWorkflow"))
+            case "/api/qa_run":
+                let expected = (json["expectedTexts"] as? [String]) ?? []
+                if let cg = ScreenCapturer.shared.latestRawCGImage() {
+                    let ocr = DesktopVisionOCR.recognize(image: cg)
+                    let corpus = ocr.compactMap { $0["text"] as? String }.joined(separator: " ").lowercased()
+                    let rows = expected.map { lbl -> [String: Any] in
+                        let ok = corpus.contains(lbl.lowercased())
+                        return ["step": lbl, "passed": ok, "detail": ok ? "Found" : "Missing"]
+                    }
+                    let passed = rows.filter { ($0["passed"] as? Bool) == true }.count
+                    sendJSON(conn: conn, obj: ["ok": true, "passed": passed, "failed": rows.count - passed, "results": rows])
+                } else {
+                    sendJSON(conn: conn, status: "400 Bad Request", obj: ["ok": false, "error": "Capture a screen frame first."])
+                }
             case "/api/move":
                 let pt = try InputController.shared.resolvePoint(from: json)
                 try InputController.shared.moveMouse(

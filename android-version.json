@@ -1,6 +1,6 @@
 {
-  "versionCode": 450,
-  "versionName": "4.5.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.5.0/LumenDesk-Stream-v4.5.0.apk",
-  "notes": "Universal Game Engine: 2x2 Motion Strip (velocity/direction in 1 frame), 8 Universal Genre Brains, auto_map_game calibration, Zero-API Match-3 board solver, HUD Telemetry Reader (OCR + HSV HP/mana bars), 3-finger continuous multi_finger_game, Death Replay self-learning memory, Hindi/Hinglish offline voice reflexes, optional USB/Tailscale PC<->Phone sync bridge, Apple-exact Liquid Glass UI, 52 native tools."
+  "versionCode": 500,
+  "versionName": "5.0.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.0.0/LumenDesk-Stream-v5.0.0.apk",
+  "notes": "LumenDesk 5.0 Platform: Auto-detect Match-3 board bounds, AES-256-GCM Encrypted Local Memory, Cost-Aware Multi-Model Router & Spend Tracker, Per-AI Permission Scopes + Audit Log, Safety Confirmation Gate + 20-step Visual Replay Timeline, Local <15ms Reflex Watchers, 'Watch Me Once' OCR-anchor Demo Recorder, Live On-Screen Translator, Auto QA Pass/Fail Runner, Context-Aware Voice Style (Gaming Callout / Study Detail), NFC desk-tag mode triggers, QR Sync pairing, SHA256SUMS, and 63 native Android tools."
 }

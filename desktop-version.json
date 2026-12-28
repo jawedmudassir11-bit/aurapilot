@@ -1,7 +1,7 @@
 {
-  "versionCode": 450,
-  "versionName": "4.5.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v4.5.0/LumenDesk-macOS-v4.5.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v4.5.0/LumenDesk-Windows-v4.5.0.exe",
-  "notes": "4K 60 FPS local capture ring buffer, 2x2 Motion Strip, Apple Vision OCR, 8 Universal Genre Brains, Unlimited API Key Pool + Latency Tester, Apple-exact Liquid Glass UI, Universal macOS DMG (Apple Silicon + Intel), Standalone Windows EXE, and in-app auto-updater."
+  "versionCode": 500,
+  "versionName": "5.0.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.0.0/LumenDesk-macOS-v5.0.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.0.0/LumenDesk-Windows-v5.0.0.exe",
+  "notes": "LumenDesk 5.0 Platform: Privacy Shield, Per-AI Permission Scopes, Safety Confirmation Gate, Audit Log & Visual Replay Timeline, Cost-Aware Router, 'Watch Me Once' OCR-anchor Demo Recorder, Multi-Device Task Queue, Ollama Offline AI adapter, Auto QA Pass/Fail Runner, QR Sync Pairing, CoreImage Privacy Auto-Blur, SHA-256 checksums, Universal DMG (Intel + Apple Silicon), and Standalone Windows EXE."
 }

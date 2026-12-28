@@ -73,6 +73,36 @@ object Match3Solver {
         return moves.sortedByDescending { it.score }
     }
 
+    /** Automatically detects the saturated Match-3 board bounding box across any screen aspect ratio! */
+    fun autoDetectBounds(bitmap: Bitmap): FloatArray {
+        val fw = bitmap.width
+        val fh = bitmap.height
+        val step = maxOf(4, minOf(fw, fh) / 80)
+        val hsv = FloatArray(3)
+        val rowCounts = IntArray((fh + step - 1) / step)
+        val colCounts = IntArray((fw + step - 1) / step)
+        for (y in 0 until fh step step) {
+            for (x in 0 until fw step step) {
+                Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+                if (hsv[1] >= 0.42f && hsv[2] >= 0.36f) {
+                    rowCounts[y / step]++
+                    colCounts[x / step]++
+                }
+            }
+        }
+        val rowThresh = maxOf(3, (colCounts.size * 0.24f).toInt())
+        val colThresh = maxOf(3, (rowCounts.size * 0.22f).toInt())
+        val topIdx = rowCounts.indexOfFirst { it >= rowThresh }.takeIf { it >= 0 } ?: return floatArrayOf(0.05f, 0.24f, 0.95f, 0.78f)
+        val botIdx = rowCounts.indexOfLast { it >= rowThresh }.takeIf { it > topIdx } ?: return floatArrayOf(0.05f, 0.24f, 0.95f, 0.78f)
+        val leftIdx = colCounts.indexOfFirst { it >= colThresh }.takeIf { it >= 0 } ?: return floatArrayOf(0.05f, 0.24f, 0.95f, 0.78f)
+        val rightIdx = colCounts.indexOfLast { it >= colThresh }.takeIf { it > leftIdx } ?: return floatArrayOf(0.05f, 0.24f, 0.95f, 0.78f)
+        val l = (leftIdx * step.toFloat() / fw).coerceIn(0.01f, 0.30f)
+        val t = (topIdx * step.toFloat() / fh).coerceIn(0.08f, 0.45f)
+        val r = ((rightIdx + 1) * step.toFloat() / fw).coerceIn(0.70f, 0.99f)
+        val b = ((botIdx + 1) * step.toFloat() / fh).coerceIn(0.55f, 0.95f)
+        return floatArrayOf(l, t, r, b)
+    }
+
     /** Samples an actual game screenshot into color buckets and returns the top ranked moves! */
     fun solveFromBitmap(
         bitmap: Bitmap,
@@ -81,21 +111,24 @@ object Match3Solver {
         leftNx: Float = 0.05f,
         topNx: Float = 0.24f,
         rightNx: Float = 0.95f,
-        bottomNx: Float = 0.78f
+        bottomNx: Float = 0.78f,
+        autoBounds: Boolean = true
     ): JSONObject {
+        val bounds = if (autoBounds) autoDetectBounds(bitmap) else floatArrayOf(leftNx, topNx, rightNx, bottomNx)
+        val bL = bounds[0]; val bT = bounds[1]; val bR = bounds[2]; val bB = bounds[3]
         val rCount = rows.coerceIn(4, 12)
         val cCount = cols.coerceIn(4, 12)
         val fw = bitmap.width
         val fh = bitmap.height
-        val cellW = (rightNx - leftNx) * fw / cCount
-        val cellH = (bottomNx - topNx) * fh / rCount
+        val cellW = (bR - bL) * fw / cCount
+        val cellH = (bB - bT) * fh / rCount
         val hsv = FloatArray(3)
         val grid = Array(rCount) { IntArray(cCount) { -1 } }
 
         for (r in 0 until rCount) {
             for (c in 0 until cCount) {
-                val cx = (leftNx * fw + (c + 0.5f) * cellW).toInt().coerceIn(0, fw - 1)
-                val cy = (topNx * fh + (r + 0.5f) * cellH).toInt().coerceIn(0, fh - 1)
+                val cx = (bL * fw + (c + 0.5f) * cellW).toInt().coerceIn(0, fw - 1)
+                val cy = (bT * fh + (r + 0.5f) * cellH).toInt().coerceIn(0, fh - 1)
                 val radius = maxOf(2, (minOf(cellW, cellH) * 0.14f).toInt())
                 var sr = 0; var sg = 0; var sb = 0; var cnt = 0
                 for (dy in -radius..radius step maxOf(1, radius / 2)) {
@@ -109,7 +142,7 @@ object Match3Solver {
             }
         }
 
-        val ranked = solveGrid(grid, leftNx, topNx, rightNx, bottomNx)
+        val ranked = solveGrid(grid, bL, bT, bR, bB)
         val arr = JSONArray()
         ranked.take(5).forEach { m ->
             arr.put(

@@ -2,9 +2,14 @@ package com.lumendesk.stream
 
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.KeyHealth
+import com.lumendesk.stream.automation.DemoAndQaEngine
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.Match3Solver
+import com.lumendesk.stream.gaming.ReflexWatcherEngine
 import com.lumendesk.stream.gaming.UniversalGameEngine
+import com.lumendesk.stream.security.CostAndScopeEngine
+import com.lumendesk.stream.security.PermissionScope
+import com.lumendesk.stream.security.SafetyGateAndTimeline
 import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.update.AppUpdater
 import com.lumendesk.stream.voice.OfflineReflexEngine
@@ -97,9 +102,46 @@ class CoreTests {
 
     @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 450, localCode = 440))
-        assertFalse(AppUpdater.isNewer(remoteCode = 450, localCode = 450))
-        assertFalse(AppUpdater.isNewer(remoteCode = 430, localCode = 450))
+        assertTrue(AppUpdater.isNewer(remoteCode = 500, localCode = 450))
+        assertFalse(AppUpdater.isNewer(remoteCode = 500, localCode = 500))
+        assertFalse(AppUpdater.isNewer(remoteCode = 440, localCode = 500))
+    }
+
+    @Test
+    fun costRouterScopesAndSafetyGateWork() {
+        CostAndScopeEngine.reset()
+        assertFalse(CostAndScopeEngine.isToolAllowed(PermissionScope.READ_ONLY, "tap"))
+        assertTrue(CostAndScopeEngine.isToolAllowed(PermissionScope.READ_ONLY, "ocr_scan"))
+        assertFalse(CostAndScopeEngine.isToolAllowed(PermissionScope.NO_MESSAGING, "reply_notification"))
+        assertEquals("local/offline-reflex", CostAndScopeEngine.routeModel("complex", preferOffline = true))
+        assertEquals("gemini-4-hydrogen", CostAndScopeEngine.routeModel("simple"))
+        CostAndScopeEngine.recordUsage("gemini-4-carbon", 4000, 800)
+        assertEquals(1, CostAndScopeEngine.costReportJson().optInt("calls"))
+
+        assertNotNull(SafetyGateAndTimeline.checkRisk("tap", "confirm UPI pay 500"))
+        assertNull(SafetyGateAndTimeline.checkRisk("tap", "open minecraft"))
+        SafetyGateAndTimeline.clear()
+        SafetyGateAndTimeline.recordStep("tap", "Clicked Play", 4.2f)
+        assertEquals(1, SafetyGateAndTimeline.timelineJson().optInt("count"))
+    }
+
+    @Test
+    fun reflexWatchersAndDemoRecorderWork() {
+        ReflexWatcherEngine.clear()
+        ReflexWatcherEngine.addRule("hp_low", "hp", "lt", "30", "Drink potion")
+        val fired = ReflexWatcherEngine.evaluate(mapOf("hp" to "22%"), nowMs = 10_000L)
+        assertEquals(1, fired.size)
+        assertEquals("hp_low", fired.first().id)
+        // Cooldown prevents double-fire immediately
+        assertEquals(0, ReflexWatcherEngine.evaluate(mapOf("hp" to "20%"), nowMs = 10_500L).size)
+
+        DemoAndQaEngine.startRecording()
+        DemoAndQaEngine.recordAnchorStep("click_node", "Save", 0.9f, 0.1f)
+        val exported = DemoAndQaEngine.stopAndExport("SaveFlow")
+        assertEquals(1, exported.optInt("count"))
+        val qa = DemoAndQaEngine.buildQaReport("Smoke", listOf(Triple("Open", true, "OK"), Triple("Save", false, "Missing")))
+        assertEquals(1, qa.optInt("passed"))
+        assertEquals(1, qa.optInt("failed"))
     }
 
     @Test

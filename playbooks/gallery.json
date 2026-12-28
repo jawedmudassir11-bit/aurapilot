@@ -1,0 +1,54 @@
+{
+  "schema": "lumendesk.gallery.v1",
+  "updated": "2026-12-29",
+  "packs": [
+    {
+      "gameId": "minecraft",
+      "title": "Minecraft Survival & Build Pack",
+      "genre": "sandbox_survival",
+      "platforms": ["android", "macos", "windows"],
+      "controls": { "joystick": { "nx": 0.16, "ny": 0.72 }, "jump": { "nx": 0.88, "ny": 0.78 }, "chat": { "nx": 0.50, "ny": 0.08 } },
+      "notes": ["Wood -> Crafting Table -> Stone Tools -> Furnace -> Bed before night", "Iron Y=16, Diamonds Y=-59"]
+    },
+    {
+      "gameId": "candy_crush",
+      "title": "Candy Crush Auto-Bounds Match-3",
+      "genre": "match3_puzzle",
+      "platforms": ["android", "macos", "windows"],
+      "controls": {},
+      "notes": ["5-match Color Bomb > L/T Wrapped > 4-match Striped > bottom cascade", "Auto-detects board bounds across aspect ratios!"]
+    },
+    {
+      "gameId": "roblox",
+      "title": "Roblox Obby & Tycoon Pack",
+      "genre": "obby_platformer",
+      "platforms": ["android", "macos", "windows"],
+      "controls": { "joystick": { "nx": 0.16, "ny": 0.72 }, "jump": { "nx": 0.89, "ny": 0.79 } },
+      "notes": ["Use 2x2 Motion Strip before moving platform jumps", "OCR menu buttons automatically"]
+    },
+    {
+      "gameId": "chess_strategy",
+      "title": "Chess & Turn-Based Board Pack",
+      "genre": "turn_based_board",
+      "platforms": ["android", "macos", "windows", "ios"],
+      "controls": {},
+      "notes": ["Call deep_think_plan before critical turns", "Calculate 2-3 plies ahead"]
+    },
+    {
+      "gameId": "cod_mobile_coach",
+      "title": "COD Mobile Fair-Play Coach Pack",
+      "genre": "action_arpg_sp",
+      "platforms": ["android", "ios"],
+      "controls": {},
+      "notes": ["Coaching, HUD layout, sensitivity & Gunsmith only — ZERO aimbots or ranked automation!"]
+    },
+    {
+      "gameId": "productivity_work",
+      "title": "Developer & Study Work Mode",
+      "genre": "balanced",
+      "platforms": ["macos", "windows", "android"],
+      "controls": {},
+      "notes": ["Enable Privacy Shield + Safety Confirmation Gate + Study Detail voice style"]
+    }
+  ]
+}

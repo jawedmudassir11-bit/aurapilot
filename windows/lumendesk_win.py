@@ -111,6 +111,40 @@ class AuraState:
         self.theme_id = "lumen_blue"
         self.primary_hex = "#1894F5"
         self.corner_radius = 26
+        self.permission_scope = "full"  # full | read_only | no_terminal | chrome_only
+        self.voice_style = "balanced"   # balanced | gaming | study
+        self.privacy_enabled = True
+        self.safety_gate_enabled = True
+        self.audit_log: List[Dict[str, Any]] = []
+        self.timeline: List[Dict[str, Any]] = []
+        self.task_queue: List[Dict[str, Any]] = []
+        self.cost_calls = 0
+        self.est_usd = 0.0
+
+    def is_frontmost_sensitive(self, title: str) -> bool:
+        if not self.privacy_enabled:
+            return False
+        t = (title or "").lower()
+        return any(k in t for k in ("1password", "bitwarden", "lastpass", "dashlane", "keepass", "paypal", "bank", "chase", "coinbase", "upi", "wallet"))
+
+    def check_risk(self, action: str, payload: Any) -> Optional[str]:
+        if not self.safety_gate_enabled:
+            return None
+        s = f"{action} {payload}".lower()
+        for kw in ("rm -rf", "format ", "uninstall", "delete all", "pay ", "upi", "transfer", "send money"):
+            if kw in s:
+                return f"Blocked by Safety Gate ('{kw.strip()}') — pass confirmed:true to override."
+        return None
+
+    def record_audit(self, action: str, allowed: bool, detail: str) -> None:
+        with self.lock:
+            self.cost_calls += 1
+            self.est_usd += 0.00004
+            entry = {"ts": time.strftime("%H:%M:%S"), "action": action, "allowed": allowed, "detail": str(detail)[:100]}
+            self.audit_log.insert(0, entry)
+            self.audit_log = self.audit_log[:100]
+            self.timeline.insert(0, entry)
+            self.timeline = self.timeline[:25]
 
     def log(self, action: str, detail: str, mode: str = "active") -> None:
         with self.lock:
@@ -720,7 +754,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "4.5.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.0.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -742,7 +776,7 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}}
 .chip{{padding:10px 12px;border-radius:14px;background:rgba(12,16,24,.6);border:1px solid rgba(255,255,255,.1);font-size:12px;color:rgba(235,244,255,.86)}}
 </style></head><body><div class='wrap'>
-<div class='glass row'><div class='brand'>Lumen<span>Desk</span> 4.5.0 · Windows</div>
+<div class='glass row'><div class='brand'>Lumen<span>Desk</span> 5.0.0 · Windows</div>
 <div class='row'><a class='pill' href='/api/update_check?token={urllib.parse.quote(TOKEN)}'>Check Updates</a>
 <button class='pill ghost' onclick="fetch('/api/motion_strip?token={urllib.parse.quote(TOKEN)}').then(r=>r.json()).then(d=>{{if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64}})">2×2 Motion Strip</button>
 <button class='pill ghost' onclick="location.reload()">Refresh Feed</button></div></div>
@@ -805,9 +839,36 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
                 import urllib.request
                 with urllib.request.urlopen("https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json", timeout=8) as r:
                     info = json.loads(r.read().decode("utf-8"))
-                self._send_json({"ok": True, "current": "4.5.0", "updateAvailable": int(info.get("versionCode", 0)) > 450, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "5.0.0", "updateAvailable": int(info.get("versionCode", 0)) > 500, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 500)
+            return
+
+        if path == "/api/privacy":
+            t = active_window_title()
+            self._send_json({"ok": True, "enabled": STATE.privacy_enabled, "blockedNow": STATE.is_frontmost_sensitive(t), "window": t}); return
+        if path == "/api/scopes":
+            self._send_json({"ok": True, "scope": STATE.permission_scope, "voiceStyle": STATE.voice_style, "safetyGate": STATE.safety_gate_enabled}); return
+        if path == "/api/cost":
+            self._send_json({"ok": True, "calls": STATE.cost_calls, "estUsd": f"{STATE.est_usd:.5f}", "scope": STATE.permission_scope}); return
+        if path == "/api/audit":
+            self._send_json({"ok": True, "entries": STATE.audit_log}); return
+        if path == "/api/timeline":
+            self._send_json({"ok": True, "steps": STATE.timeline}); return
+        if path == "/api/tasks":
+            self._send_json({"ok": True, "tasks": STATE.task_queue}); return
+        if path == "/api/pair_info":
+            import hashlib
+            fp = hashlib.sha256(TOKEN.encode("utf-8")).hexdigest()[:12]
+            self._send_json({"ok": True, "scheme": f"lumendesk://pair?port={PORT}&host=127.0.0.1&fp={fp}", "port": PORT, "tokenFingerprint": fp}); return
+        if path == "/api/ollama":
+            try:
+                import urllib.request
+                with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3) as r:
+                    d = json.loads(r.read().decode("utf-8"))
+                self._send_json({"ok": True, "models": [m.get("name") for m in d.get("models", [])]})
+            except Exception as e:
+                self._send_json({"ok": False, "error": f"Ollama not running: {e}"}); return
             return
 
         if path in ("/frame.jpg", "/frame.png"):
@@ -863,7 +924,7 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "4.5.0",
+                "version": "5.0.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -942,6 +1003,25 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
             if STATE.paused:
                 self._send_json({"ok": False, "error": "LumenDesk is paused. Resume first."}, 400); return
 
+            if STATE.permission_scope == "read_only" and path in ("/api/click", "/api/type", "/api/key", "/api/drag", "/api/open_app"):
+                STATE.record_audit(path, False, "Blocked by read_only scope")
+                self._send_json({"ok": False, "error": "Blocked by read_only permission scope"}, 403); return
+            if not body.get("confirmed"):
+                risk = STATE.check_risk(path, body)
+                if risk:
+                    STATE.record_audit(path, False, risk)
+                    self._send_json({"ok": False, "needsConfirmation": True, "warning": risk}, 409); return
+            STATE.record_audit(path, True, str(body)[:80])
+            if path == "/api/scopes":
+                if "scope" in body: STATE.permission_scope = str(body["scope"])
+                if "voiceStyle" in body: STATE.voice_style = str(body["voiceStyle"])
+                if "safetyGate" in body: STATE.safety_gate_enabled = bool(body["safetyGate"])
+                if "privacyEnabled" in body: STATE.privacy_enabled = bool(body["privacyEnabled"])
+                self._send_json({"ok": True, "scope": STATE.permission_scope, "voiceStyle": STATE.voice_style, "safetyGate": STATE.safety_gate_enabled, "privacyEnabled": STATE.privacy_enabled}); return
+            if path == "/api/tasks":
+                task = {"id": len(STATE.task_queue) + 1, "device": str(body.get("device", "windows")), "goal": str(body.get("goal", "")), "status": "queued"}
+                STATE.task_queue.append(task)
+                self._send_json({"ok": True, "task": task}); return
             if path == "/api/move":
                 tx, ty, did = resolve_point(body)
                 smooth_move(tx, ty, float(body.get("duration", 0.20)))
@@ -1054,13 +1134,13 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
 
 def main() -> None:
     if "--version" in sys.argv:
-        print("LumenDesk 4.5.0 (Windows)")
+        print("LumenDesk 5.0.0 (Windows)")
         return
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.5.0", "platform": "windows"}, indent=2), encoding="utf-8")
+    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
     start_overlay_thread()
     start_kill_switch_thread()
-    print(f"LumenDesk 4.5.0 Windows running at http://127.0.0.1:{PORT}")
+    print(f"LumenDesk 5.0.0 Windows running at http://127.0.0.1:{PORT}")
     print(f"Token stored at: {TOKEN_PATH}")
     print("Emergency Kill Switch: Ctrl + Alt + Shift + Esc")
     if "--no-browser" not in sys.argv and IS_WIN:
