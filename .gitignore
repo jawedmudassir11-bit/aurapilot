@@ -1,0 +1,18 @@
+# Build artifacts
+AuraPilot.app/
+.build/
+*.dSYM/
+
+# Captured screenshots & local runtime state
+tests/*.jpg
+tests/*.png
+*.log
+.aurapilot/
+token
+server.json
+
+# OS & Python
+.DS_Store
+__pycache__/
+*.pyc
+.venv/

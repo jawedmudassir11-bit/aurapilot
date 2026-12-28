@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Zero-dependency CLI client for AuraPilot."""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import pathlib
+import sys
+import urllib.error
+import urllib.request
+from typing import Any, Dict, Optional
+
+DEFAULT_PORT = int(os.environ.get("AURAPILOT_PORT", "47921"))
+TOKEN_PATH = pathlib.Path.home() / ".aurapilot" / "token"
+SERVER_INFO_PATH = pathlib.Path.home() / ".aurapilot" / "server.json"
+
+
+def read_token() -> str:
+    if TOKEN_PATH.exists():
+        return TOKEN_PATH.read_text(encoding="utf-8").strip()
+    raise RuntimeError(
+        f"Token file not found at {TOKEN_PATH}. Start AuraPilot.app first."
+    )
+
+
+def base_url() -> str:
+    port = DEFAULT_PORT
+    if SERVER_INFO_PATH.exists():
+        try:
+            info = json.loads(SERVER_INFO_PATH.read_text(encoding="utf-8"))
+            if "port" in info:
+                port = int(info["port"])
+        except Exception:
+            pass
+    return f"http://127.0.0.1:{port}"
+
+
+def request(
+    method: str,
+    path: str,
+    payload: Optional[Dict[str, Any]] = None,
+    raw: bool = False,
+    timeout: float = 15.0,
+) -> Any:
+    url = base_url() + path
+    headers = {"Authorization": f"Bearer {read_token()}"}
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+            if raw:
+                return body
+            return json.loads(body.decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        try:
+            err = json.loads(body)
+            raise RuntimeError(err.get("error", body)) from e
+        except json.JSONDecodeError:
+            raise RuntimeError(f"HTTP {e.code}: {body}") from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(
+            f"Could not connect to AuraPilot at {base_url()} ({e.reason}). "
+            "Launch AuraPilot.app first."
+        ) from e
+
+
+def cmd_status(_args: argparse.Namespace) -> None:
+    print(json.dumps(request("GET", "/api/status"), indent=2))
+
+
+def cmd_active_app(_args: argparse.Namespace) -> None:
+    print(json.dumps(request("GET", "/api/active_app"), indent=2))
+
+
+def cmd_live_url(_args: argparse.Namespace) -> None:
+    print(f"{base_url()}/live?token={read_token()}")
+
+
+def cmd_screenshot(args: argparse.Namespace) -> None:
+    qs = (
+        f"/api/screenshot?format={args.format}&maxWidth={args.max_width}"
+        f"&quality={args.quality}&includeOverlay={'true' if args.include_overlay else 'false'}"
+    )
+    res = request("GET", qs)
+    out_path = pathlib.Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img_bytes = base64.b64decode(res["imageBase64"])
+    out_path.write_bytes(img_bytes)
+    meta = {k: v for k, v in res.items() if k != "imageBase64"}
+    meta["savedTo"] = str(out_path.resolve())
+    meta["bytes"] = len(img_bytes)
+    print(json.dumps(meta, indent=2))
+
+
+def cmd_move(args: argparse.Namespace) -> None:
+    payload: Dict[str, Any] = {"duration": args.duration, "trail": not args.no_trail}
+    if args.normalized:
+        payload["nx"] = args.x
+        payload["ny"] = args.y
+    elif args.img:
+        payload["imgX"] = args.x
+        payload["imgY"] = args.y
+    else:
+        payload["x"] = args.x
+        payload["y"] = args.y
+    if args.label:
+        payload["label"] = args.label
+    print(json.dumps(request("POST", "/api/move", payload), indent=2))
+
+
+def cmd_click(args: argparse.Namespace) -> None:
+    payload: Dict[str, Any] = {
+        "button": args.button,
+        "clicks": args.clicks,
+        "moveDuration": args.duration,
+    }
+    if args.x is not None and args.y is not None:
+        if args.normalized:
+            payload["nx"] = args.x
+            payload["ny"] = args.y
+        elif args.img:
+            payload["imgX"] = args.x
+            payload["imgY"] = args.y
+        else:
+            payload["x"] = args.x
+            payload["y"] = args.y
+    print(json.dumps(request("POST", "/api/click", payload), indent=2))
+
+
+def cmd_drag(args: argparse.Namespace) -> None:
+    payload = {
+        "from": {"x": args.x1, "y": args.y1},
+        "to": {"x": args.x2, "y": args.y2},
+        "duration": args.duration,
+    }
+    print(json.dumps(request("POST", "/api/drag", payload), indent=2))
+
+
+def cmd_scroll(args: argparse.Namespace) -> None:
+    payload: Dict[str, Any] = {"dx": args.dx, "dy": args.dy, "steps": args.steps}
+    if args.x is not None and args.y is not None:
+        payload["x"] = args.x
+        payload["y"] = args.y
+    print(json.dumps(request("POST", "/api/scroll", payload), indent=2))
+
+
+def cmd_type(args: argparse.Namespace) -> None:
+    text = sys.stdin.read() if args.text == "-" else args.text
+    payload = {
+        "text": text,
+        "delayMs": args.delay_ms,
+        "humanize": not args.raw_timing,
+    }
+    print(json.dumps(request("POST", "/api/type", payload, timeout=180.0), indent=2))
+
+
+def cmd_key(args: argparse.Namespace) -> None:
+    mods = [m.strip() for m in args.mods.split(",") if m.strip()] if args.mods else []
+    payload = {"key": args.key, "modifiers": mods, "repeat": args.repeat}
+    print(json.dumps(request("POST", "/api/key", payload), indent=2))
+
+
+def cmd_open_app(args: argparse.Namespace) -> None:
+    print(json.dumps(request("POST", "/api/open_app", {"name": args.name}), indent=2))
+
+
+def cmd_session(args: argparse.Namespace) -> None:
+    payload: Dict[str, Any] = {"active": args.state == "on"}
+    if args.duration is not None:
+        payload["durationSeconds"] = args.duration
+    if args.label:
+        payload["label"] = args.label
+    print(json.dumps(request("POST", "/api/session", payload), indent=2))
+
+
+def cmd_glow(args: argparse.Namespace) -> None:
+    payload: Dict[str, Any] = {}
+    if args.state in ("on", "off"):
+        payload["on"] = args.state == "on"
+    if args.intensity is not None:
+        payload["intensity"] = args.intensity
+    if args.badge is not None:
+        payload["badge"] = args.badge == "on"
+    if args.trail is not None:
+        payload["trail"] = args.trail == "on"
+    if args.ripples is not None:
+        payload["ripples"] = args.ripples == "on"
+    print(json.dumps(request("POST", "/api/glow", payload), indent=2))
+
+
+def cmd_pause(_args: argparse.Namespace) -> None:
+    print(json.dumps(request("POST", "/api/pause", {}), indent=2))
+
+
+def cmd_resume(_args: argparse.Namespace) -> None:
+    print(json.dumps(request("POST", "/api/resume", {}), indent=2))
+
+
+def cmd_permissions(args: argparse.Namespace) -> None:
+    print(json.dumps(request("POST", "/api/permissions/request", {"target": args.target}), indent=2))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Control AuraPilot from CLI")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Get AuraPilot status and permissions").set_defaults(func=cmd_status)
+    sub.add_parser("active-app", help="Get frontmost macOS app info").set_defaults(func=cmd_active_app)
+    sub.add_parser("live-url", help="Print authenticated live view URL").set_defaults(func=cmd_live_url)
+
+    s = sub.add_parser("screenshot", help="Capture a screenshot to disk")
+    s.add_argument("-o", "--output", default="screen.jpg")
+    s.add_argument("--format", choices=["jpeg", "png"], default="jpeg")
+    s.add_argument("--max-width", type=int, default=1440)
+    s.add_argument("--quality", type=float, default=0.80)
+    s.add_argument("--include-overlay", action="store_true")
+    s.set_defaults(func=cmd_screenshot)
+
+    s = sub.add_parser("move", help="Smoothly move the mouse cursor")
+    s.add_argument("x", type=float)
+    s.add_argument("y", type=float)
+    s.add_argument("--duration", type=float, default=0.35)
+    s.add_argument("--normalized", action="store_true")
+    s.add_argument("--img", action="store_true")
+    s.add_argument("--no-trail", action="store_true")
+    s.add_argument("--label", default=None)
+    s.set_defaults(func=cmd_move)
+
+    s = sub.add_parser("click", help="Click at current cursor or coordinates")
+    s.add_argument("x", type=float, nargs="?")
+    s.add_argument("y", type=float, nargs="?")
+    s.add_argument("--button", choices=["left", "right", "middle"], default="left")
+    s.add_argument("--clicks", type=int, default=1)
+    s.add_argument("--duration", type=float, default=0.28)
+    s.add_argument("--normalized", action="store_true")
+    s.add_argument("--img", action="store_true")
+    s.set_defaults(func=cmd_click)
+
+    s = sub.add_parser("drag", help="Drag mouse between two Quartz points")
+    s.add_argument("x1", type=float)
+    s.add_argument("y1", type=float)
+    s.add_argument("x2", type=float)
+    s.add_argument("y2", type=float)
+    s.add_argument("--duration", type=float, default=0.55)
+    s.set_defaults(func=cmd_drag)
+
+    s = sub.add_parser("scroll", help="Scroll vertically/horizontally")
+    s.add_argument("--dx", type=int, default=0)
+    s.add_argument("--dy", type=int, default=-120)
+    s.add_argument("--x", type=float, default=None)
+    s.add_argument("--y", type=float, default=None)
+    s.add_argument("--steps", type=int, default=5)
+    s.set_defaults(func=cmd_scroll)
+
+    s = sub.add_parser("type", help="Type Unicode text (use '-' to read stdin)")
+    s.add_argument("text")
+    s.add_argument("--delay-ms", type=float, default=20.0)
+    s.add_argument("--raw-timing", action="store_true")
+    s.set_defaults(func=cmd_type)
+
+    s = sub.add_parser("key", help="Press key or hotkey chord")
+    s.add_argument("key")
+    s.add_argument("--mods", default="")
+    s.add_argument("--repeat", type=int, default=1)
+    s.set_defaults(func=cmd_key)
+
+    s = sub.add_parser("open-app", help="Open or focus a macOS app")
+    s.add_argument("name")
+    s.set_defaults(func=cmd_open_app)
+
+    s = sub.add_parser("session", help="Hold active blue aura session on/off")
+    s.add_argument("state", choices=["on", "off"])
+    s.add_argument("--duration", type=float, default=None)
+    s.add_argument("--label", default=None)
+    s.set_defaults(func=cmd_session)
+
+    s = sub.add_parser("glow", help="Control blue aura preview and overlay options")
+    s.add_argument("state", choices=["on", "off", "config"], default="config", nargs="?")
+    s.add_argument("--intensity", type=float, default=None)
+    s.add_argument("--badge", choices=["on", "off"], default=None)
+    s.add_argument("--trail", choices=["on", "off"], default=None)
+    s.add_argument("--ripples", choices=["on", "off"], default=None)
+    s.set_defaults(func=cmd_glow)
+
+    sub.add_parser("pause", help="Emergency stop").set_defaults(func=cmd_pause)
+    sub.add_parser("resume", help="Resume after stop").set_defaults(func=cmd_resume)
+
+    s = sub.add_parser("permissions", help="Prompt macOS permission dialogs")
+    s.add_argument("target", choices=["both", "accessibility", "screen"], default="both", nargs="?")
+    s.set_defaults(func=cmd_permissions)
+
+    return p
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    try:
+        args.func(args)
+        return 0
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
