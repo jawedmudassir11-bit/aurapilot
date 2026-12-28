@@ -10,6 +10,6 @@ Installers:
   - Architecture: x64
     InstallerType: portable
     InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.0.0/LumenDesk-Windows-v5.0.0.exe
-    InstallerSha256: REPLACE_WITH_RELEASE_SHA256
+    InstallerSha256: 6C65B470BA86053EE144C697EEFF43FD22535A6FB7F89831EF57C47AFD871DED
 ManifestType: singleton
 ManifestVersion: 1.6.0
