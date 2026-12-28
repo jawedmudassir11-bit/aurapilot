@@ -1,0 +1,611 @@
+package com.lumendesk.stream.service
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.IntentCompat
+import com.lumendesk.stream.R
+import com.lumendesk.stream.accessibility.LumenAccessibilityService
+import com.lumendesk.stream.audio.PcmAudioEngine
+import com.lumendesk.stream.capture.ScreenGridRenderer
+import com.lumendesk.stream.data.SettingsStore
+import com.lumendesk.stream.data.StreamSettings
+import com.lumendesk.stream.live.GeminiLiveClient
+import com.lumendesk.stream.overlay.LumenRingOverlay
+import com.lumendesk.stream.ui.ConnectionPhase
+import com.lumendesk.stream.ui.MainActivity
+import com.lumendesk.stream.ui.MsgRole
+import com.lumendesk.stream.ui.StreamState
+import com.lumendesk.stream.util.ScreenMetricsHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+class StreamForegroundService : Service() {
+
+    companion object {
+        const val ACTION_START = "com.lumendesk.stream.START"
+        const val ACTION_STOP = "com.lumendesk.stream.STOP"
+        const val ACTION_SEND_TEXT = "com.lumendesk.stream.SEND_TEXT"
+        const val ACTION_TOGGLE_MUTE = "com.lumendesk.stream.TOGGLE_MUTE"
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
+        const val EXTRA_TEXT = "text"
+
+        private const val CHANNEL_ID = "lumendesk_live_channel"
+        private const val NOTIF_ID = 4201
+
+        @Volatile
+        private var activeInstance: StreamForegroundService? = null
+
+        fun sendText(context: Context, text: String) {
+            activeInstance?.let {
+                it.liveClient?.sendText(text)
+                StreamState.addMessage(MsgRole.USER, text)
+                return
+            }
+            context.startService(Intent(context, StreamForegroundService::class.java).apply {
+                action = ACTION_SEND_TEXT
+                putExtra(EXTRA_TEXT, text)
+            })
+        }
+
+        fun toggleMute() { activeInstance?.toggleMuteInternal() }
+
+        fun stopStream(context: Context) {
+            context.startService(Intent(context, StreamForegroundService::class.java).apply {
+                action = ACTION_STOP
+            })
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+
+    @Volatile private var latestRawBitmap: Bitmap? = null
+    private val bitmapLock = Any()
+    private var lastSentThumb: IntArray? = null
+    private var lastSentAtMs = 0L
+    @Volatile private var forceNextFrame = true
+
+    private var videoLoopJob: Job? = null
+    private var audioEngine: PcmAudioEngine? = null
+    private var liveClient: GeminiLiveClient? = null
+    private var overlay: LumenRingOverlay? = null
+    private var currentSettings = StreamSettings()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+        ensureChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> { shutdownStream("Live stream stopped."); return START_NOT_STICKY }
+            ACTION_TOGGLE_MUTE -> { toggleMuteInternal(); return START_STICKY }
+            ACTION_SEND_TEXT -> {
+                val txt = intent.getStringExtra(EXTRA_TEXT).orEmpty()
+                if (txt.isNotBlank()) {
+                    liveClient?.sendText(txt)
+                    StreamState.addMessage(MsgRole.USER, txt)
+                }
+                return START_STICKY
+            }
+            ACTION_START -> {
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+                val resultData = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+                currentSettings = SettingsStore(this).load()
+                if (resultCode != Activity.RESULT_OK || resultData == null) {
+                    StreamState.setStatus(ConnectionPhase.ERROR, "Screen capture permission cancelled")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startForegroundWithTypes(includeMic = currentSettings.micEnabled && currentSettings.modality == "AUDIO")
+                startSession(resultCode, resultData)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundWithTypes(includeMic: Boolean) {
+        val notif = buildNotification("LumenDesk Stream 4.2 active — tap Stop to end")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            startForeground(NOTIF_ID, notif, types)
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
+    private fun startSession(resultCode: Int, data: Intent) {
+        teardownResources()
+
+        overlay = LumenRingOverlay(
+            context = this,
+            onStopClicked = { shutdownStream("Stopped from floating pill.") },
+            onMuteClicked = { toggleMuteInternal() }
+        )
+        if (currentSettings.ringEnabled) {
+            overlay?.showRing()
+            StreamState.update { it.copy(isRingActive = true) }
+        }
+        overlay?.showFloatingPill(muted = false)
+
+        if (!startMediaProjection(resultCode, data)) {
+            shutdownStream("Could not start screen capture.")
+            return
+        }
+
+        val audio = PcmAudioEngine { chunk, rms ->
+            StreamState.update { it.copy(micLevel = rms.coerceIn(0f, 1f)) }
+            liveClient?.sendAudioPcm16k(chunk)
+        }
+        audioEngine = audio
+
+        liveClient = GeminiLiveClient(
+            scope = scope,
+            settings = currentSettings,
+            onAudioPcm24k = { pcm -> audio.playPcm24k(pcm) },
+            onInterrupted = { audio.interruptPlayback() },
+            onSetupComplete = {
+                StreamState.update {
+                    it.copy(
+                        phase = ConnectionPhase.LIVE,
+                        statusText = "LIVE · SoM ${if (currentSettings.somEnabled) "ON" else "OFF"} · ${if (currentSettings.toolsEnabled) "22 tools" else "view only"}",
+                        framesSent = 0,
+                        isMuted = false
+                    )
+                }
+                StreamState.addMessage(
+                    MsgRole.SYS,
+                    if (currentSettings.minecraftPro) "Connected — Minecraft Pro Mode + Pixel-Perfect SoM active!"
+                    else "Connected — Set-of-Mark #IDs + 1:1 physical pixels + 3× zoom-verify active!"
+                )
+                if (currentSettings.modality == "AUDIO") {
+                    audio.startPlayback()
+                    if (currentSettings.micEnabled) audio.startMic()
+                }
+                startMotionGatedVideoLoop()
+            },
+            onToolCall = { name, args -> executeTool(name, args) },
+            onClosed = { reason ->
+                StreamState.addMessage(MsgRole.SYS, reason)
+                shutdownStream(reason)
+            }
+        )
+        liveClient?.connect()
+    }
+
+    private fun startMediaProjection(resultCode: Int, data: Intent): Boolean {
+        return try {
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val proj = mpm.getMediaProjection(resultCode, data) ?: return false
+
+            proj.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { shutdownStream("Screen capture ended.") }
+            }, Handler(mainLooper))
+
+            // Use TRUE full physical screen dimensions (includes notch & gesture bar!)
+            val real = ScreenMetricsHelper.realSize(this)
+            val scale = (currentSettings.maxWidth.toFloat() / max(real.widthPx, real.heightPx).toFloat()).coerceAtMost(1f)
+            val capW = (real.widthPx * scale).roundToInt().coerceAtLeast(2)
+            val capH = (real.heightPx * scale).roundToInt().coerceAtLeast(2)
+
+            val ht = HandlerThread("lumendesk-capture").apply { start() }
+            val h = Handler(ht.looper)
+            captureThread = ht
+            captureHandler = h
+
+            val reader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2)
+            reader.setOnImageAvailableListener({ ir ->
+                val img = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val plane = img.planes[0]
+                    val buf = plane.buffer
+                    buf.rewind()
+                    val pixelStride = plane.pixelStride
+                    val rowStride = plane.rowStride
+                    val rowPadding = rowStride - pixelStride * capW
+                    val paddedW = capW + rowPadding / pixelStride
+                    val padded = Bitmap.createBitmap(paddedW, capH, Bitmap.Config.ARGB_8888)
+                    padded.copyPixelsFromBuffer(buf)
+                    val clean = if (rowPadding > 0) {
+                        val cropped = Bitmap.createBitmap(padded, 0, 0, capW, capH)
+                        padded.recycle()
+                        cropped
+                    } else padded
+                    synchronized(bitmapLock) {
+                        latestRawBitmap?.recycle()
+                        latestRawBitmap = clean
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    img.close()
+                }
+            }, h)
+
+            virtualDisplay = proj.createVirtualDisplay(
+                "LumenDeskStream",
+                capW, capH, real.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface, null, h
+            )
+            mediaProjection = proj
+            imageReader = reader
+            true
+        } catch (t: Throwable) {
+            StreamState.addMessage(MsgRole.ERROR, "Capture init failed: ${t.message}")
+            false
+        }
+    }
+
+    private fun snapshotBitmap(): Bitmap? = synchronized(bitmapLock) {
+        val b = latestRawBitmap ?: return@synchronized null
+        if (b.isRecycled) null else b.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    private fun snapshotThumb(): IntArray? {
+        val snap = snapshotBitmap() ?: return null
+        return try { ScreenGridRenderer.extractLumaThumb(snap) } finally { snap.recycle() }
+    }
+
+    private fun startMotionGatedVideoLoop() {
+        videoLoopJob?.cancel()
+        lastSentThumb = null
+        lastSentAtMs = 0L
+        forceNextFrame = true
+        videoLoopJob = scope.launch {
+            val intervalMs = (1000f / currentSettings.fps.coerceIn(0.5f, 2f)).toLong()
+            while (isActive && liveClient?.isReady() == true) {
+                val snap = snapshotBitmap()
+                if (snap != null) {
+                    try {
+                        val now = System.currentTimeMillis()
+                        val thumb = ScreenGridRenderer.extractLumaThumb(snap)
+                        val diff = ScreenGridRenderer.diffPct(lastSentThumb, thumb)
+                        val heartbeatDue = (now - lastSentAtMs) >= 4500L
+                        if (forceNextFrame || heartbeatDue || diff >= 1.2f) {
+                            val marks = if (currentSettings.somEnabled) {
+                                LumenAccessibilityService.instance?.collectUiMarks(48) ?: emptyList()
+                            } else emptyList()
+                            val rendered = ScreenGridRenderer.render(
+                                source = snap,
+                                drawGrid = currentSettings.gridEnabled,
+                                marks = marks
+                            )
+                            val jpeg = ScreenGridRenderer.encodeJpeg(rendered, currentSettings.jpegQuality)
+                            rendered.recycle()
+                            liveClient?.sendVideoJpeg(jpeg)
+                            lastSentThumb = thumb
+                            lastSentAtMs = now
+                            forceNextFrame = false
+                            StreamState.update { it.copy(framesSent = it.framesSent + 1) }
+                        }
+                    } finally {
+                        snap.recycle()
+                    }
+                }
+                delay(intervalMs)
+            }
+        }
+    }
+
+    private fun verifyAfterClick(beforeThumb: IntArray?, nx: Float, ny: Float, pxX: Int, pxY: Int, label: String): Float {
+        val snap = snapshotBitmap() ?: return 0f
+        return try {
+            val afterThumb = ScreenGridRenderer.extractLumaThumb(snap)
+            val changed = ScreenGridRenderer.diffPct(beforeThumb, afterThumb)
+            val marks = if (currentSettings.somEnabled) {
+                LumenAccessibilityService.instance?.collectUiMarks(48) ?: emptyList()
+            } else emptyList()
+            val marked = ScreenGridRenderer.render(
+                source = snap,
+                drawGrid = currentSettings.gridEnabled,
+                marks = marks,
+                markerNx = nx,
+                markerNy = ny,
+                markerLabel = "$label Δ${String.format(Locale.US, "%.1f", changed)}%"
+            )
+            val jpeg = ScreenGridRenderer.encodeJpeg(marked, currentSettings.jpegQuality)
+            marked.recycle()
+            liveClient?.sendVideoJpeg(jpeg)
+            lastSentThumb = afterThumb
+            lastSentAtMs = System.currentTimeMillis()
+            forceNextFrame = true
+            StreamState.update {
+                it.copy(
+                    framesSent = it.framesSent + 1,
+                    lastTapInfo = "$label ($pxX,$pxY) Δ${String.format(Locale.US, "%.1f", changed)}%"
+                )
+            }
+            ((changed * 10f).roundToInt()) / 10f
+        } finally {
+            snap.recycle()
+        }
+    }
+
+    private suspend fun executeTool(name: String, args: JSONObject): JSONObject {
+        val a11y = LumenAccessibilityService.instance
+        forceNextFrame = true
+        return when (name) {
+            "stop_stream" -> { shutdownStream("Stopped by AI request."); JSONObject().put("ok", true) }
+            "wait" -> {
+                val ms = args.optLong("ms", 400L).coerceIn(50L, 4000L)
+                delay(ms)
+                JSONObject().put("ok", true).put("waitedMs", ms)
+            }
+            "set_ring" -> {
+                val on = args.optBoolean("on", true)
+                if (on) overlay?.showRing() else overlay?.hideRing()
+                StreamState.update { it.copy(isRingActive = on) }
+                JSONObject().put("ok", true).put("ringOn", on)
+            }
+            "zoom_crop" -> {
+                val nx = args.optDouble("nx", 0.5).toFloat()
+                val ny = args.optDouble("ny", 0.5).toFloat()
+                val frac = args.optDouble("cropFraction", 0.22).toFloat()
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                try {
+                    overlay?.setStatusBadge("Zoom-Verify")
+                    val crop = ScreenGridRenderer.zoomCrop(snap, nx, ny, frac, outSize = 500)
+                    val jpeg = ScreenGridRenderer.encodeJpeg(crop, 84)
+                    crop.recycle()
+                    liveClient?.sendVideoJpeg(jpeg)
+                    StreamState.update { it.copy(framesSent = it.framesSent + 1) }
+                    JSONObject().put("ok", true).put("nx", nx).put("ny", ny).put("note", "500x500 3x crop with 0.02 ruler ticks pushed to video stream!")
+                } finally {
+                    snap.recycle()
+                }
+            }
+            "batch_actions" -> {
+                val steps = args.optJSONArray("steps") ?: JSONArray()
+                val results = JSONArray()
+                for (i in 0 until steps.length().coerceAtMost(12)) {
+                    val step = steps.optJSONObject(i) ?: continue
+                    val t = step.optString("tool")
+                    if (t.isNotEmpty() && t != "batch_actions") {
+                        results.put(executeTool(t, step))
+                        delay(120L)
+                    }
+                }
+                JSONObject().put("ok", true).put("stepsRun", results.length()).put("results", results)
+            }
+            else -> {
+                if (a11y == null) {
+                    return JSONObject().put("ok", false).put("error", "Enable Accessibility Service for LumenDesk in Android Settings first.")
+                }
+                when (name) {
+                    "get_screen_state" -> a11y.getScreenStateJson()
+                    "click_mark" -> {
+                        val id = args.optInt("id", -1)
+                        val before = snapshotThumb()
+                        val res = a11y.clickMark(id)
+                        if (res.optBoolean("ok")) {
+                            val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
+                            val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
+                            if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap #$id")
+                            delay(175L)
+                            val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "#$id")
+                            res.put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                        }
+                        res
+                    }
+                    "click_node" -> {
+                        val before = snapshotThumb()
+                        val res = a11y.clickNodeByText(args.optString("query"))
+                        if (res.optBoolean("ok")) {
+                            val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
+                            val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
+                            if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Click node")
+                            delay(175L)
+                            val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "NODE")
+                            res.put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                        }
+                        res
+                    }
+                    "tap" -> {
+                        val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
+                        val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
+                        val before = snapshotThumb()
+                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 1)
+                        if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap")
+                        delay(175L)
+                        val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "TAP")
+                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                    }
+                    "double_tap" -> {
+                        val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
+                        val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
+                        val before = snapshotThumb()
+                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 2)
+                        if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "2× Tap")
+                        delay(175L)
+                        val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "2×")
+                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                    }
+                    "long_press" -> {
+                        val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
+                        val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
+                        val dur = args.optLong("durationMs", 650L)
+                        overlay?.setStatusBadge("Hold ${dur}ms")
+                        val (ok, pxX, pxY) = a11y.longPress(nx, ny, dur)
+                        if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Hold")
+                        JSONObject().put("ok", ok).put("xPx", pxX).put("yPx", pxY).put("durationMs", dur)
+                    }
+                    "swipe" -> {
+                        overlay?.setStatusBadge("Swiping")
+                        val ok = a11y.swipe(
+                            args.optDouble("from_nx", 0.5).toFloat(),
+                            args.optDouble("from_ny", 0.7).toFloat(),
+                            args.optDouble("to_nx", 0.5).toFloat(),
+                            args.optDouble("to_ny", 0.3).toFloat(),
+                            args.optLong("durationMs", 320L)
+                        )
+                        JSONObject().put("ok", ok)
+                    }
+                    "pinch" -> {
+                        overlay?.setStatusBadge(if (args.optBoolean("zoomIn", true)) "Zoom In" else "Zoom Out")
+                        val ok = a11y.pinch(
+                            args.optDouble("center_nx", 0.5).toFloat(),
+                            args.optDouble("center_ny", 0.5).toFloat(),
+                            args.optBoolean("zoomIn", true)
+                        )
+                        JSONObject().put("ok", ok)
+                    }
+                    "multi_touch_move" -> {
+                        overlay?.setStatusBadge("Multi-Touch")
+                        val ok = a11y.multiTouchMove(
+                            args.optDouble("f1_from_nx", 0.18).toFloat(),
+                            args.optDouble("f1_from_ny", 0.72).toFloat(),
+                            args.optDouble("f1_to_nx", 0.18).toFloat(),
+                            args.optDouble("f1_to_ny", 0.52).toFloat(),
+                            args.optDouble("f2_from_nx", 0.65).toFloat(),
+                            args.optDouble("f2_from_ny", 0.50).toFloat(),
+                            args.optDouble("f2_to_nx", 0.80).toFloat(),
+                            args.optDouble("f2_to_ny", 0.50).toFloat(),
+                            args.optLong("durationMs", 450L)
+                        )
+                        JSONObject().put("ok", ok)
+                    }
+                    "scroll" -> {
+                        val dir = args.optString("direction", "down")
+                        overlay?.setStatusBadge("Scroll $dir")
+                        JSONObject().put("ok", a11y.scroll(dir))
+                    }
+                    "scroll_until_found" -> {
+                        overlay?.setStatusBadge("Searching…")
+                        a11y.scrollUntilFound(
+                            args.optString("query"),
+                            args.optInt("maxScrolls", 6),
+                            args.optString("direction", "down")
+                        )
+                    }
+                    "wait_for_text" -> a11y.waitForText(args.optString("query"), args.optLong("timeoutMs", 5000L))
+                    "type_text" -> {
+                        overlay?.setStatusBadge("Typing")
+                        JSONObject().put("ok", a11y.typeText(args.optString("text")))
+                    }
+                    "global_action" -> JSONObject().put("ok", a11y.performNav(args.optString("action")))
+                    "open_app" -> {
+                        val nm = args.optString("name")
+                        overlay?.setStatusBadge("Open $nm")
+                        a11y.openAppByName(nm)
+                    }
+                    "copy_text" -> { a11y.copyToClipboard(args.optString("text")); JSONObject().put("ok", true) }
+                    "minecraft_command" -> {
+                        val rawCmd = args.optString("command").trim()
+                        val cmd = if (rawCmd.startsWith("/")) rawCmd else "/$rawCmd"
+                        a11y.copyToClipboard(cmd)
+                        val opened = a11y.clickNodeByText("Chat").optBoolean("ok")
+                        delay(220L)
+                        val typed = a11y.typeText(cmd)
+                        delay(160L)
+                        val sent = if (typed) a11y.clickNodeByText("Send").optBoolean("ok") else false
+                        JSONObject().put("ok", sent || typed || opened).put("command", cmd).put("sent", sent)
+                    }
+                    else -> JSONObject().put("ok", false).put("error", "Unknown tool: $name")
+                }
+            }
+        }
+    }
+
+    private fun toggleMuteInternal() {
+        val next = !(audioEngine?.isMuted ?: false)
+        audioEngine?.isMuted = next
+        overlay?.updateMuteState(next)
+        StreamState.update { it.copy(isMuted = next) }
+    }
+
+    private fun teardownResources() {
+        videoLoopJob?.cancel(); videoLoopJob = null
+        liveClient?.disconnect(); liveClient = null
+        audioEngine?.stopAll(); audioEngine = null
+        overlay?.hideAll(); overlay = null
+        try { virtualDisplay?.release() } catch (_: Throwable) {}
+        virtualDisplay = null
+        try { imageReader?.close() } catch (_: Throwable) {}
+        imageReader = null
+        try { mediaProjection?.stop() } catch (_: Throwable) {}
+        mediaProjection = null
+        captureThread?.quitSafely()
+        captureThread = null
+        captureHandler = null
+        synchronized(bitmapLock) {
+            latestRawBitmap?.recycle()
+            latestRawBitmap = null
+        }
+        StreamState.update { it.copy(isRingActive = false, micLevel = 0f, isMuted = false) }
+    }
+
+    private fun shutdownStream(status: String) {
+        teardownResources()
+        StreamState.setStatus(ConnectionPhase.IDLE, status)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        teardownResources()
+        scope.cancel()
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "LumenDesk Stream", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val openPi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_lumendesk_mark)
+            .setContentTitle("LumenDesk Stream 4.2")
+            .setContentText(text)
+            .setContentIntent(openPi)
+            .setOngoing(true)
+            .addAction(0, "Stop", stopPi)
+            .build()
+    }
+}

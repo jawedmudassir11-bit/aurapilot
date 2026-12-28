@@ -11,6 +11,7 @@ Zero-API desktop control engine for **macOS** & **Windows 10/11** featuring a pe
 - **Windows:** [`Setup-LumenDesk.bat`](./Setup-LumenDesk.bat)
 - **Universal:** [`install.py`](./install.py) (`python3 install.py` / `python install.py`)
 - **Chrome Extension:** [`downloads/lumendesk-bridge-v4.2.zip`](./downloads/lumendesk-bridge-v4.2.zip)
+- **Android Stream (API Key, No Root):** [`android/`](./android/README.md) — built automatically via GitHub Actions (**Build LumenDesk Stream Android APK**)
 
 ## What’s New in 4.2
 - **60 FPS Hardware `SCStream` Ring Buffer:** Persistent ScreenCaptureKit capture serves local preview frames in milliseconds without per-frame IPC churn — automatically sleeps after `6s` idle for cool thermals.

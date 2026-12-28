@@ -1,0 +1,300 @@
+package com.lumendesk.stream.live
+
+import android.util.Base64
+import com.lumendesk.stream.data.StreamSettings
+import com.lumendesk.stream.ui.ConnectionPhase
+import com.lumendesk.stream.ui.MsgRole
+import com.lumendesk.stream.ui.StreamState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+class GeminiLiveClient(
+    private val scope: CoroutineScope,
+    private val settings: StreamSettings,
+    private val onAudioPcm24k: (ByteArray) -> Unit,
+    private val onInterrupted: () -> Unit,
+    private val onSetupComplete: () -> Unit,
+    private val onToolCall: suspend (name: String, args: JSONObject) -> JSONObject,
+    private val onClosed: (String) -> Unit
+) {
+    private val client = OkHttpClient.Builder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(25, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile private var ws: WebSocket? = null
+    @Volatile private var setupReady = false
+
+    fun isReady(): Boolean = setupReady && ws != null
+
+    fun connect() {
+        val key = settings.apiKey.trim()
+        if (key.isEmpty()) {
+            StreamState.setStatus(ConnectionPhase.ERROR, "Missing Google AI Studio API key")
+            onClosed("Missing API key")
+            return
+        }
+        val encoded = URLEncoder.encode(key, "UTF-8")
+        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$encoded"
+        val req = Request.Builder().url(url).build()
+        StreamState.setStatus(ConnectionPhase.CONNECTING, "Connecting to Gemini Live…")
+
+        ws = client.newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send(buildSetupPayload().toString())
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                handleJsonMessage(text)
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                handleJsonMessage(bytes.utf8())
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                val wasReady = setupReady
+                setupReady = false
+                ws = null
+                val note = if (!wasReady && code != 1000) {
+                    "Connection failed ($code${if (reason.isNotBlank()) ": $reason" else ""})"
+                } else if (code != 1000) {
+                    "Live session ended ($code${if (reason.isNotBlank()) ": $reason" else ""})"
+                } else {
+                    "Live stream stopped."
+                }
+                onClosed(note)
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                setupReady = false
+                ws = null
+                onClosed("WebSocket error: ${t.message ?: "check key or internet"}")
+            }
+        })
+    }
+
+    fun sendAudioPcm16k(pcmBytes: ByteArray) {
+        if (!isReady() || pcmBytes.isEmpty()) return
+        val b64 = Base64.encodeToString(pcmBytes, Base64.NO_WRAP)
+        val payload = JSONObject().put(
+            "realtimeInput",
+            JSONObject().put(
+                "audio",
+                JSONObject()
+                    .put("mimeType", "audio/pcm;rate=16000")
+                    .put("data", b64)
+            )
+        )
+        ws?.send(payload.toString())
+    }
+
+    fun sendVideoJpeg(jpegBytes: ByteArray) {
+        if (!isReady() || jpegBytes.isEmpty()) return
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        val payload = JSONObject().put(
+            "realtimeInput",
+            JSONObject().put(
+                "video",
+                JSONObject()
+                    .put("mimeType", "image/jpeg")
+                    .put("data", b64)
+            )
+        )
+        ws?.send(payload.toString())
+    }
+
+    fun sendText(text: String) {
+        if (!isReady() || text.isBlank()) return
+        val payload = JSONObject().put("realtimeInput", JSONObject().put("text", text))
+        ws?.send(payload.toString())
+    }
+
+    fun disconnect() {
+        setupReady = false
+        val old = ws
+        ws = null
+        try { old?.close(1000, "User stopped") } catch (_: Throwable) {}
+    }
+
+    private fun handleJsonMessage(raw: String) {
+        val msg = try { JSONObject(raw) } catch (_: Throwable) { return }
+
+        if (msg.has("setupComplete")) {
+            setupReady = true
+            onSetupComplete()
+            return
+        }
+
+        msg.optJSONObject("goAway")?.let { ga ->
+            StreamState.addMessage(MsgRole.SYS, "Session refreshing soon (${ga.optString("timeLeft", "shortly")}).")
+        }
+
+        msg.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
+            scope.launch(Dispatchers.IO) {
+                val responses = JSONArray()
+                for (i in 0 until calls.length()) {
+                    val fc = calls.optJSONObject(i) ?: continue
+                    val id = fc.optString("id")
+                    val name = fc.optString("name")
+                    val args = fc.optJSONObject("args") ?: JSONObject()
+                    val t0 = System.currentTimeMillis()
+                    val resultObj = try {
+                        val r = onToolCall(name, args)
+                        val ms = System.currentTimeMillis() - t0
+                        val extra = if (r.has("changedPct")) " Δ${r.optDouble("changedPct")}%" else ""
+                        StreamState.addMessage(MsgRole.TOOL, "⚡ $name ✓ ${ms}ms$extra")
+                        JSONObject().put("result", r)
+                    } catch (e: Throwable) {
+                        val err = e.message ?: "failed"
+                        StreamState.addMessage(MsgRole.ERROR, "✗ $name: $err")
+                        JSONObject().put("error", err)
+                    }
+                    responses.put(JSONObject().put("id", id).put("name", name).put("response", resultObj))
+                }
+                ws?.send(
+                    JSONObject()
+                        .put("toolResponse", JSONObject().put("functionResponses", responses))
+                        .toString()
+                )
+            }
+        }
+
+        val sc = msg.optJSONObject("serverContent") ?: return
+        if (sc.optBoolean("interrupted", false)) {
+            onInterrupted()
+            StreamState.resetTurnBubbles()
+            return
+        }
+
+        sc.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
+            StreamState.appendBubble(MsgRole.USER, it)
+        }
+        sc.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
+            StreamState.appendBubble(MsgRole.MODEL, it)
+        }
+
+        val parts = sc.optJSONObject("modelTurn")?.optJSONArray("parts")
+        if (parts != null) {
+            for (i in 0 until parts.length()) {
+                val p = parts.optJSONObject(i) ?: continue
+                p.optString("text").takeIf { it.isNotEmpty() }?.let {
+                    StreamState.appendBubble(MsgRole.MODEL, it)
+                }
+                val inline = p.optJSONObject("inlineData")
+                if (inline != null && inline.optString("mimeType").startsWith("audio/pcm")) {
+                    val b64 = inline.optString("data")
+                    if (b64.isNotEmpty()) {
+                        try { onAudioPcm24k(Base64.decode(b64, Base64.DEFAULT)) } catch (_: Throwable) {}
+                    }
+                }
+            }
+        }
+
+        if (sc.optBoolean("turnComplete", false)) {
+            StreamState.resetTurnBubbles()
+        }
+    }
+
+    private fun buildSetupPayload(): JSONObject {
+        val genCfg = JSONObject()
+            .put("responseModalities", JSONArray().put(settings.modality))
+
+        if (settings.modality == "AUDIO") {
+            genCfg.put(
+                "speechConfig",
+                JSONObject().put(
+                    "voiceConfig",
+                    JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", settings.voice))
+                )
+            )
+        }
+
+        val setup = JSONObject()
+            .put("model", settings.model)
+            .put("generationConfig", genCfg)
+            .put("inputAudioTranscription", JSONObject())
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", buildSystemInstruction()))))
+
+        if (settings.modality == "AUDIO") {
+            setup.put("outputAudioTranscription", JSONObject())
+        }
+        if (settings.toolsEnabled) {
+            setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", buildToolDeclarations())))
+        }
+        return JSONObject().put("setup", setup)
+    }
+
+    private fun buildSystemInstruction(): String {
+        val base = """
+            You are LumenDesk Live 4.2 on Android — MORE precise than desktop control!
+            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, scrolling, typing, navigation, and app launches using your 22 tools. NEVER say "I can't tap" or "I can't control your phone".
+            - **PIXEL-PERFECT 4-LAYER TARGETING (ALWAYS follow in order!):**
+              1. **Set-of-Mark (`#1, #2, #3...`):** Frames show numbered blue/cyan boxes directly over every real Android button & input. Call **`click_mark(id)`** whenever a numbered mark covers your target — zero estimation, **exact hardware-pixel center click**!
+              2. **Node Match (`click_node` / `get_screen_state`):** Use `click_node(query)` to match exact button text, hint, contentDescription, or resourceId (walks automatically to clickable parent!).
+              3. **Sub-Pixel Ruler Zoom (`zoom_crop`):** For unlabeled canvas/game/WebView icons, call **`zoom_crop(nx, ny)`** first to get a **500×500 magnified crop with 0.02 ruler ticks**, read the exact decimal coords, then `tap(nx, ny)`!
+              4. **Post-Click Verification Proof:** Every `click_mark`, `click_node`, `tap`, and `double_tap` automatically returns a **magenta crosshair frame** + **`uiChanged` / `changedPct`**. If `uiChanged` is `false`, immediately verify the crosshair and adjust!
+            - **Efficiency Tools:** Use `scroll_until_found(query)` instead of scrolling turn-by-turn, `wait_for_text(query)` while apps load, and `batch_actions` for rapid multi-step chains!
+            - Keep spoken replies crisp, natural, and direct.
+        """.trimIndent()
+
+        if (!settings.minecraftPro) return base
+
+        return base + """
+
+            MINECRAFT PRO MODE (ANDROID / TOUCH + MULTI-TOUCH):
+            - Use `minecraft_command(command)` to open chat, enter verified slash syntax, and tap Send automatically!
+            - Verified syntax: `/fill ~-4 ~ ~-4 ~4 ~4 ~4 spruce_planks hollow`, `/setblock ~ ~ ~2 oak_door`, `/tp @s <x> <y> <z>`, `/time set day`, `/weather clear`, `/give @s iron_pickaxe 1`, `/give @s torch 64`, `/gamemode survival|creative`.
+            - Use `multi_touch_move` for simultaneous 2-finger movement (left thumb joystick + right thumb camera look!), `long_press` for mining blocks, and `tap` for placing/attacking.
+            - Survival priorities: wood → planks → crafting table → stone tools → furnace → torches → enclosed shelter & bed before night; Iron `Y=16`, Diamonds `Y=-59`, never dig straight down.
+        """.trimIndent()
+    }
+
+    private fun fn(name: String, description: String, properties: JSONObject = JSONObject(), required: List<String> = emptyList()): JSONObject {
+        val params = JSONObject().put("type", "OBJECT").put("properties", properties)
+        if (required.isNotEmpty()) params.put("required", JSONArray(required))
+        return JSONObject().put("name", name).put("description", description).put("parameters", params)
+    }
+
+    private fun prop(type: String, desc: String): JSONObject =
+        JSONObject().put("type", type).put("description", desc)
+
+    private fun buildToolDeclarations(): JSONArray = JSONArray()
+        .put(fn("get_screen_state", "Get foreground app, exact physical screen pixels (widthPx x heightPx), and the complete numbered Set-of-Mark (#1..#48) interactive element table with exact coords."))
+        .put(fn("click_mark", "PIXEL-PERFECT click on numbered Set-of-Mark pill #id drawn on the live screen. Best choice whenever a #mark sits on the target!", JSONObject().put("id", prop("INTEGER", "Mark number e.g. 7")), listOf("id")))
+        .put(fn("click_node", "Click a visible Android UI element by text, contentDescription, hintText, or resourceId (walks to clickable parent automatically).", JSONObject().put("query", prop("STRING", "Element text/label/id.")), listOf("query")))
+        .put(fn("tap", "Tap exact normalized coords (0..1) mapped 1:1 to full physical pixels. Returns magenta crosshair verify frame + uiChanged/changedPct.", JSONObject().put("nx", prop("NUMBER", "0..1 horizontal")).put("ny", prop("NUMBER", "0..1 vertical")), listOf("nx", "ny")))
+        .put(fn("double_tap", "Double-tap exact normalized coords (0..1) with post-click verification.", JSONObject().put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")), listOf("nx", "ny")))
+        .put(fn("long_press", "Press and hold at (nx, ny) for durationMs (useful for mining in Minecraft or context menus).", JSONObject().put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Hold ms (default 650).")), listOf("nx", "ny")))
+        .put(fn("swipe", "Smooth single-finger swipe from (from_nx, from_ny) to (to_nx, to_ny).", JSONObject().put("from_nx", prop("NUMBER", "0..1")).put("from_ny", prop("NUMBER", "0..1")).put("to_nx", prop("NUMBER", "0..1")).put("to_ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Swipe ms.")), listOf("from_nx", "from_ny", "to_nx", "to_ny")))
+        .put(fn("pinch", "Two-finger pinch-in or pinch-out zoom around (center_nx, center_ny).", JSONObject().put("center_nx", prop("NUMBER", "0..1")).put("center_ny", prop("NUMBER", "0..1")).put("zoomIn", prop("BOOLEAN", "true to zoom in, false to zoom out.")), listOf("zoomIn")))
+        .put(fn("multi_touch_move", "Simultaneous two-finger gesture for mobile games/Minecraft (finger 1 joystick walk + finger 2 camera look!).", JSONObject().put("f1_from_nx", prop("NUMBER", "0..1")).put("f1_from_ny", prop("NUMBER", "0..1")).put("f1_to_nx", prop("NUMBER", "0..1")).put("f1_to_ny", prop("NUMBER", "0..1")).put("f2_from_nx", prop("NUMBER", "0..1")).put("f2_from_ny", prop("NUMBER", "0..1")).put("f2_to_nx", prop("NUMBER", "0..1")).put("f2_to_ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Duration ms.")), listOf("f1_from_nx", "f1_from_ny", "f1_to_nx", "f1_to_ny", "f2_from_nx", "f2_from_ny", "f2_to_nx", "f2_to_ny")))
+        .put(fn("scroll", "Scroll screen in direction: down, up, left, or right.", JSONObject().put("direction", prop("STRING", "down, up, left, or right.")), listOf("direction")))
+        .put(fn("scroll_until_found", "Locally scroll up to maxScrolls times until text/label appears, returning its exact #id and coords in ONE turn!", JSONObject().put("query", prop("STRING", "Text to find.")).put("maxScrolls", prop("INTEGER", "Max scrolls (default 6).")).put("direction", prop("STRING", "down or up (default down).")), listOf("query")))
+        .put(fn("wait_for_text", "Locally poll until loading finishes and text appears on screen (zero wasted AI polling).", JSONObject().put("query", prop("STRING", "Expected text.")).put("timeoutMs", prop("INTEGER", "Max wait ms (default 5000).")), listOf("query")))
+        .put(fn("zoom_crop", "Capture a high-res 500x500 3x magnified reticle crop with 0.02 coordinate ruler ticks directly into the video stream for sub-pixel targeting!", JSONObject().put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")).put("cropFraction", prop("NUMBER", "Zoom fraction (default 0.22).")), listOf("nx", "ny")))
+        .put(fn("type_text", "Type text directly into the focused input field (clipboard paste fallback if needed).", JSONObject().put("text", prop("STRING", "Text to type.")), listOf("text")))
+        .put(fn("global_action", "System navigation: back, home, recents, notifications, quick_settings, lock.", JSONObject().put("action", prop("STRING", "Action name.")), listOf("action")))
+        .put(fn("open_app", "Launch an installed Android app by name.", JSONObject().put("name", prop("STRING", "App name.")), listOf("name")))
+        .put(fn("copy_text", "Copy text to the clipboard.", JSONObject().put("text", prop("STRING", "Text.")), listOf("text")))
+        .put(fn("wait", "Wait briefly for animations (max 4000ms).", JSONObject().put("ms", prop("INTEGER", "Milliseconds.")), listOf("ms")))
+        .put(fn("batch_actions", "Execute multiple fast local steps sequentially with zero AI latency between them. Each item has 'tool' + args (click_mark, click_node, tap, type_text, scroll, swipe, wait, global_action).", JSONObject().put("steps", JSONObject().put("type", "ARRAY").put("description", "JSON array of step objects.").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("tool", prop("STRING", "Tool name.")).put("id", prop("INTEGER", "Optional mark id.")).put("query", prop("STRING", "Optional text query.")).put("nx", prop("NUMBER", "Optional x 0..1.")).put("ny", prop("NUMBER", "Optional y 0..1.")).put("text", prop("STRING", "Optional text.")).put("direction", prop("STRING", "Optional scroll direction.")).put("action", prop("STRING", "Optional nav action.")).put("ms", prop("INTEGER", "Optional wait ms."))))), listOf("steps")))
+        .put(fn("set_ring", "Show or hide the curved LumenDesk blue perimeter ring overlay.", JSONObject().put("on", prop("BOOLEAN", "True to show ring.")), listOf("on")))
+        .put(fn("minecraft_command", "Open Minecraft chat, enter exact slash command, and tap Send automatically.", JSONObject().put("command", prop("STRING", "Slash command e.g. /time set day")), listOf("command")))
+        .put(fn("stop_stream", "Stop the live LumenDesk stream cleanly."))
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LumenDesk</string>
+    <string name="a11y_label">LumenDesk Stream Control</string>
+    <string name="a11y_description">Allows LumenDesk Stream to read visible UI buttons for exact clicking, perform touch gestures (tap, swipe, scroll), type text, and navigate Back/Home/Recents while a live session is active. You can stop control immediately from the floating pill or notification.</string>
+</resources>
