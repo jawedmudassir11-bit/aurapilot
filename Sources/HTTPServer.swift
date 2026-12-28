@@ -6,8 +6,8 @@ final class HTTPServer {
     static let shared = HTTPServer()
 
     private var listener: NWListener?
-    private let queue = DispatchQueue(label: "com.aurapilot.http", qos: .userInitiated)
-    private let workerQueue = DispatchQueue(label: "com.aurapilot.worker", qos: .userInitiated, attributes: .concurrent)
+    private let queue = DispatchQueue(label: "com.lumendesk.http", qos: .userInitiated)
+    private let workerQueue = DispatchQueue(label: "com.lumendesk.worker", qos: .userInitiated, attributes: .concurrent)
 
     private init() {}
 
@@ -15,7 +15,7 @@ final class HTTPServer {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
-            throw NSError(domain: "AuraPilot", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid port"])
+            throw NSError(domain: "LumenDesk", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid port"])
         }
         params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
 
@@ -23,7 +23,7 @@ final class HTTPServer {
         listener.newConnectionHandler = { [weak self] conn in self?.handleConnection(conn) }
         listener.stateUpdateHandler = { state in
             if case .failed(let err) = state {
-                NSLog("AuraPilot HTTP listener failed: \(err.localizedDescription)")
+                NSLog("LumenDesk HTTP listener failed: \(err.localizedDescription)")
             }
         }
         self.listener = listener
@@ -119,14 +119,14 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "AuraPilot", "version": "4.0.0", "platform": "macos", "port": Int(AppState.shared.port)])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "4.1.0", "platform": "macos", "port": Int(AppState.shared.port)])
             return
         }
 
         guard isAuthorized(headers: headers, query: query) else {
             sendJSON(conn: conn, status: "401 Unauthorized", obj: [
                 "ok": false,
-                "error": "Unauthorized. Supply Authorization: Bearer <token> or ?token=<token> from ~/.aurapilot/token."
+                "error": "Unauthorized. Supply Authorization: Bearer <token> or ?token=<token> from ~/.lumendesk/token."
             ])
             return
         }
@@ -151,11 +151,11 @@ final class HTTPServer {
                     switch res {
                     case .success(let (data, meta)):
                         let extra: [String: String] = [
-                            "X-AuraPilot-Display-Id": "\(meta.displayID)",
-                            "X-AuraPilot-Bounds": "\(Int(meta.bounds.origin.x)),\(Int(meta.bounds.origin.y)),\(Int(meta.bounds.width)),\(Int(meta.bounds.height))",
-                            "X-AuraPilot-Width": "\(meta.imageWidth)",
-                            "X-AuraPilot-Height": "\(meta.imageHeight)",
-                            "X-AuraPilot-Diff": "\(meta.frameDiffPct)"
+                            "X-LumenDesk-Display-Id": "\(meta.displayID)",
+                            "X-LumenDesk-Bounds": "\(Int(meta.bounds.origin.x)),\(Int(meta.bounds.origin.y)),\(Int(meta.bounds.width)),\(Int(meta.bounds.height))",
+                            "X-LumenDesk-Width": "\(meta.imageWidth)",
+                            "X-LumenDesk-Height": "\(meta.imageHeight)",
+                            "X-LumenDesk-Diff": "\(meta.frameDiffPct)"
                         ]
                         self?.sendResponse(conn: conn, status: "200 OK", contentType: fmt == "png" ? "image/png" : "image/jpeg", body: data, extraHeaders: extra)
                     case .failure(let err):
@@ -474,22 +474,40 @@ final class HTTPServer {
                 sendJSON(conn: conn, obj: ["ok": true, "paused": false])
 
             case "/api/permissions/request":
-                let target = (json["target"] as? String) ?? "both"
+                let target = (json["target"] as? String) ?? "accessibility"
                 DispatchQueue.main.async {
-                    if target == "accessibility" || target == "both" {
+                    if target == "accessibility" {
                         Permissions.requestAccessibilityPrompt()
-                        Permissions.openAccessibilitySettings()
-                    }
-                    if target == "screen" || target == "both" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openAccessibilitySettings() }
+                    } else if target == "screen" {
                         Permissions.requestScreenRecordingPrompt()
-                        Permissions.openScreenRecordingSettings()
-                    }
-                    if target == "voice" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openScreenRecordingSettings() }
+                    } else if target == "mic" {
                         AudioAndVoiceEngine.shared.requestVoicePermissions()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openMicrophoneSettings() }
+                    } else if target == "speech" {
+                        AudioAndVoiceEngine.shared.requestVoicePermissions()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openSpeechSettings() }
+                    } else if target == "both" {
+                        Permissions.requestAccessibilityPrompt()
+                        Permissions.requestScreenRecordingPrompt()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openAccessibilitySettings() }
                     }
                 }
                 let status = Permissions.status()
                 sendJSON(conn: conn, obj: ["ok": true, "accessibility": status.accessibility, "screenRecording": status.screenRecording])
+
+            case "/api/permissions/reveal":
+                Permissions.revealAppInFinder()
+                sendJSON(conn: conn, obj: ["ok": true])
+
+            case "/api/permissions/reset":
+                DispatchQueue.main.async { Permissions.resetStaleTCCAndRelaunch() }
+                sendJSON(conn: conn, obj: ["ok": true, "relaunching": true])
+
+            case "/api/relaunch":
+                DispatchQueue.main.async { Permissions.relaunchApp() }
+                sendJSON(conn: conn, obj: ["ok": true, "relaunching": true])
 
             default:
                 sendJSON(conn: conn, status: "404 Not Found", obj: ["ok": false, "error": "Unknown endpoint: \(path)"])
@@ -500,7 +518,7 @@ final class HTTPServer {
     }
 
     private func startMJPEGStream(conn: NWConnection, fps: Double) {
-        let boundary = "aurapilotframe"
+        let boundary = "lumendeskframe"
         let header = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=\(boundary)\r\nCache-Control: no-cache, no-store, must-revalidate\r\nPragma: no-cache\r\nConnection: close\r\n\r\n"
 
         var subID: UUID?

@@ -1,15 +1,17 @@
-/* AuraPilot Bridge v2.0 — Liquid Glass Popup (Calm, Simple, Zero Neon) */
+/* LumenDesk Bridge v3.0 — Exact Logo Palette (#171B24, #3861E8 → #1894F5 → #21D8F7) */
 :root {
-  --bg-top: #182235;
-  --bg-btm: #0b0f17;
-  --glass: rgba(255, 255, 255, 0.07);
-  --glass-hi: rgba(255, 255, 255, 0.12);
-  --hairline: rgba(255, 255, 255, 0.15);
-  --hairline-hi: rgba(255, 255, 255, 0.28);
-  --text: rgba(255, 255, 255, 0.94);
-  --muted: rgba(235, 240, 250, 0.60);
-  --accent: #0a84ff;
-  --accent-soft: #4da3ff;
+  --bg-top: #1d2331;
+  --bg-btm: #141821;
+  --glass: rgba(255, 255, 255, 0.048);
+  --glass-hi: rgba(255, 255, 255, 0.10);
+  --hairline: rgba(137, 201, 248, 0.16);
+  --hairline-hi: rgba(33, 216, 247, 0.42);
+  --text: #ffffff;
+  --muted: rgba(226, 236, 250, 0.58);
+  --accent: #1894f5;
+  --accent-soft: #21d8f7;
+  --sky: #89c9f8;
+  --grad: linear-gradient(135deg, #3861e8 0%, #1894f5 55%, #21d8f7 100%);
   --ok: #30d158;
   --danger: #ff453a;
 }
@@ -103,11 +105,12 @@ button {
 }
 button:hover { background: var(--glass-hi); border-color: var(--hairline-hi); }
 button.primary {
-  background: rgba(10, 132, 255, 0.88);
-  border-color: rgba(255, 255, 255, 0.26);
+  background: var(--grad);
+  border-color: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+  font-weight: 600;
 }
-button.primary:hover { background: rgba(24, 142, 255, 0.96); }
+button.primary:hover { filter: brightness(1.07); }
 button.active-pill {
   background: rgba(77, 163, 255, 0.24);
   border-color: rgba(77, 163, 255, 0.65);

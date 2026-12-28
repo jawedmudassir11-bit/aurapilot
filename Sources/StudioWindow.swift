@@ -5,7 +5,7 @@ import CoreGraphics
 
 enum StudioSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
-    case aura = "Aura Studio"
+    case aura = "Lumen Aura"
     case live = "Live View"
     case game = "Game Mode"
     case voice = "Voice & Audio"
@@ -165,13 +165,13 @@ final class StudioWindowController {
                 backing: .buffered,
                 defer: false
             )
-            win.title = "AuraPilot Studio"
+            win.title = "LumenDesk Studio"
             win.titlebarAppearsTransparent = true
             win.isReleasedWhenClosed = false
-            win.minSize = NSSize(width: 860, height: 580)
+            win.minSize = NSSize(width: 900, height: 600)
             win.center()
             win.contentViewController = hosting
-            win.backgroundColor = NSColor(srgbRed: 0.03, green: 0.05, blue: 0.11, alpha: 1.0)
+            win.backgroundColor = NSColor(srgbRed: 0.06, green: 0.085, blue: 0.13, alpha: 1.0)
             self.window = win
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -183,6 +183,36 @@ private func colorFromHex(_ hex: String) -> Color {
     Color(nsColor: NSColor.fromHex(hex))
 }
 
+private let ldIndigo = Color(nsColor: NSColor(srgbRed: 0.22, green: 0.38, blue: 0.91, alpha: 1.0)) // #3861E8
+private let ldBlue = Color(nsColor: NSColor(srgbRed: 0.094, green: 0.58, blue: 0.96, alpha: 1.0))  // #1894F5
+private let ldCyan = Color(nsColor: NSColor(srgbRed: 0.129, green: 0.847, blue: 0.969, alpha: 1.0)) // #21D8F7
+private let ldSky = Color(nsColor: NSColor(srgbRed: 0.537, green: 0.788, blue: 0.973, alpha: 1.0))  // #89C9F8
+private var ldGradient: LinearGradient {
+    LinearGradient(colors: [ldIndigo, ldBlue, ldCyan], startPoint: .bottomLeading, endPoint: .topTrailing)
+}
+
+/// Exact LumenDesk logo mark rendered natively in SwiftUI (rounded open frame + 4-point sparkle)
+private struct LumenLogoMark: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                .trim(from: 0.0, to: 0.83)
+                .rotation(.degrees(26))
+                .stroke(ldGradient, style: StrokeStyle(lineWidth: max(2.2, size * 0.105), lineCap: .round, lineJoin: .round))
+                .frame(width: size * 0.72, height: size * 0.62)
+                .offset(x: -size * 0.05, y: size * 0.07)
+
+            Image(systemName: "sparkle")
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundStyle(ldGradient)
+                .offset(x: size * 0.27, y: -size * 0.24)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 struct StudioRootView: View {
     @StateObject private var vm = StudioViewModel()
     @ObservedObject private var cfg = AuraConfig.shared
@@ -191,51 +221,134 @@ struct StudioRootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(StudioSection.allCases, selection: $selection) { section in
-                Label(section.rawValue, systemImage: section.icon)
-                    .tag(section)
-                    .padding(.vertical, 3)
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 185, ideal: 205, max: 230)
-            .safeAreaInset(edge: .bottom) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 11) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(nsColor: NSColor(srgbRed: 0.09, green: 0.11, blue: 0.15, alpha: 1.0)))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ldSky.opacity(0.22), lineWidth: 0.8))
+                        LumenLogoMark(size: 26)
+                    }
+                    .frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 0) {
+                            Text("Lumen").foregroundStyle(.white)
+                            Text("Desk").foregroundStyle(ldSky)
+                        }
+                        .font(.system(size: 14.5, weight: .bold))
+                        Text("Studio Control")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
+
+                VStack(spacing: 4) {
+                    ForEach(StudioSection.allCases) { section in
+                        let active = (selection == section)
+                        Button {
+                            selection = section
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: section.icon)
+                                    .font(.system(size: 13.5, weight: active ? .semibold : .regular))
+                                    .foregroundStyle(active ? ldCyan : Color.white.opacity(0.76))
+                                    .frame(width: 18)
+                                Text(section.rawValue)
+                                    .font(.system(size: 13, weight: active ? .semibold : .medium))
+                                    .foregroundStyle(active ? .white : Color.white.opacity(0.80))
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8.5)
+                            .background(
+                                Group {
+                                    if active {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(LinearGradient(colors: [ldIndigo.opacity(0.32), ldBlue.opacity(0.26)], startPoint: .leading, endPoint: .trailing))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .stroke(LinearGradient(colors: [ldCyan.opacity(0.65), ldBlue.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.0)
+                                            )
+                                            .shadow(color: ldBlue.opacity(0.26), radius: 8)
+                                    } else {
+                                        Color.clear
+                                    }
+                                }
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+
+                Spacer()
+
+                Divider().opacity(0.18).padding(.horizontal, 12).padding(.bottom, 10)
+
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 7) {
                         Circle()
-                            .fill(vm.paused ? Color.red : (vm.glowActive ? colorFromHex(cfg.primaryHex) : Color.secondary.opacity(0.5)))
-                            .frame(width: 8, height: 8)
+                            .fill(vm.paused ? Color.red : Color(nsColor: NSColor(srgbRed: 0.19, green: 0.82, blue: 0.35, alpha: 1.0)))
+                            .frame(width: 7.5, height: 7.5)
                         Text(vm.paused ? "STOPPED" : (vm.glowActive ? vm.mode.uppercased() : "READY"))
-                            .font(.caption.bold())
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .tracking(0.6)
                             .foregroundStyle(.secondary)
                         Spacer()
                     }
                     Button {
                         AppState.shared.setPaused(!vm.paused)
                     } label: {
-                        Label(vm.paused ? "Resume Control" : "Emergency Stop", systemImage: vm.paused ? "play.fill" : "stop.fill")
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 7) {
+                            Image(systemName: vm.paused ? "play.fill" : "stop.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text(vm.paused ? "Resume Control" : "Emergency Stop")
+                                .font(.system(size: 12.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(vm.paused
+                                    ? LinearGradient(colors: [Color.green.opacity(0.85), Color.green.opacity(0.70)], startPoint: .top, endPoint: .bottom)
+                                    : LinearGradient(colors: [Color(nsColor: NSColor(srgbRed: 0.90, green: 0.27, blue: 0.23, alpha: 1.0)), Color(nsColor: NSColor(srgbRed: 0.72, green: 0.19, blue: 0.17, alpha: 1.0))], startPoint: .top, endPoint: .bottom))
+                        )
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(vm.paused ? .green : .red)
+                    .buttonStyle(.plain)
                 }
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
             }
-        } detail: {
-            ZStack {
+            .background(
                 LinearGradient(
                     colors: [
-                        Color(nsColor: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.17, alpha: 1.0)),
-                        Color(nsColor: NSColor(srgbRed: 0.05, green: 0.07, blue: 0.12, alpha: 1.0))
+                        Color(nsColor: NSColor(srgbRed: 0.082, green: 0.115, blue: 0.165, alpha: 1.0)),
+                        Color(nsColor: NSColor(srgbRed: 0.068, green: 0.092, blue: 0.132, alpha: 1.0))
                     ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
-                .ignoresSafeArea()
+            )
+            .navigationSplitViewColumnWidth(min: 196, ideal: 214, max: 236)
+        } detail: {
+            ZStack {
+                Color(nsColor: NSColor(srgbRed: 0.072, green: 0.095, blue: 0.135, alpha: 1.0))
+                    .ignoresSafeArea()
+                RadialGradient(colors: [ldBlue.opacity(0.14), Color.clear], center: .topTrailing, startRadius: 40, endRadius: 520)
+                    .ignoresSafeArea()
+                RadialGradient(colors: [ldIndigo.opacity(0.12), Color.clear], center: .bottomLeading, startRadius: 40, endRadius: 480)
+                    .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 14) {
                         switch selection {
-                        case .overview: OverviewView(vm: vm, cfg: cfg, voice: voice)
+                        case .overview: OverviewView(vm: vm, cfg: cfg, voice: voice, onOpenSafety: { selection = .safety })
                         case .aura: AuraStudioView(vm: vm, cfg: cfg)
                         case .live: LiveViewPanel(vm: vm, cfg: cfg)
                         case .game: GameModeView(vm: vm, cfg: cfg)
@@ -244,7 +357,7 @@ struct StudioRootView: View {
                         case .safety: SafetyMCPView(vm: vm, voice: voice)
                         }
                     }
-                    .padding(22)
+                    .padding(20)
                 }
             }
         }
@@ -266,20 +379,20 @@ private struct CardBox<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .foregroundStyle(Color(nsColor: NSColor(srgbRed: 0.30, green: 0.64, blue: 1.0, alpha: 1.0)))
-                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ldSky)
+                    .font(.system(size: 11.5, weight: .semibold))
                 Text(title)
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                    .tracking(0.65)
+                    .foregroundStyle(Color.white.opacity(0.62))
             }
             content
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.85))
+        .background(Color.white.opacity(0.042), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(ldSky.opacity(0.16), lineWidth: 0.9))
     }
 }
 
@@ -287,139 +400,197 @@ private struct OverviewView: View {
     @ObservedObject var vm: StudioViewModel
     @ObservedObject var cfg: AuraConfig
     @ObservedObject var voice: AudioAndVoiceEngine
+    var onOpenSafety: () -> Void
 
     var body: some View {
-        let primary = colorFromHex(cfg.primaryHex)
-        HStack(spacing: 16) {
+        HStack(spacing: 18) {
             ZStack {
                 Circle()
-                    .fill(RadialGradient(colors: [primary.opacity(0.55), primary.opacity(0.05)], center: .center, startRadius: 6, endRadius: 44))
-                    .frame(width: 72, height: 72)
-                Image(systemName: vm.paused ? "pause.circle.fill" : (cfg.gameMode ? "gamecontroller.fill" : "sparkles"))
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(vm.paused ? .red : primary)
+                    .fill(RadialGradient(colors: [ldBlue.opacity(0.28), ldIndigo.opacity(0.06), Color.clear], center: .center, startRadius: 8, endRadius: 42))
+                    .frame(width: 78, height: 78)
+                Circle()
+                    .stroke(ldGradient, lineWidth: 2.2)
+                    .frame(width: 68, height: 68)
+                    .shadow(color: ldBlue.opacity(0.45), radius: 10)
+                Circle()
+                    .fill(Color(nsColor: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.16, alpha: 0.92)))
+                    .frame(width: 62, height: 62)
+                LumenLogoMark(size: 38)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("AuraPilot 4.0 · Liquid Glass")
-                    .font(.title2.weight(.semibold))
-                Text(vm.paused ? "Paused — press ⌃⌥⌘⎋ or click Resume" : "\(vm.mode.capitalized) · \(vm.statusText)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    StatusPill(label: "Accessibility", ok: vm.permAX)
-                    StatusPill(label: "Screen & Audio", ok: vm.permSR)
-                    StatusPill(label: "Mic", ok: voice.micAuthorized)
-                    StatusPill(label: "Speech", ok: voice.speechAuthorized)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 0) {
+                    Text("Lumen").foregroundStyle(.white)
+                    Text("Desk").foregroundStyle(ldSky)
+                    Text(" 4.1 · Liquid Glass").foregroundStyle(.white)
                 }
-                .padding(.top, 4)
+                .font(.system(size: 19, weight: .bold))
+                Text(vm.paused ? "Paused — press ⌃⌥⌘⎋ or click Resume" : "\(vm.mode.capitalized) · \(vm.statusText)")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Color.white.opacity(0.68))
+                HStack(spacing: 8) {
+                    StatusPill(label: "Accessibility", icon: "figure.stand", ok: vm.permAX, action: onOpenSafety)
+                    StatusPill(label: "Screen & Audio", icon: "display", ok: vm.permSR, action: onOpenSafety)
+                    StatusPill(label: "Mic", icon: "mic", ok: voice.micAuthorized, action: onOpenSafety)
+                    StatusPill(label: "Speech", icon: "waveform", ok: voice.speechAuthorized, action: onOpenSafety)
+                }
+                .padding(.top, 3)
             }
             Spacer()
         }
-        .padding(18)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(vm.glowActive ? primary.opacity(0.75) : Color.white.opacity(0.1), lineWidth: vm.glowActive ? 1.8 : 1))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(LinearGradient(colors: [ldIndigo.opacity(0.11), Color.white.opacity(0.035), ldCyan.opacity(0.07)], startPoint: .leading, endPoint: .trailing))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(LinearGradient(colors: [ldBlue.opacity(0.40), ldSky.opacity(0.18), ldCyan.opacity(0.35)], startPoint: .leading, endPoint: .trailing), lineWidth: 1.0)
+        )
 
-        CardBox(title: "Instant Reflex Command Bar (< 10ms)", icon: "bolt.circle.fill") {
+        CardBox(title: "Instant Reflex Command Bar (< 10ms)", icon: "bolt.fill") {
             InstantReflexBar()
         }
 
         CardBox(title: "Quick Actions", icon: "bolt.fill") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                Button {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                QuickTileButton(title: vm.manualGlow ? "Border Aura: ON" : "Preview Border Aura", icon: "light.ribbon", highlighted: vm.manualGlow) {
                     AppState.shared.setManualGlow(!vm.manualGlow)
-                } label: {
-                    Label(vm.manualGlow ? "Aura Preview: ON" : "Preview Border Aura", systemImage: "light.ribbon")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(primary)
-
-                Button {
+                QuickTileButton(title: cfg.gameMode ? "Game Mode: ON" : "Enable Game Mode", icon: "gamecontroller", highlighted: cfg.gameMode) {
                     cfg.applyUpdates(["gameMode": !cfg.gameMode])
-                } label: {
-                    Label(cfg.gameMode ? "Game Mode: ON" : "Enable Game Mode", systemImage: "gamecontroller")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-
-                Button {
+                QuickTileButton(title: voice.isListening ? "Stop Voice Mic" : "Start Voice Mic", icon: voice.isListening ? "mic.slash" : "mic", highlighted: voice.isListening) {
                     if voice.isListening { voice.stopListening() } else { voice.startListening() }
-                } label: {
-                    Label(voice.isListening ? "Stop Voice Mic" : "Start Voice Mic", systemImage: voice.isListening ? "mic.slash" : "mic.fill")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-
-                Button {
-                    AudioAndVoiceEngine.shared.speak("AuraPilot Studio is online and ready.")
-                } label: {
-                    Label("Speak Greeting", systemImage: "waveform")
-                        .frame(maxWidth: .infinity)
+                QuickTileButton(title: "Speak Greeting", icon: "waveform", highlighted: false) {
+                    AudioAndVoiceEngine.shared.speak("LumenDesk Studio 4.1 is ready.")
                 }
-                .buttonStyle(.bordered)
-
-                Button {
+                QuickTileButton(title: "Open Web HUD", icon: "macwindow", highlighted: false) {
                     let urlStr = "http://127.0.0.1:\(AppState.shared.port)/live?token=\(AppState.shared.token)"
                     if let url = URL(string: urlStr) { NSWorkspace.shared.open(url) }
-                } label: {
-                    Label("Open Web HUD", systemImage: "safari")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-
-                Button {
+                QuickTileButton(title: "Release All Keys", icon: "keyboard", highlighted: false) {
                     GameEngine.shared.releaseAllKeys()
-                } label: {
-                    Label("Release All Keys", systemImage: "keyboard")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
             }
         }
 
-        HStack(spacing: 14) {
-            CardBox(title: "Live Telemetry", icon: "gauge.with.dots.needle.33percent") {
-                LabeledContent("Cursor", value: String(format: "(%.0f, %.0f)", vm.cursorX, vm.cursorY))
-                LabeledContent("Frontmost App", value: vm.frontApp)
-                LabeledContent("Displays Connected", value: "\(vm.displaysCount)")
-                LabeledContent("Screen Motion Diff", value: String(format: "%.2f%%", vm.frameDiffPct))
-                LabeledContent("Server Endpoint", value: "127.0.0.1:\(AppState.shared.port)")
+        HStack(alignment: .top, spacing: 14) {
+            CardBox(title: "Live Telemetry", icon: "circle.slash") {
+                TelemetryRow(label: "Cursor", value: String(format: "(%.0f, %.0f)", vm.cursorX, vm.cursorY), on: true)
+                TelemetryRow(label: "Frontmost App", value: vm.frontApp, on: true)
+                TelemetryRow(label: "Displays Connected", value: "\(vm.displaysCount)", on: vm.displaysCount > 0)
             }
+            .frame(maxWidth: .infinity)
+
             CardBox(title: "Recent Activity", icon: "list.bullet.rectangle") {
                 if vm.recentActions.isEmpty {
                     Text("No actions yet — waiting for AI, voice, or clicks.")
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.54))
+                        .font(.system(size: 12))
+                        .padding(.vertical, 8)
                 } else {
-                    ForEach(vm.recentActions.prefix(6)) { item in
+                    ForEach(vm.recentActions.prefix(5)) { item in
                         HStack {
-                            Text(item.action).font(.caption.monospaced().bold()).foregroundStyle(primary)
-                            Text(item.detail).font(.caption).lineLimit(1)
+                            Text(item.action).font(.caption.monospaced().bold()).foregroundStyle(ldCyan)
+                            Text(item.detail).font(.caption).lineLimit(1).foregroundStyle(.white.opacity(0.85))
                             Spacer()
                         }
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
         }
+    }
+}
+
+private struct QuickTileButton: View {
+    let title: String
+    let icon: String
+    let highlighted: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(highlighted ? ldCyan : Color.white.opacity(0.75))
+                Text(title)
+                    .font(.system(size: 12, weight: highlighted ? .semibold : .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(highlighted
+                        ? LinearGradient(colors: [ldIndigo.opacity(0.32), ldBlue.opacity(0.28)], startPoint: .leading, endPoint: .trailing)
+                        : LinearGradient(colors: [Color.white.opacity(0.05), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(highlighted ? ldCyan.opacity(0.65) : ldSky.opacity(0.16), lineWidth: highlighted ? 1.1 : 0.8)
+            )
+            .shadow(color: highlighted ? ldBlue.opacity(0.28) : .clear, radius: 7)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct TelemetryRow: View {
+    let label: String
+    let value: String
+    let on: Bool
+
+    var body: some View {
+        HStack {
+            Text(label).font(.system(size: 12.5)).foregroundStyle(Color.white.opacity(0.68))
+            Text(value).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+            Spacer()
+            Capsule()
+                .fill(Color.white.opacity(0.10))
+                .frame(width: 24, height: 6)
+                .overlay(alignment: on ? .trailing : .leading) {
+                    Capsule().fill(on ? ldSky : Color.gray).frame(width: 11, height: 6)
+                }
+        }
+        .padding(.vertical, 2)
     }
 }
 
 private struct InstantReflexBar: View {
     @State private var cmdText: String = ""
-    @State private var lastStatus: String = "Try: walk forward · stop walking · turn left · open Safari · purple theme · copy"
+    @State private var lastStatus: String = "Try: walk forward · stop walking · turn left · open Safari · lumen theme · copy"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
                 TextField("Instant command (executes locally in <10ms)…", text: $cmdText)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9.5)
+                    .background(Color.black.opacity(0.26), in: Capsule())
+                    .overlay(Capsule().stroke(ldSky.opacity(0.18), lineWidth: 0.9))
                     .onSubmit(run)
-                Button("Execute", action: run)
-                    .buttonStyle(.borderedProminent)
+                Button(action: run) {
+                    Text("Execute")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 9.5)
+                        .background(ldGradient, in: Capsule())
+                        .shadow(color: ldBlue.opacity(0.32), radius: 8)
+                }
+                .buttonStyle(.plain)
             }
             Text(lastStatus)
-                .font(.caption.monospaced())
-                .foregroundStyle(.cyan)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.60))
         }
     }
 
@@ -435,17 +606,26 @@ private struct InstantReflexBar: View {
 
 private struct StatusPill: View {
     let label: String
+    var icon: String = "circle.fill"
     let ok: Bool
+    var action: () -> Void = {}
+
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.caption2)
-            Text(label).font(.caption2.bold())
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: ok ? "checkmark.circle.fill" : icon)
+                    .font(.system(size: 10))
+                    .foregroundStyle(ok ? Color(nsColor: NSColor(srgbRed: 0.19, green: 0.82, blue: 0.35, alpha: 1.0)) : ldSky)
+                Text(label)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.86))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4.5)
+            .background(Color.white.opacity(0.06), in: Capsule())
+            .overlay(Capsule().stroke(ok ? Color.green.opacity(0.45) : ldSky.opacity(0.20), lineWidth: 0.8))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .foregroundStyle(ok ? .green : .yellow)
-        .background((ok ? Color.green : Color.yellow).opacity(0.14), in: Capsule())
+        .buttonStyle(.plain)
     }
 }
 
@@ -474,7 +654,7 @@ private struct AuraStudioView: View {
                 if cfg.showBadge {
                     HStack(spacing: 6) {
                         Circle().fill(p).frame(width: 7, height: 7)
-                        Text("AuraPilot · Live Border Preview")
+                        Text("LumenDesk · Live Border Preview")
                             .font(.caption.bold())
                     }
                     .padding(.horizontal, 12)
@@ -727,7 +907,7 @@ private struct GameModeView: View {
                                 respawnTarget()
                             }
                     } else {
-                        Text("Click Start Game — then play yourself OR tell AuraPilot to spot & click the glowing orb!")
+                        Text("Click Start Game — then play yourself OR tell LumenDesk to spot & click the glowing orb!")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -747,7 +927,7 @@ private struct GameModeView: View {
 private struct VoiceAudioView: View {
     @ObservedObject var cfg: AuraConfig
     @ObservedObject var voice: AudioAndVoiceEngine
-    @State private var ttsInput: String = "Hey! AuraPilot voice output is working great."
+    @State private var ttsInput: String = "Hey! LumenDesk voice output is working great."
     @State private var newPhrase: String = ""
     @State private var newArg: String = ""
     @State private var newAction: String = "open_app"
@@ -805,7 +985,7 @@ private struct VoiceAudioView: View {
 
         CardBox(title: "Text-to-Speech Voice Output", icon: "waveform") {
             HStack {
-                TextField("What should AuraPilot say aloud?", text: $ttsInput)
+                TextField("What should LumenDesk say aloud?", text: $ttsInput)
                     .textFieldStyle(.roundedBorder)
                 Button("Speak") { voice.speak(ttsInput) }
                     .buttonStyle(.borderedProminent)
@@ -941,21 +1121,50 @@ private struct SafetyMCPView: View {
     @State private var copied = false
 
     var body: some View {
-        CardBox(title: "macOS Permissions", icon: "lock.shield.fill") {
-            PermRow(title: "Accessibility", desc: "Mouse, clicks, drags, typing, and Game Mode key holds", ok: vm.permAX) {
+        CardBox(title: "macOS Permissions (Step-by-Step)", icon: "lock.shield.fill") {
+            Text("Grant each permission below, then click Relaunch LumenDesk so Screen Recording activates immediately.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            PermRow(title: "1. Accessibility", desc: "Mouse, clicks, drags, typing, and Game Mode key holds", ok: vm.permAX) {
                 Permissions.requestAccessibilityPrompt()
-                Permissions.openAccessibilitySettings()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openAccessibilitySettings() }
             }
-            PermRow(title: "Screen & System Audio Recording", desc: "Live view, screenshots, frame diff, and audio-reactive aura", ok: vm.permSR) {
+            PermRow(title: "2. Screen & System Audio Recording", desc: "Live viewport, 10×10 grid, and 3× zoom-verify", ok: vm.permSR) {
                 Permissions.requestScreenRecordingPrompt()
-                Permissions.openScreenRecordingSettings()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openScreenRecordingSettings() }
             }
-            PermRow(title: "Microphone", desc: "Live voice commands and dictation", ok: voice.micAuthorized) {
+            PermRow(title: "3. Microphone", desc: "Voice commands and dictation", ok: voice.micAuthorized) {
                 voice.requestVoicePermissions()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openMicrophoneSettings() }
             }
-            PermRow(title: "Speech Recognition", desc: "On-device / Apple speech-to-text command routing", ok: voice.speechAuthorized) {
+            PermRow(title: "4. Speech Recognition", desc: "On-device Apple speech-to-text routing", ok: voice.speechAuthorized) {
                 voice.requestVoicePermissions()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openSpeechSettings() }
             }
+            Divider().opacity(0.35)
+            HStack(spacing: 8) {
+                Button {
+                    Permissions.relaunchApp()
+                } label: {
+                    Label("Relaunch LumenDesk", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    Permissions.revealAppInFinder()
+                } label: {
+                    Label("Reveal in Finder", systemImage: "folder")
+                }
+                .buttonStyle(.bordered)
+                Button(role: .destructive) {
+                    Permissions.resetStaleTCCAndRelaunch()
+                } label: {
+                    Label("Fix Stale Toggles", systemImage: "wrench.and.screwdriver")
+                }
+                .buttonStyle(.bordered)
+            }
+            Text("Tip: If LumenDesk doesn't appear in System Settings, click Reveal in Finder and drag LumenDesk.app straight into the list.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
 
         CardBox(title: "Emergency Safety Controls", icon: "exclamationmark.octagon.fill") {
@@ -968,7 +1177,7 @@ private struct SafetyMCPView: View {
         }
 
         CardBox(title: "Connected AI (MCP Integration)", icon: "cable.connector") {
-            Text("AuraPilot exposes 24 native MCP tools (vision, mouse, keyboard, Game Mode, voice, audio, windows, apps, clipboard, and live aura customization).")
+            Text("LumenDesk exposes 26 native MCP tools (vision, precision grid, zoom-verify, mouse, keyboard, Game Mode, reflexes, voice, apps, clipboard, and live ring customization).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
@@ -976,9 +1185,9 @@ private struct SafetyMCPView: View {
                     let snippet = """
                     {
                       "mcpServers": {
-                        "aurapilot": {
+                        "lumendesk": {
                           "command": "/usr/bin/python3",
-                          "args": ["<path-to-aurapilot>/mcp/aurapilot_mcp.py"]
+                          "args": ["<path-to-lumendesk>/mcp/lumendesk_mcp.py"]
                         }
                       }
                     }

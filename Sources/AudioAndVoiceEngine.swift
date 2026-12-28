@@ -35,7 +35,7 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
     private var recognitionTask: SFSpeechRecognitionTask?
     private let synthesizer = AVSpeechSynthesizer()
     private var systemStream: SCStream?
-    private let audioQueue = DispatchQueue(label: "com.aurapilot.sysaudio", qos: .userInteractive)
+    private let audioQueue = DispatchQueue(label: "com.lumendesk.sysaudio", qos: .userInteractive)
     private var pendingAgentTranscripts: [String] = []
     private let transcriptLock = NSLock()
     private var lastFiredKey = ""

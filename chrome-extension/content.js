@@ -123,7 +123,7 @@
     dockEl.id = "aurapilot-dock";
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
-      <span class="ap-title">AuraPilot</span>
+      <span class="ap-title">Lumen<span style="color:#89c9f8">Desk</span></span>
       <button id="ap-grid" title="Toggle 10x10 Precision Grid on snaps & screenshots">Grid</button>
       <button id="ap-live" title="Toggle Liquid Glass Live Viewport (Alt+L)">Live</button>
       <button id="ap-watch" title="Motion-triggered Watch Live (draft-safe)">Watch</button>
@@ -233,7 +233,7 @@
     livePanelEl.id = "aurapilot-live-panel";
     livePanelEl.innerHTML = `
       <div class="ap-lp-header" id="ap-lp-drag">
-        <div class="ap-lp-meta"><span>AuraPilot Live Viewport</span></div>
+        <div class="ap-lp-meta"><span>Lumen<span style="color:#89c9f8">Desk</span> Live</span></div>
         <div class="ap-lp-hdr-btns">
           <button id="ap-lp-grid" title="Toggle 10x10 Precision Grid">Grid</button>
           <button id="ap-lp-size" title="Resize (S / M / L)">M</button>
@@ -498,8 +498,10 @@
     const cls = (el.className || "").toString().toLowerCase();
     const raw = (el.textContent || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
     if (!raw.startsWith("{") || !raw.endsWith("}")) return null;
-    const looksTagged = cls.includes("aurapilot") ||
+    const looksTagged = cls.includes("lumendesk") || cls.includes("aurapilot") ||
+      (el.closest("pre")?.previousElementSibling?.textContent || "").toLowerCase().includes("lumendesk") ||
       (el.closest("pre")?.previousElementSibling?.textContent || "").toLowerCase().includes("aurapilot") ||
+      (el.parentElement?.parentElement?.textContent || "").toLowerCase().slice(0, 80).includes("lumendesk") ||
       (el.parentElement?.parentElement?.textContent || "").toLowerCase().slice(0, 80).includes("aurapilot") ||
       raw.includes('"tool"');
     if (!looksTagged) return null;
@@ -580,7 +582,7 @@
     card.className = "ap-action-card";
     card.innerHTML = `
       <div class="ap-action-meta">
-        <span class="ap-action-label">AuraPilot · ${cmdObj.tool}</span>
+        <span class="ap-action-label">LumenDesk · ${cmdObj.tool}</span>
         <span class="ap-action-code"></span>
       </div>
       <div class="ap-action-btns">

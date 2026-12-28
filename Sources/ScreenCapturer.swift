@@ -23,7 +23,7 @@ enum CaptureError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .screenRecordingDenied:
-            return "Screen Recording permission is required. Grant it to AuraPilot.app in System Settings > Privacy & Security > Screen & System Audio Recording."
+            return "Screen Recording permission is required. Grant it to LumenDesk.app in System Settings > Privacy & Security > Screen & System Audio Recording."
         case .noDisplay:
             return "No active display found."
         case .captureFailed(let msg):
@@ -44,7 +44,7 @@ final class ScreenCapturer {
     private var _isCapturingStream = false
     private var _streamSubscribers: [UUID: (Data) -> Void] = [:]
     private var _streamTimer: DispatchSourceTimer?
-    private let captureQueue = DispatchQueue(label: "com.aurapilot.capture", qos: .userInitiated)
+    private let captureQueue = DispatchQueue(label: "com.lumendesk.capture", qos: .userInitiated)
     private var _streamFPS: Double = 6.0
 
     private init() {}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency CLI client for AuraPilot."""
+"""Zero-dependency CLI client for LumenDesk."""
 from __future__ import annotations
 
 import argparse
@@ -12,16 +12,16 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional
 
-DEFAULT_PORT = int(os.environ.get("AURAPILOT_PORT", "47921"))
-TOKEN_PATH = pathlib.Path.home() / ".aurapilot" / "token"
-SERVER_INFO_PATH = pathlib.Path.home() / ".aurapilot" / "server.json"
+DEFAULT_PORT = int(os.environ.get("LUMENDESK_PORT", "47921"))
+TOKEN_PATH = pathlib.Path.home() / ".lumendesk" / "token"
+SERVER_INFO_PATH = pathlib.Path.home() / ".lumendesk" / "server.json"
 
 
 def read_token() -> str:
     if TOKEN_PATH.exists():
         return TOKEN_PATH.read_text(encoding="utf-8").strip()
     raise RuntimeError(
-        f"Token file not found at {TOKEN_PATH}. Start AuraPilot.app first."
+        f"Token file not found at {TOKEN_PATH}. Start LumenDesk.app first."
     )
 
 
@@ -66,8 +66,8 @@ def request(
             raise RuntimeError(f"HTTP {e.code}: {body}") from e
     except urllib.error.URLError as e:
         raise RuntimeError(
-            f"Could not connect to AuraPilot at {base_url()} ({e.reason}). "
-            "Launch AuraPilot.app first."
+            f"Could not connect to LumenDesk at {base_url()} ({e.reason}). "
+            "Launch LumenDesk.app first."
         ) from e
 
 
@@ -208,10 +208,10 @@ def cmd_permissions(args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Control AuraPilot from CLI")
+    p = argparse.ArgumentParser(description="Control LumenDesk from CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("status", help="Get AuraPilot status and permissions").set_defaults(func=cmd_status)
+    sub.add_parser("status", help="Get LumenDesk status and permissions").set_defaults(func=cmd_status)
     sub.add_parser("active-app", help="Get frontmost macOS app info").set_defaults(func=cmd_active_app)
     sub.add_parser("live-url", help="Print authenticated live view URL").set_defaults(func=cmd_live_url)
 

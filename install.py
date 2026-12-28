@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""AuraPilot 4.0 — One-File Universal Installer (macOS & Windows).
+"""LumenDesk — One-File Universal Installer (macOS & Windows).
 
-Download this single file and run:
+Run anywhere:
     macOS   : python3 install.py
     Windows : python install.py
-
-What it does automatically (ZERO API key required):
-  1. Downloads or updates AuraPilot into ~/AuraPilot (if not run inside the repo).
-  2. Sets up the native engine:
-     - macOS   : builds or launches AuraPilot.app (Liquid Glass curved aura + ScreenCaptureKit).
-     - Windows : installs mss + pillow, creates Desktop shortcut, starts aurapilot_win.py.
-  3. Generates your local 0600 pairing token (~/.aurapilot/token) and copies it to clipboard.
-  4. Registers AuraPilot MCP server in ~/.gemini/config/mcp_config.json (if Antigravity/Gemini dir exists).
-  5. Opens Chrome extensions folder so you can load AuraPilot Bridge v2.0 in 10 seconds.
 """
 from __future__ import annotations
 
@@ -29,7 +20,7 @@ import zipfile
 
 REPO_ZIP = "https://github.com/jawedmudassir11-bit/aurapilot/archive/refs/heads/main.zip"
 HOME = pathlib.Path.home()
-CONFIG_DIR = HOME / ".aurapilot"
+CONFIG_DIR = HOME / ".lumendesk"
 TOKEN_PATH = CONFIG_DIR / "token"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform == "win32"
@@ -37,7 +28,7 @@ IS_WIN = sys.platform == "win32"
 
 def banner() -> None:
     print("=" * 60)
-    print("  AuraPilot 4.0 — Universal Setup (Liquid Glass · Zero API)")
+    print("  LumenDesk — Universal Setup (Zero API · Mac & Windows)")
     print(f"  Detected OS: {platform.system()} {platform.release()} ({platform.machine()})")
     print("=" * 60)
 
@@ -45,34 +36,29 @@ def banner() -> None:
 def locate_or_fetch_repo() -> pathlib.Path:
     here = pathlib.Path(__file__).resolve().parent
     if (here / "chrome-extension" / "manifest.json").exists():
-        print(f"[1/5] Using local AuraPilot folder: {here}")
+        print(f"[1/5] Using local LumenDesk folder: {here}")
         return here
 
-    target = HOME / "AuraPilot"
-    print(f"[1/5] Fetching AuraPilot into {target} ...")
-    zip_path = HOME / ".aurapilot_dl.zip"
+    target = HOME / "LumenDesk"
+    print(f"[1/5] Fetching LumenDesk into {target} ...")
+    zip_path = HOME / ".lumendesk_dl.zip"
     if shutil.which("git") and not target.exists():
         res = subprocess.run(["git", "clone", "--depth", "1", "https://github.com/jawedmudassir11-bit/aurapilot.git", str(target)])
         if res.returncode == 0 and (target / "chrome-extension").exists():
             return target
-    try:
-        urllib.request.urlretrieve(REPO_ZIP, zip_path)
-        tmp_dir = HOME / ".aurapilot_tmp"
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir)
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(tmp_dir)
-        extracted = next(tmp_dir.iterdir())
-        if target.exists():
-            shutil.rmtree(target)
-        shutil.move(str(extracted), str(target))
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-        zip_path.unlink(missing_ok=True)
-        return target
-    except Exception as exc:
-        print(f"  Note: Could not download repo automatically ({exc}).")
-        print("  If the repository is private, download the zip from GitHub and run install.py inside it.")
-        raise SystemExit(1)
+    urllib.request.urlretrieve(REPO_ZIP, zip_path)
+    tmp_dir = HOME / ".lumendesk_tmp"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir)
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        zf.extractall(tmp_dir)
+    extracted = next(tmp_dir.iterdir())
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.move(str(extracted), str(target))
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    zip_path.unlink(missing_ok=True)
+    return target
 
 
 def ensure_token() -> str:
@@ -82,13 +68,20 @@ def ensure_token() -> str:
         if len(tok) >= 24:
             print(f"[2/5] Local token ready: {TOKEN_PATH}")
             return tok
+    legacy = HOME / ".aurapilot" / "token"
+    if legacy.exists():
+        tok = legacy.read_text(encoding="utf-8").strip()
+        if len(tok) >= 24:
+            TOKEN_PATH.write_text(tok, encoding="utf-8")
+            print(f"[2/5] Migrated existing token to {TOKEN_PATH}")
+            return tok
     tok = secrets.token_hex(24)
     TOKEN_PATH.write_text(tok, encoding="utf-8")
     try:
         os.chmod(TOKEN_PATH, 0o600)
     except Exception:
         pass
-    print(f"[2/5] Generated new local token: {TOKEN_PATH}")
+    print(f"[2/5] Generated local token: {TOKEN_PATH}")
     return tok
 
 
@@ -103,7 +96,7 @@ def copy_to_clipboard(text: str) -> None:
 
 
 def setup_mcp(repo: pathlib.Path) -> None:
-    mcp_script = repo / "mcp" / "aurapilot_mcp.py"
+    mcp_script = repo / "mcp" / "lumendesk_mcp.py"
     if not mcp_script.exists():
         return
     cfg_path = HOME / ".gemini" / "config" / "mcp_config.json"
@@ -115,45 +108,40 @@ def setup_mcp(repo: pathlib.Path) -> None:
         except Exception:
             data = {}
     servers = data.setdefault("mcpServers", {})
-    servers["aurapilot"] = {
-        "command": sys.executable,
-        "args": [str(mcp_script)],
-    }
+    servers.pop("aurapilot", None)
+    servers["lumendesk"] = {"command": sys.executable, "args": [str(mcp_script)]}
     cfg_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(f"[3/5] Registered MCP server in {cfg_path}")
+    print(f"[3/5] Registered LumenDesk MCP server in {cfg_path}")
 
 
 def setup_engine(repo: pathlib.Path) -> None:
     if IS_MAC:
-        app = repo / "AuraPilot.app"
+        app = repo / "LumenDesk.app"
         if not app.exists() and (repo / "build.sh").exists():
-            print("[4/5] Building native macOS AuraPilot.app (Liquid Glass v4.0)...")
+            print("[4/5] Building native macOS LumenDesk.app ...")
             subprocess.run(["bash", str(repo / "build.sh")], check=True)
         if app.exists():
-            print("[4/5] Launching AuraPilot.app ...")
+            print("[4/5] Launching LumenDesk.app ...")
             subprocess.Popen(["open", str(app)])
     elif IS_WIN:
-        print("[4/5] Installing lightweight Windows vision deps (mss, pillow)...")
+        print("[4/5] Installing lightweight Windows deps (mss, pillow)...")
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", "mss", "pillow"], check=False)
-        win_script = repo / "windows" / "aurapilot_win.py"
+        win_script = repo / "windows" / "lumendesk_win.py"
         if win_script.exists():
-            print("  Starting AuraPilot 4.0 Windows engine in background...")
+            print("  Starting LumenDesk Windows engine in background...")
             flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             subprocess.Popen([sys.executable, str(win_script)], creationflags=flags)
-    else:
-        print("[4/5] Linux detected: MCP + Chrome Extension ready (see README for desktop daemon notes).")
 
 
 def guide_extension(repo: pathlib.Path, token: str) -> None:
     ext_dir = repo / "chrome-extension"
     copy_to_clipboard(token)
-    print("\n[5/5] Almost done — load the Chrome Extension (10 seconds):")
-    print(f"  Folder to select : {ext_dir}")
-    print("  1. Open chrome://extensions in Chrome, Brave, Arc, or Edge.")
-    print("  2. Turn ON 'Developer mode' (top right).")
-    print("  3. Click 'Load unpacked' and pick the chrome-extension folder above.")
-    print("  4. Click the AuraPilot icon -> Local Connection -> Paste (token already copied!).")
-    print("\n  Zero API key required. Emergency Stop: Mac Ctrl+Opt+Cmd+Esc | Win Ctrl+Alt+Shift+Esc")
+    print("\n[5/5] Load the Chrome Extension (10 seconds):")
+    print(f"  Folder: {ext_dir}")
+    print("  1. Open chrome://extensions -> turn ON Developer mode.")
+    print("  2. Click 'Load unpacked' -> pick chrome-extension.")
+    print("  3. Click LumenDesk toolbar icon -> Local Connection -> Paste token (already copied!).")
+    print("\n  Zero API key required. Kill Switch: Mac Ctrl+Opt+Cmd+Esc | Win Ctrl+Alt+Shift+Esc")
     try:
         if IS_MAC:
             subprocess.Popen(["open", str(ext_dir)])
@@ -170,7 +158,7 @@ def main() -> int:
     setup_mcp(repo)
     setup_engine(repo)
     guide_extension(repo, token)
-    print("\nAuraPilot 4.0 setup complete!")
+    print("\nLumenDesk setup complete!")
     return 0
 
 

@@ -3,146 +3,160 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AuraPilot Live — Real-Time Gemini Live 1 Stream</title>
+  <title>LumenDesk Stream</title>
   <link rel="stylesheet" href="live.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div id="statusOrb" class="orb"></div>
-      <div>
-        <h1>AuraPilot Live <span class="badge">Optional API Stream · Precision Grid</span></h1>
-        <div id="statusText" class="sub">Optional mode — normal AuraPilot works free without any API key</div>
-      </div>
+      <svg class="ld-mark" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="ldGrad" x1="36" y1="214" x2="224" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#3861E8"/>
+            <stop offset="52%" stop-color="#1894F5"/>
+            <stop offset="100%" stop-color="#21D8F7"/>
+          </linearGradient>
+        </defs>
+        <path d="M150 58 L78 58 C55 58 42 71 42 94 L42 174 C42 197 55 210 78 210 L170 210 C193 210 206 197 206 174 L206 112 L190 126 L190 172 C190 186 183 193 168 193 L80 193 C65 193 58 186 58 172 L58 96 C58 82 65 75 80 75 L138 75 Z" fill="url(#ldGrad)"/>
+        <path d="M200 14 C203 44 210 51 240 54 C210 57 203 64 200 94 C197 64 190 57 160 54 C190 51 197 44 200 14 Z" fill="url(#ldGrad)"/>
+      </svg>
+      <div class="wordmark"><span>Lumen</span><span class="desk">Desk</span></div>
+      <span id="streamPill" class="pill off">Preview</span>
+      <span id="statusText" class="sub">Optional Stream Mode</span>
     </div>
     <div class="top-actions">
-      <button id="auraBtn" title="Toggle macOS blue border aura">Blue Aura</button>
-      <button id="studioBtn" title="Open AuraPilot Studio UI">Studio UI</button>
-      <button id="stopBtn" class="danger" title="Emergency Stop (⌃⌥⌘⎋)">Stop</button>
+      <button id="settingsBtn" class="ghost" title="Stream &amp; API settings">Settings</button>
+      <button id="stopBtn" class="danger" title="Emergency Stop">Stop</button>
     </div>
   </header>
 
-  <main class="layout">
-    <!-- Left column: Live screen stream + setup controls -->
-    <section class="left-col">
-      <div class="card viewport-card">
-        <div class="card-head">
-          <h2>Live Screen Stream (Sent Continuously at Real-Time FPS)</h2>
-          <div class="stats">
-            <span id="streamPill" class="pill off">STREAM OFF</span>
-            <span id="fpsBadge" class="mono-stat">0 fps · 0 KB</span>
-          </div>
-        </div>
-        <div class="screen-wrap" id="screenWrap">
-          <div id="screenEmpty" class="empty">Connecting to AuraPilot ScreenCaptureKit feed…</div>
-          <img id="screenImg" alt="" />
-          <div id="screenHud" class="hud">Preview idle</div>
-        </div>
-        <div class="controls-bar">
-          <select id="displaySel" title="Choose display">
-            <option value="">Main Display</option>
-          </select>
-          <select id="fpsSel" title="Video stream FPS sent to Gemini Live">
-            <option value="0.5">0.5 FPS (Eco)</option>
-            <option value="1" selected>1 FPS (Recommended)</option>
-            <option value="2">2 FPS (Fast)</option>
-          </select>
-          <select id="qualSel" title="Stream resolution & bandwidth">
-            <option value="640,0.55">640px · Lite</option>
-            <option value="768,0.62" selected>768px · Balanced</option>
-            <option value="1024,0.68">1024px · Crisp</option>
-          </select>
-          <label class="inline-chk" title="Overlay labeled 10x10 coordinate grid so clicks land dead-center">
-            <input id="gridChk" type="checkbox" checked /> 10×10 Grid
-          </label>
-          <label class="inline-chk" title="Include curved Liquid Glass ring in frames">
-            <input id="overlayChk" type="checkbox" checked /> Glass Ring
-          </label>
-        </div>
-      </div>
-
-      <div class="card setup-card">
-        <div class="card-head">
-          <h2>Gemini Live Connection</h2>
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="link">Get AI Studio API Key ↗</a>
-        </div>
-        <div class="row">
-          <input id="apiKeyInput" type="password" placeholder="Paste Google AI Studio API Key (stored locally on this Mac only)" autocomplete="off" />
-          <button id="toggleKeyBtn" title="Show/Hide key">👁</button>
-        </div>
-        <div class="row wrap-row">
-          <select id="modelSel" title="Gemini Live model (v1beta BidiGenerateContent)">
-            <option value="models/gemini-live-1" selected>gemini-live-1 (Stable · Free &amp; Paid)</option>
-            <option value="models/gemini-4-live">gemini-4-live (Legacy Live)</option>
-          </select>
-          <select id="modalitySel" title="Gemini reply mode">
-            <option value="AUDIO" selected>Voice + Captions (AUDIO)</option>
-            <option value="TEXT">Text Only (TEXT)</option>
-          </select>
-          <select id="voiceSel" title="Gemini preset voice">
-            <option value="Fola" selected>Voice: Fola</option>
-            <option value="Puck">Voice: Puck</option>
-            <option value="Kore">Voice: Kore</option>
-            <option value="Aoede">Voice: Aoede</option>
-            <option value="Charon">Voice: Charon</option>
-          </select>
-        </div>
-        <div class="row wrap-row">
-          <label class="inline-chk"><input id="rememberKeyChk" type="checkbox" checked /> Remember key locally</label>
-          <label class="inline-chk"><input id="videoChk" type="checkbox" checked /> Stream Video</label>
-          <label class="inline-chk"><input id="micChk" type="checkbox" checked /> Stream Mic</label>
-          <label class="inline-chk"><input id="toolsChk" type="checkbox" checked /> Allow Mac Control Tools</label>
-        </div>
-        <div class="row">
-          <button id="connectBtn" class="primary big">▶ Start Real-Time Live Stream</button>
-          <button id="disconnectBtn" class="danger big" style="display:none;">■ End Live Stream</button>
-          <button id="muteBtn" style="display:none;">Mic: Live</button>
-        </div>
-        <div class="meter-row">
-          <span class="hint">Mic level</span>
+  <main class="stage">
+    <!-- Clean Hero Screen Preview -->
+    <section class="viewport-col">
+      <div class="screen-wrap" id="screenWrap">
+        <div id="screenEmpty" class="empty">Connecting to LumenDesk screen feed…</div>
+        <img id="screenImg" alt="" />
+        <div id="screenHud" class="hud">Preview</div>
+        <div class="mic-dot-wrap" id="micWrap" style="display:none;">
           <div class="meter"><div id="micBar" class="meter-fill"></div></div>
-          <span id="frameCounter" class="mono-stat">0 frames sent</span>
         </div>
-        <div class="hint">
-          Why this fixes "screenshot only": <code>gemini.google.com</code> web chat only accepts single image attachments per message.
-          This console connects straight to the official <strong>Gemini Live 1 WebSocket</strong>, streaming continuous frames + 2-way voice + instant AuraPilot tool calls — with no chat attachment spam.
-        </div>
+      </div>
+
+      <!-- Single uncluttered floating control pill -->
+      <div class="control-pill">
+        <button id="connectBtn" class="primary">Start Stream</button>
+        <button id="disconnectBtn" class="danger" style="display:none;">End Stream</button>
+        <button id="muteBtn" class="ghost" style="display:none;">Mic Live</button>
+        <label class="pill-toggle" title="Show 10x10 precision grid for accurate clicking">
+          <input id="gridChk" type="checkbox" checked />
+          <span>Grid</span>
+        </label>
+        <label class="pill-toggle" title="Include curved LumenDesk ring">
+          <input id="overlayChk" type="checkbox" checked />
+          <span>Ring</span>
+        </label>
+        <span id="fpsBadge" class="stat-chip">0 fps</span>
+        <span id="frameCounter" class="stat-chip" style="display:none;">0 sent</span>
       </div>
     </section>
 
-    <!-- Right column: Live transcript, tool execution log & instant text input -->
-    <section class="right-col">
-      <div class="card chat-card">
-        <div class="card-head">
-          <h2>Live Conversation &amp; Real-Time Tool Calls</h2>
-          <button id="clearBtn" style="padding:3px 8px;font-size:11px;">Clear</button>
-        </div>
-        <div id="transcript" class="transcript">
-          <div class="msg sys">
-            Welcome to <strong>AuraPilot Live</strong>. Your AuraPilot desktop token is loaded automatically from the extension.<br />
-            1. Paste your Google AI Studio API key (from your open <em>API keys</em> tab).<br />
-            2. Click <strong>Start Real-Time Live Stream</strong>.<br />
-            3. Talk naturally or type below — Gemini sees your live screen continuously and controls your Mac via direct tool calls.
-          </div>
-        </div>
-        <form id="textForm" class="row">
-          <input id="textInput" type="text" placeholder="Type a live message (e.g. 'What is on my screen?' or 'Open Safari')…" />
-          <button type="submit" class="primary">Send</button>
-        </form>
+    <!-- Calm minimal right conversation rail -->
+    <aside class="chat-col">
+      <div class="chat-head">
+        <span>Conversation</span>
+        <button id="clearBtn" class="ghost xs">Clear</button>
       </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2>Direct Local Reflex (&lt;10ms, Zero API Cost)</h2>
+      <div id="transcript" class="transcript">
+        <div class="msg sys">
+          Click <strong>Settings</strong> to paste your optional AI Studio key, then hit <strong>Start Stream</strong>.<br/>
+          Click directly on the preview anytime to control your desktop.
         </div>
-        <form id="reflexForm" class="row">
-          <input id="reflexInput" type="text" placeholder="copy · paste · aura on · open Notes · scroll down" />
-          <button type="submit">Run</button>
-        </form>
-        <div id="reflexStatus" class="hint">Runs instantly on your Mac via AuraPilot 3.0.</div>
       </div>
-    </section>
+      <form id="textForm" class="compose">
+        <input id="textInput" type="text" placeholder="Ask or give a command…" />
+        <button type="submit" class="primary sm">Send</button>
+      </form>
+    </aside>
   </main>
+
+  <!-- Collapsible Settings Drawer (Zero main-screen clutter!) -->
+  <div id="settingsBackdrop" class="backdrop" hidden></div>
+  <aside id="settingsDrawer" class="drawer" hidden>
+    <div class="drawer-head">
+      <div class="wordmark sm"><span>Stream</span><span class="desk"> Settings</span></div>
+      <button id="closeSettingsBtn" class="ghost xs">Done</button>
+    </div>
+
+    <div class="field">
+      <div class="field-label">
+        <span>Google AI Studio API Key</span>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get key ↗</a>
+      </div>
+      <div class="row">
+        <input id="apiKeyInput" type="password" placeholder="Stored locally on this device only" autocomplete="off" />
+        <button id="toggleKeyBtn" class="ghost xs" type="button">Show</button>
+      </div>
+      <label class="check-row"><input id="rememberKeyChk" type="checkbox" checked /> Remember locally</label>
+    </div>
+
+    <div class="field">
+      <span class="field-label">Display &amp; Quality</span>
+      <select id="displaySel"><option value="">Main Display</option></select>
+      <div class="row">
+        <select id="fpsSel">
+          <option value="0.5">0.5 FPS (Eco)</option>
+          <option value="1" selected>1 FPS (Balanced)</option>
+          <option value="2">2 FPS (Fast)</option>
+        </select>
+        <select id="qualSel">
+          <option value="640,0.55">640px · Lite</option>
+          <option value="768,0.62" selected>768px · Crisp</option>
+          <option value="1024,0.68">1024px · HD</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="field-label">Model &amp; Voice</span>
+      <select id="modelSel">
+        <option value="models/gemini-live-1" selected>gemini-live-1 (Stable)</option>
+        <option value="models/gemini-4-live">gemini-4-live (Legacy)</option>
+      </select>
+      <div class="row">
+        <select id="modalitySel">
+          <option value="AUDIO" selected>Voice + Text</option>
+          <option value="TEXT">Text Only</option>
+        </select>
+        <select id="voiceSel">
+          <option value="Fola" selected>Fola</option>
+          <option value="Puck">Puck</option>
+          <option value="Kore">Kore</option>
+          <option value="Aoede">Aoede</option>
+          <option value="Charon">Charon</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="field-label">Stream Options</span>
+      <label class="check-row"><input id="videoChk" type="checkbox" checked /> Stream live screen video</label>
+      <label class="check-row"><input id="micChk" type="checkbox" checked /> Stream microphone audio</label>
+      <label class="check-row"><input id="toolsChk" type="checkbox" checked /> Allow precision click &amp; desktop tools</label>
+    </div>
+
+    <div class="field">
+      <span class="field-label">Local Actions</span>
+      <div class="row">
+        <button id="auraBtn" class="ghost" type="button" style="flex:1">Toggle Ring</button>
+        <button id="studioBtn" class="ghost" type="button" style="flex:1">Open Studio</button>
+      </div>
+      <form id="reflexForm" class="row">
+        <input id="reflexInput" type="text" placeholder="Quick reflex (e.g. copy, open Notes)" />
+        <button type="submit" class="ghost xs">Run</button>
+      </form>
+      <div id="reflexStatus" class="hint">Zero API cost — runs locally in &lt;10ms.</div>
+    </div>
+  </aside>
 
   <script src="live.js"></script>
 </body>

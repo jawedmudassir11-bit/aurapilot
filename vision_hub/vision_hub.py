@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AuraPilot Vision Hub — Zero-dependency multi-backend Live Vision & Control Engine.
+"""LumenDesk Vision Hub — Zero-dependency multi-backend Live Vision & Control Engine.
 
-Switch cleanly between 7+ live vision/control modes without touching AuraPilot.app:
+Switch cleanly between 7+ live vision/control modes without touching LumenDesk.app:
   - reflex      : Instant <10ms on-device natural-language commands (no AI needed)
   - ollama      : 100% local offline vision model (Ollama at 127.0.0.1:11434)
   - lmstudio    : 100% local offline vision model (LM Studio at 127.0.0.1:1234)
@@ -26,10 +26,10 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
-TOKEN_PATH = pathlib.Path.home() / ".aurapilot" / "token"
-SERVER_INFO_PATH = pathlib.Path.home() / ".aurapilot" / "server.json"
+TOKEN_PATH = pathlib.Path.home() / ".lumendesk" / "token"
+SERVER_INFO_PATH = pathlib.Path.home() / ".lumendesk" / "server.json"
 
-SYSTEM_PROMPT = """You are AuraPilot Vision Hub controlling a live macOS desktop.
+SYSTEM_PROMPT = """You are LumenDesk Vision Hub controlling a live macOS desktop.
 Look closely at the attached screen frame and the user's goal.
 Return ONLY a single strict JSON object representing the next action (no markdown fences, no extra prose):
 {
@@ -102,7 +102,7 @@ PRESETS: Dict[str, Dict[str, str]] = {
 
 
 def ap_base() -> str:
-    port = int(os.environ.get("AURAPILOT_PORT", "47921"))
+    port = int(os.environ.get("LUMENDESK_PORT", "47921"))
     if SERVER_INFO_PATH.exists():
         try:
             port = int(json.loads(SERVER_INFO_PATH.read_text(encoding="utf-8")).get("port", port))
@@ -227,14 +227,14 @@ def pick_hybrid_mode() -> Tuple[str, str]:
 
 
 def list_modes() -> None:
-    print("Available AuraPilot Vision Hub Modes:")
+    print("Available LumenDesk Vision Hub Modes:")
     for name, cfg in PRESETS.items():
         env = f" [env: {cfg['env_key']}]" if cfg["env_key"] else " [no API key]"
         print(f"  - {name:11s} : {cfg['desc']}{env}")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="AuraPilot Vision Hub — multi-backend live vision controller")
+    ap = argparse.ArgumentParser(description="LumenDesk Vision Hub — multi-backend live vision controller")
     ap.add_argument("--list", action="store_true", help="List all supported vision backends")
     ap.add_argument("--mode", choices=list(PRESETS.keys()), default="hybrid")
     ap.add_argument("--goal", default="", help="Goal for continuous vision loop (omit for interactive prompt)")
@@ -265,7 +265,7 @@ def main() -> int:
         if args.goal:
             print(json.dumps(ap_req("POST", "/api/reflex", {"command": args.goal}), indent=2))
             return 0
-        print("AuraPilot Reflex Console (<10ms). Type commands or 'quit':")
+        print("LumenDesk Reflex Console (<10ms). Type commands or 'quit':")
         while True:
             try:
                 cmd = input("reflex> ").strip()
@@ -297,7 +297,7 @@ def main() -> int:
         for step in range(1, args.max_steps + 1):
             st = ap_req("GET", "/api/status")
             if st.get("paused"):
-                print("[hub] AuraPilot paused — stopping loop cleanly.")
+                print("[hub] LumenDesk paused — stopping loop cleanly.")
                 break
             shot = ap_req("GET", f"/api/screenshot?format=jpeg&maxWidth={args.max_width}&quality=0.68")
             diff = float(shot.get("frameDiffPct", 0.0))

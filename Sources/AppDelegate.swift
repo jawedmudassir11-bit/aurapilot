@@ -39,16 +39,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         do {
             try HTTPServer.shared.start(port: AppState.shared.port)
-            NSLog("AuraPilot 2.0 listening on http://127.0.0.1:\(AppState.shared.port)")
+            NSLog("LumenDesk 2.0 listening on http://127.0.0.1:\(AppState.shared.port)")
         } catch {
-            NSLog("Failed to start AuraPilot HTTP server: \(error.localizedDescription)")
+            NSLog("Failed to start LumenDesk HTTP server: \(error.localizedDescription)")
         }
 
         let infoURL = AppState.shared.configDir.appendingPathComponent("server.json")
         let info: [String: Any] = [
             "pid": ProcessInfo.processInfo.processIdentifier,
             "port": Int(AppState.shared.port),
-            "version": "2.0.0",
+            "version": "4.1.0",
             "url": "http://127.0.0.1:\(AppState.shared.port)"
         ]
         if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted]) {
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupMenuBar() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = item.button {
-            if let img = NSImage(systemSymbolName: "cursorarrow.motionlines", accessibilityDescription: "AuraPilot") {
+            if let img = NSImage(systemSymbolName: "cursorarrow.motionlines", accessibilityDescription: "LumenDesk") {
                 img.isTemplate = true
                 btn.image = img
             } else {
@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
-        let titleItem = NSMenuItem(title: "AuraPilot 2.0 Studio", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "LumenDesk 4.1", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
 
@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        let studioItem = NSMenuItem(title: "Open AuraPilot Studio…", action: #selector(openStudio), keyEquivalent: ",")
+        let studioItem = NSMenuItem(title: "Open LumenDesk Studio…", action: #selector(openStudio), keyEquivalent: ",")
         studioItem.target = self
         menu.addItem(studioItem)
 
@@ -132,9 +132,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permSRItem = srItem
         menu.addItem(srItem)
 
+        let revealItem = NSMenuItem(title: "Reveal LumenDesk.app in Finder", action: #selector(revealApp), keyEquivalent: "")
+        revealItem.target = self
+        menu.addItem(revealItem)
+
+        let relaunchItem = NSMenuItem(title: "Relaunch LumenDesk", action: #selector(relaunchApp), keyEquivalent: "r")
+        relaunchItem.target = self
+        menu.addItem(relaunchItem)
+
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: "Quit AuraPilot", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit LumenDesk", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -168,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 symbolName = "cursorarrow.motionlines"
             }
-            if let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: "AuraPilot") {
+            if let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: "LumenDesk") {
                 img.isTemplate = !glowActive
                 btn.image = img
                 btn.contentTintColor = glowActive ? NSColor.fromHex(AuraConfig.shared.primaryHex) : nil
@@ -190,7 +198,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { AudioAndVoiceEngine.shared.startListening() }
     }
     @objc private func togglePause() { AppState.shared.setPaused(!AppState.shared.isPaused) }
-    @objc private func requestAX() { Permissions.requestAccessibilityPrompt(); Permissions.openAccessibilitySettings(); refreshPermMenuLabels() }
-    @objc private func requestSR() { Permissions.requestScreenRecordingPrompt(); Permissions.openScreenRecordingSettings(); refreshPermMenuLabels() }
+    @objc private func requestAX() { Permissions.requestAccessibilityPrompt(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openAccessibilitySettings() }; refreshPermMenuLabels() }
+    @objc private func requestSR() { Permissions.requestScreenRecordingPrompt(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Permissions.openScreenRecordingSettings() }; refreshPermMenuLabels() }
+    @objc private func revealApp() { Permissions.revealAppInFinder() }
+    @objc private func relaunchApp() { Permissions.relaunchApp() }
     @objc private func quitApp() { NSApp.terminate(nil) }
 }

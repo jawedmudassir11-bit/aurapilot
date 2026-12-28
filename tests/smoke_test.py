@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline smoke test validating AuraPilot 2.0 bundle, CLI help, and 24-tool MCP protocol."""
+"""Offline smoke test validating LumenDesk 2.0 bundle, CLI help, and 24-tool MCP protocol."""
 from __future__ import annotations
 
 import json
@@ -11,12 +11,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
-    app_bin = ROOT / "AuraPilot.app" / "Contents" / "MacOS" / "AuraPilot"
+    app_bin = ROOT / "LumenDesk.app" / "Contents" / "MacOS" / "LumenDesk"
     assert app_bin.exists(), f"Missing built binary: {app_bin}"
-    print("[ok] AuraPilot.app v2.0 binary exists")
+    print("[ok] LumenDesk.app v2.0 binary exists")
 
     cli = subprocess.run(
-        [sys.executable, str(ROOT / "bin" / "aurapilot"), "--help"],
+        [sys.executable, str(ROOT / "bin" / "lumendesk"), "--help"],
         capture_output=True,
         text=True,
         check=True,
@@ -29,7 +29,7 @@ def main() -> int:
         + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
     )
     mcp = subprocess.run(
-        [sys.executable, str(ROOT / "mcp" / "aurapilot_mcp.py")],
+        [sys.executable, str(ROOT / "mcp" / "lumendesk_mcp.py")],
         input=payload,
         capture_output=True,
         text=True,
@@ -37,18 +37,18 @@ def main() -> int:
     )
     lines = [json.loads(line) for line in mcp.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 2
-    assert lines[0]["result"]["serverInfo"]["name"] == "aurapilot"
+    assert lines[0]["result"]["serverInfo"]["name"] == "lumendesk"
     assert lines[0]["result"]["serverInfo"]["version"] == "3.0.0"
     tools = [t["name"] for t in lines[1]["result"]["tools"]]
     for required in (
-        "aurapilot_screenshot",
-        "aurapilot_game_key_hold",
-        "aurapilot_game_mouse_rel",
-        "aurapilot_voice_speak",
-        "aurapilot_windows",
-        "aurapilot_config",
-        "aurapilot_reflex",
-        "aurapilot_voice_mode",
+        "lumendesk_screenshot",
+        "lumendesk_game_key_hold",
+        "lumendesk_game_mouse_rel",
+        "lumendesk_voice_speak",
+        "lumendesk_windows",
+        "lumendesk_config",
+        "lumendesk_reflex",
+        "lumendesk_voice_mode",
     ):
         assert required in tools, f"Missing tool: {required}"
     print(f"[ok] MCP server v2.0 verified ({len(tools)} tools exposed)")

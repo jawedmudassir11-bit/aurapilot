@@ -1,32 +1,22 @@
-# AuraPilot 4.0 — Liquid Glass Edition (macOS & Windows)
+# LumenDesk 4.1 — Smart Desktop Control (macOS & Windows)
 
-Zero-API, cross-platform desktop control engine with an Apple **Liquid Glass** UI, **curved-corner perimeter ring**, **10×10 Precision Grid clicking**, **3× Zoom-Verify reticle crops**, **local Workflow Macro Recorder**, **26 MCP tools**, and universal browser AI support (**macOS & Windows 10/11**).
+<p align="center"><img src="assets/lumendesk-logo.svg" alt="LumenDesk" width="380" /></p>
 
-## One-File Setup (Mac & Windows)
+Zero-API desktop control engine for **macOS** & **Windows 10/11** featuring the **LumenDesk Liquid Glass UI**, curved-corner signature blue perimeter ring, **10×10 Precision Grid clicking**, **3× Zoom-Verify**, **local Macro Recorder**, **26 MCP tools**, uncluttered **Stream Console**, and one-file universal setup.
 
-- **Universal (any OS):** download [`install.py`](./install.py) and run `python3 install.py` (Mac) or `python install.py` (Windows).
-- **macOS 1-click:** double-click [`Setup-AuraPilot.command`](./Setup-AuraPilot.command).
-- **Windows 1-click:** double-click [`Setup-AuraPilot.bat`](./Setup-AuraPilot.bat).
-- **Chrome Extension zip:** [`downloads/aurapilot-bridge-v2.0.zip`](./downloads/aurapilot-bridge-v2.0.zip).
-- **Website:** [`index.html`](./index.html) (ready for GitHub Pages from `main /` root).
+**Website & Downloads:** https://jawedmudassir11-bit.github.io/aurapilot/
 
-## What’s New in 4.0
+## One-File Setup
+- **macOS:** [`Setup-LumenDesk.command`](./Setup-LumenDesk.command)
+- **Windows:** [`Setup-LumenDesk.bat`](./Setup-LumenDesk.bat)
+- **Universal:** [`install.py`](./install.py) (`python3 install.py` / `python install.py`)
+- **Chrome Extension:** [`downloads/lumendesk-bridge-v4.1.zip`](./downloads/lumendesk-bridge-v4.1.zip)
 
-- **Zero-API Default:** Chrome Extension **AuraPilot Bridge v2.0.0** no longer pushes API keys — use instant `<10ms` local reflexes, **local Macro Recorder** (`● Record` / `Play`), **free browser AI chats** (Gemini, Claude, ChatGPT, Grok, DeepSeek, Perplexity), and **AI Studio Live Share**. Real-time WebSocket streaming (`live.html`) remains neatly available under **Optional → API Stream (Opt.)**.
-- **Precision Clicking Overhaul (Fixes Mis-Clicking):**
-  - Fixed multi-display `nx/ny` bug in `InputController.swift` (now locks to explicit `displayId` or exact last-captured display bounds instead of always clicking Main!).
-  - Added **25ms hover settle** before `mouseDown` and disabled random curve drift in precision mode.
-  - Added **Per-Monitor DPI Awareness V2** on Windows (`windows/aurapilot_win.py`).
-  - Added **`10×10` labeled Precision Grid (`?grid=1`, `A–J / 1–10`)** and **`3×` Zoom-Verify reticle crop (`POST /api/zoom_crop`)** across macOS, Windows, Browser AI chats, and Optional API Stream mode!
-- **Curved-Corner Liquid Glass Aura (`GlowOverlay.swift`):** Replaced sharp straight neon bars with a single **GPU-rasterized rounded-rectangle ring** (`cornerRadius: 26pt`), soft translucent **Liquid Blue + ice-white specular inner hairline**, and calm frosted Liquid Glass status pill — zero neon glare, zero FPS drop.
-- **Calm Liquid Glass UI Everywhere:** Restyled macOS Studio UI, `/live` Web HUD, Chrome Extension popup/dock/live-panel/optional stream console, and root website `index.html`.
-- **Fixed `permissions both` Bug:** Now opens **both** Accessibility and Screen Recording panes; fixed `/health` version string (`4.0.0`); added `X-AuraPilot-Display-Id` / `Bounds` / `Diff` response headers on `/frame.jpg`.
-
-## Safety
-
-- Localhost-only API (`127.0.0.1:47921`) protected by a `0600` random Bearer token (`~/.aurapilot/token`).
-- Global Emergency Stop: **`Control + Option + Command + Escape`** (macOS) / **`Ctrl + Alt + Shift + Esc`** (Windows).
+## Key Features
+- **Zero-API Default:** Instant `<10ms` local reflexes, Macro Recorder, free browser AI chats, and AI Studio Live Share.
+- **Uncluttered Stream Console (`live.html`):** Spacious screen preview + calm conversation rail with a collapsible **Settings** drawer for optional Gemini Live 1 streaming.
+- **Guided macOS Permissions:** Fresh `com.lumendesk.agent` bundle ID, bundled `AppIcon.icns`, one-click panes for all 4 permissions, **Reveal in Finder**, **Fix Stale Toggles**, and **Relaunch LumenDesk**.
+- **Safety:** Localhost-only (`127.0.0.1:47921`), `0600` Bearer token (`~/.lumendesk/token`), Kill Switch `⌃⌥⌘⎋` (Mac) / `Ctrl+Alt+Shift+Esc` (Win).
 
 ## License
-
 MIT

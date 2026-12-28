@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 import CoreGraphics
 
-/// AuraPilot 4.0 — Elegant Curved-Corner Liquid Glass Perimeter Ring.
+/// LumenDesk 4.0 — Elegant Curved-Corner Liquid Glass Perimeter Ring.
 /// Renders a smooth continuous rounded-rectangle frame matching modern Mac display curves:
 ///   - Outer soft frosted ambient feather (gentle edge gradients, zero neon wash)
 ///   - Crisp GPU-rasterized curved blue ring + delicate ice-white specular inner hairline
@@ -32,7 +32,7 @@ final class OverlayWindow: NSWindow {
     // Liquid Glass status pill (zero heavy backdrop blur!)
     private let badgeContainer = CALayer()
     private let badgeDotLayer = CALayer()
-    private let badgeLabel = NSTextField(labelWithString: "AuraPilot Ready")
+    private let badgeLabel = NSTextField(labelWithString: "LumenDesk Ready")
     private let badgeHostView = NSView()
 
     private var currentActive = false
@@ -233,7 +233,7 @@ final class OverlayWindow: NSWindow {
         badgeHostView.addSubview(badgeLabel)
 
         contentView?.addSubview(badgeHostView)
-        layoutBadge(text: "AuraPilot Ready")
+        layoutBadge(text: "LumenDesk Ready")
     }
 
     private func layoutBadge(text: String) {
@@ -292,7 +292,7 @@ final class OverlayWindow: NSWindow {
             targetGlowOpacity = Float(min(1.0, 0.92 * intensity * boost))
             ensureAnimations(mode: mode)
             if isMainScreen {
-                var badgeText = statusText.isEmpty ? "AuraPilot Active" : statusText
+                var badgeText = statusText.isEmpty ? "LumenDesk Active" : statusText
                 if !heldKeys.isEmpty {
                     badgeText += "  [\(heldKeys.map { $0.uppercased() }.joined(separator: " + "))]"
                 }

@@ -2,15 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>AuraPilot</title>
+  <title>LumenDesk</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
   <header>
     <div class="brand">
-      <div id="orb" class="orb"></div>
+      <svg width="24" height="24" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+        <defs><linearGradient id="ldG" x1="36" y1="214" x2="224" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3861E8"/><stop offset="52%" stop-color="#1894F5"/><stop offset="100%" stop-color="#21D8F7"/></linearGradient></defs>
+        <path d="M150 58 L78 58 C55 58 42 71 42 94 L42 174 C42 197 55 210 78 210 L170 210 C193 210 206 197 206 174 L206 112 L190 126 L190 172 C190 186 183 193 168 193 L80 193 C65 193 58 186 58 172 L58 96 C58 82 65 75 80 75 L138 75 Z" fill="url(#ldG)"/>
+        <path d="M200 14 C203 44 210 51 240 54 C210 57 203 64 200 94 C197 64 190 57 160 54 C190 51 197 44 200 14 Z" fill="url(#ldG)"/>
+      </svg>
+      <div id="orb" class="orb" style="display:none;"></div>
       <div>
-        <h1>AuraPilot 4.0</h1>
+        <h1><span>Lumen</span><span style="color:#89c9f8">Desk</span> <span style="font-size:10px;font-weight:500;color:rgba(226,236,250,0.55)">4.1</span></h1>
         <div id="connText" class="sub">Checking local engine…</div>
       </div>
     </div>
@@ -90,11 +95,11 @@
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
         <div class="row">
           <input id="portInput" type="number" value="47921" style="width:74px;" />
-          <input id="tokenInput" type="password" placeholder="Paste ~/.aurapilot/token" />
+          <input id="tokenInput" type="password" placeholder="Paste ~/.lumendesk/token" />
           <button id="saveConnBtn" class="primary">Save</button>
         </div>
         <button id="pasteConnectBtn" style="display:none;" class="primary">Paste Token &amp; Connect</button>
-        <div class="hint">Mac: <code>cat ~/.aurapilot/token | pbcopy</code> &nbsp;·&nbsp; Win: <code>%USERPROFILE%\.aurapilot\token</code></div>
+        <div class="hint">Mac: <code>cat ~/.lumendesk/token | pbcopy</code> &nbsp;·&nbsp; Win: <code>%USERPROFILE%\.lumendesk\token</code></div>
         <div class="grid">
           <button id="openHudBtn">Web Live HUD</button>
           <button id="openStudioBtn">Studio UI</button>

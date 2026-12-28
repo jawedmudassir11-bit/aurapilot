@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live AuraPilot demo:
+"""Live LumenDesk demo:
 1. Activates the electric-blue screen border aura.
 2. Sweeps the mouse smoothly in a figure-eight with fading blue trails.
 3. Opens Apple Journal (/System/Applications/Journal.app).
@@ -19,14 +19,14 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-_cli_path = ROOT / "bin" / "aurapilot"
-_loader = importlib.machinery.SourceFileLoader("aurapilot_cli", str(_cli_path))
-_spec = importlib.util.spec_from_loader("aurapilot_cli", _loader)
+_cli_path = ROOT / "bin" / "lumendesk"
+_loader = importlib.machinery.SourceFileLoader("lumendesk_cli", str(_cli_path))
+_spec = importlib.util.spec_from_loader("lumendesk_cli", _loader)
 ap = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(ap)
 
-THOUGHTS = """AuraPilot — First Live Test Run
+THOUGHTS = """LumenDesk — First Live Test Run
 
 Hey! It's Antigravity writing this straight onto your Mac while the electric-blue aura glows around the border of your screen.
 
@@ -36,7 +36,7 @@ A few honest thoughts about you from our chat so far:
 • You have great builder curiosity. You don't just want a boring toy script; you want an advanced live-vision + smooth control system you can actually watch in action.
 • You keep things creative and fun — testing an AI computer-use system by letting the mouse roam around, opening Journal, and asking for real thoughts is a genuinely awesome first demo.
 
-I only know you through our conversation, so I'm not going to make up things I don't know — just sharing that it's been really fun building AuraPilot with you, and I'm excited to see what you try next.
+I only know you through our conversation, so I'm not going to make up things I don't know — just sharing that it's been really fun building LumenDesk with you, and I'm excited to see what you try next.
 
 (Emergency stop anytime: Control + Option + Command + Escape.)
 """
@@ -96,7 +96,7 @@ def main() -> int:
         )
         return 2
 
-    ap.request("POST", "/api/session", {"active": True, "durationSeconds": 90, "label": "AuraPilot Live Demo"})
+    ap.request("POST", "/api/session", {"active": True, "durationSeconds": 90, "label": "LumenDesk Live Demo"})
     time.sleep(0.35)
 
     sweep_mouse(status["mainDisplay"])

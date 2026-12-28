@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""AuraPilot 4.0 — Windows Companion Engine (Liquid Glass + Precision Grounding).
+"""LumenDesk 4.0 — Windows Companion Engine (Liquid Glass + Precision Grounding).
 
-Implements the exact same localhost HTTP API contract as macOS AuraPilot.app
-on http://127.0.0.1:47921 with %USERPROFILE%\\.aurapilot\\token so the same
-Chrome Extension (AuraPilot Bridge v2.0) and MCP server work identically on Windows 10/11.
+Implements the exact same localhost HTTP API contract as macOS LumenDesk.app
+on http://127.0.0.1:47921 with %USERPROFILE%\\.lumendesk\\token so the same
+Chrome Extension (LumenDesk Bridge v2.0) and MCP server work identically on Windows 10/11.
 
 Features:
   - Per-Monitor DPI Awareness V2 (fixes 125% / 150% / 200% scaling click offsets!)
@@ -46,8 +46,8 @@ try:
 except Exception:
     Image = ImageDraw = ImageFont = ImageGrab = None
 
-PORT = int(os.environ.get("AURAPILOT_PORT", "47921"))
-CONFIG_DIR = pathlib.Path.home() / ".aurapilot"
+PORT = int(os.environ.get("LUMENDESK_PORT", "47921"))
+CONFIG_DIR = pathlib.Path.home() / ".lumendesk"
 TOKEN_PATH = CONFIG_DIR / "token"
 SERVER_INFO_PATH = CONFIG_DIR / "server.json"
 
@@ -57,6 +57,12 @@ def load_or_create_token() -> str:
     if TOKEN_PATH.exists():
         tok = TOKEN_PATH.read_text(encoding="utf-8").strip()
         if len(tok) >= 24:
+            return tok
+    legacy = pathlib.Path.home() / ".aurapilot" / "token"
+    if legacy.exists():
+        tok = legacy.read_text(encoding="utf-8").strip()
+        if len(tok) >= 24:
+            TOKEN_PATH.write_text(tok, encoding="utf-8")
             return tok
     tok = secrets.token_hex(24)
     TOKEN_PATH.write_text(tok, encoding="utf-8")
@@ -101,8 +107,8 @@ class AuraState:
         self.last_meta: Dict[str, Any] = {}
         self.last_thumb: Optional[bytes] = None
         self.last_diff_pct = 0.0
-        self.theme_id = "liquid_blue"
-        self.primary_hex = "#4DA3FF"
+        self.theme_id = "lumen_blue"
+        self.primary_hex = "#1894F5"
         self.corner_radius = 26
 
     def log(self, action: str, detail: str, mode: str = "active") -> None:
@@ -352,7 +358,7 @@ def smooth_move(tx: int, ty: int, duration: float = 0.18) -> None:
     steps = max(8, min(50, int(duration * 65)))
     for i in range(1, steps + 1):
         if STATE.paused:
-            raise RuntimeError("AuraPilot is paused.")
+            raise RuntimeError("LumenDesk is paused.")
         t = i / steps
         e = t * t * (3 - 2 * t)
         set_cursor_abs(sx + (tx - sx) * e, sy + (ty - sy) * e)
@@ -393,7 +399,7 @@ def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id:
 
 def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False) -> Tuple[bytes, Dict[str, Any]]:
     if Image is None:
-        raise RuntimeError("Pillow is required for screen capture on Windows. Run Setup-AuraPilot.bat or: pip install mss pillow")
+        raise RuntimeError("Pillow is required for screen capture on Windows. Run Setup-LumenDesk.bat or: pip install mss pillow")
 
     displays = list_displays()
     mon = next((d for d in displays if int(d["id"]) == int(display_id)), displays[0]) if display_id else displays[0]
@@ -685,14 +691,14 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "AuraPilot", "version": "4.0.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "4.1.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
-            self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.aurapilot/token."}, 401)
+            self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
             return
 
         if path in ("/", "/live"):
-            html = f"<html><body style='background:#0c1018;color:#fff;font-family:Segoe UI,sans-serif;padding:24px'><h2>AuraPilot 4.0 Windows</h2><p>Running on 127.0.0.1:{PORT}. Open the Chrome Extension (AuraPilot Bridge) for the full Liquid Glass Live Viewport.</p><img src='/frame.jpg?grid=1&token={urllib.parse.quote(TOKEN)}' style='max-width:95%;border-radius:14px;border:1px solid rgba(255,255,255,0.2)'/></body></html>".encode("utf-8")
+            html = f"<html><body style='background:#0c1018;color:#fff;font-family:Segoe UI,sans-serif;padding:24px'><h2>LumenDesk 4.0 Windows</h2><p>Running on 127.0.0.1:{PORT}. Open the Chrome Extension (LumenDesk Bridge) for the full Liquid Glass Live Viewport.</p><img src='/frame.jpg?grid=1&token={urllib.parse.quote(TOKEN)}' style='max-width:95%;border-radius:14px;border:1px solid rgba(255,255,255,0.2)'/></body></html>".encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(html)))
@@ -713,11 +719,11 @@ class AuraHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "image/png" if fmt == "png" else "image/jpeg")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
-                self.send_header("X-AuraPilot-Display-Id", str(meta["displayID"]))
-                self.send_header("X-AuraPilot-Bounds", f"{b['x']},{b['y']},{b['width']},{b['height']}")
-                self.send_header("X-AuraPilot-Width", str(meta["imageWidth"]))
-                self.send_header("X-AuraPilot-Height", str(meta["imageHeight"]))
-                self.send_header("X-AuraPilot-Diff", str(meta["frameDiffPct"]))
+                self.send_header("X-LumenDesk-Display-Id", str(meta["displayID"]))
+                self.send_header("X-LumenDesk-Bounds", f"{b['x']},{b['y']},{b['width']},{b['height']}")
+                self.send_header("X-LumenDesk-Width", str(meta["imageWidth"]))
+                self.send_header("X-LumenDesk-Height", str(meta["imageHeight"]))
+                self.send_header("X-LumenDesk-Diff", str(meta["frameDiffPct"]))
                 self.end_headers()
                 self.wfile.write(data)
             except Exception as e:
@@ -748,8 +754,8 @@ class AuraHandler(BaseHTTPRequestHandler):
             cx, cy = get_cursor()
             self._send_json({
                 "ok": True,
-                "name": "AuraPilot",
-                "version": "4.0.0",
+                "name": "LumenDesk",
+                "version": "4.1.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -825,7 +831,7 @@ class AuraHandler(BaseHTTPRequestHandler):
                 self._send_json(info); return
 
             if STATE.paused:
-                self._send_json({"ok": False, "error": "AuraPilot is paused. Resume first."}, 400); return
+                self._send_json({"ok": False, "error": "LumenDesk is paused. Resume first."}, 400); return
 
             if path == "/api/move":
                 tx, ty, did = resolve_point(body)
@@ -922,10 +928,10 @@ class AuraHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
+    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.1.0", "platform": "windows"}, indent=2), encoding="utf-8")
     start_overlay_thread()
     start_kill_switch_thread()
-    print(f"AuraPilot 4.0 Windows running at http://127.0.0.1:{PORT}")
+    print(f"LumenDesk 4.0 Windows running at http://127.0.0.1:{PORT}")
     print(f"Token stored at: {TOKEN_PATH}")
     print("Emergency Kill Switch: Ctrl + Alt + Shift + Esc")
     ThreadingHTTPServer(("127.0.0.1", PORT), AuraHandler).serve_forever()

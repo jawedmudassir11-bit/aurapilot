@@ -1,4 +1,4 @@
-# AuraPilot Vision Hub
+# LumenDesk Vision Hub
 
 Switch freely between **11 modes** across Zero-API local control, browser AI, offline models, and optional cloud APIs:
 

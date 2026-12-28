@@ -51,11 +51,11 @@ final class AppState {
     var onEmergencyStop: (() -> Void)?
 
     private init() {
-        let envPort = ProcessInfo.processInfo.environment["AURAPILOT_PORT"]
+        let envPort = ProcessInfo.processInfo.environment["LUMENDESK_PORT"]
         self.port = envPort.flatMap(UInt16.init) ?? 47921
 
         let home = FileManager.default.homeDirectoryForCurrentUser
-        self.configDir = home.appendingPathComponent(".aurapilot", isDirectory: true)
+        self.configDir = home.appendingPathComponent(".lumendesk", isDirectory: true)
         self.tokenFileURL = configDir.appendingPathComponent("token")
 
         try? FileManager.default.createDirectory(
@@ -68,6 +68,12 @@ final class AppState {
             .trimmingCharacters(in: .whitespacesAndNewlines),
            existing.count >= 24 {
             self.token = existing
+        } else if let legacy = try? String(contentsOf: home.appendingPathComponent(".aurapilot/token"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           legacy.count >= 24 {
+            self.token = legacy
+            try? legacy.write(to: tokenFileURL, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenFileURL.path)
         } else {
             var bytes = [UInt8](repeating: 0, count: 24)
             _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
@@ -404,8 +410,8 @@ final class AppState {
 
         return [
             "ok": true,
-            "name": "AuraPilot",
-            "version": "4.0.0",
+            "name": "LumenDesk",
+            "version": "4.1.0",
             "port": Int(port),
             "mode": mode,
             "statusText": statusText,

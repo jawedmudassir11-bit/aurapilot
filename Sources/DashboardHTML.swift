@@ -9,16 +9,18 @@ enum DashboardHTML {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AuraPilot — Live Screen Control</title>
+<title>LumenDesk — Live Screen Control</title>
 <style>
   :root {
-    --bg: #0c1018;
-    --panel: rgba(255, 255, 255, 0.06);
-    --border: rgba(255, 255, 255, 0.14);
-    --text: rgba(255, 255, 255, 0.94);
-    --muted: rgba(235, 240, 250, 0.62);
-    --cyan: #5ac8fa;
-    --blue: #0a84ff;
+    --bg: #171b24;
+    --panel: rgba(255, 255, 255, 0.045);
+    --border: rgba(137, 201, 248, 0.16);
+    --text: #ffffff;
+    --muted: rgba(232, 240, 252, 0.62);
+    --cyan: #21d8f7;
+    --blue: #1894f5;
+    --indigo: #3861e8;
+    --sky: #89c9f8;
     --danger: #ff453a;
     --ok: #30d158;
     --warn: #ffd60a;
@@ -151,10 +153,11 @@ enum DashboardHTML {
 <body>
 <header>
   <div class="brand">
-    <div id="orb" class="orb"></div>
+    <svg width="24" height="24" viewBox="0 0 256 256" fill="none"><defs><linearGradient id="ldG" x1="36" y1="214" x2="224" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3861E8"/><stop offset="52%" stop-color="#1894F5"/><stop offset="100%" stop-color="#21D8F7"/></linearGradient></defs><path d="M150 58 L78 58 C55 58 42 71 42 94 L42 174 C42 197 55 210 78 210 L170 210 C193 210 206 197 206 174 L206 112 L190 126 L190 172 C190 186 183 193 168 193 L80 193 C65 193 58 186 58 172 L58 96 C58 82 65 75 80 75 L138 75 Z" fill="url(#ldG)"/><path d="M200 14 C203 44 210 51 240 54 C210 57 203 64 200 94 C197 64 190 57 160 54 C190 51 197 44 200 14 Z" fill="url(#ldG)"/></svg>
+    <div id="orb" class="orb" style="display:none;"></div>
     <div>
-      <h1>AuraPilot</h1>
-      <div id="statusText" class="subtitle">Connecting to local daemon…</div>
+      <h1>Lumen<span style="color:#89c9f8">Desk</span></h1>
+      <div id="statusText" class="subtitle">Connecting to local engine…</div>
     </div>
   </div>
   <div class="header-actions">
@@ -173,7 +176,7 @@ enum DashboardHTML {
       <div id="permBanner" class="perm-banner">
         <h3>Screen Recording Permission Needed</h3>
         <p style="font-size:13px; color:var(--muted); max-width:440px;">
-          Grant <strong>Screen Recording</strong> and <strong>Accessibility</strong> to <code>AuraPilot.app</code> in System Settings → Privacy &amp; Security so live vision and mouse/keyboard control can run.
+          Grant <strong>Screen Recording</strong> and <strong>Accessibility</strong> to <code>LumenDesk.app</code> in System Settings → Privacy &amp; Security so live vision and mouse/keyboard control can run.
         </p>
         <button class="primary" onclick="requestPerms()">Open Permission Prompts</button>
       </div>

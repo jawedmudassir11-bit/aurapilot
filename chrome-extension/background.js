@@ -30,8 +30,8 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **AuraPilot Bridge v2.0** (works on macOS & Windows — zero API keys needed!).
-Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`aurapilot JSON blocks. Multi-step blocks run strictly in order!
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge** (works on macOS & Windows — zero API keys needed!).
+Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
 1. Screenshots include a **10x10 labeled grid** (columns **A–J** = \`0.05..0.95\`, rows **1–10** = \`0.05..0.95\`).
@@ -40,13 +40,13 @@ PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
 4. Always preserve the exact \`displayId\` returned in screenshots when clicking across multi-monitor setups.
 
 Example (Grid screenshot → Zoom-verify → Click):
-\`\`\`aurapilot
+\`\`\`lumendesk
 {"tool":"screenshot","grid":true,"maxWidth":1280,"quality":0.72}
 \`\`\`
-\`\`\`aurapilot
+\`\`\`lumendesk
 {"tool":"zoom_crop","nx":0.52,"ny":0.48}
 \`\`\`
-\`\`\`aurapilot
+\`\`\`lumendesk
 {"tool":"click","nx":0.52,"ny":0.48,"button":"left","clicks":1}
 \`\`\`
 
@@ -74,7 +74,7 @@ Available tools:
 - {"tool":"session","active":true,"durationSeconds":60,"label":"AI Active"}
 - {"tool":"pause"} / {"tool":"resume"}
 
-Reply briefly confirming AuraPilot v2.0 precision mode is ready.`;
+Reply briefly confirming LumenDesk precision mode is ready.`;
 
 let queueChain = Promise.resolve();
 let pendingCount = 0;
@@ -350,8 +350,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               const errTxt = await resp.text().catch(() => `HTTP ${resp.status}`);
               throw new Error(errTxt.slice(0, 80) || `HTTP ${resp.status}`);
             }
-            const displayId = resp.headers.get("X-AuraPilot-Display-Id");
-            const diffPct = Number(resp.headers.get("X-AuraPilot-Diff") || 0);
+            const displayId = resp.headers.get("X-LumenDesk-Display-Id") || resp.headers.get("X-AuraPilot-Display-Id");
+            const diffPct = Number(resp.headers.get("X-LumenDesk-Diff") || resp.headers.get("X-AuraPilot-Diff") || 0);
             const buf = await resp.arrayBuffer();
             const bytes = new Uint8Array(buf);
             let bin = "";

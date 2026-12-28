@@ -1,4 +1,4 @@
-// AuraPilot Live — Real-Time Gemini Live 1 (v1beta BidiGenerateContent WebSocket) Console
+// LumenDesk Stream — Optional Real-Time Gemini Live 1 (v1beta BidiGenerateContent) Console
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
 // playback + direct real-time AuraPilot macOS function calling (zero chat screenshot spam!).
 
@@ -286,8 +286,8 @@ async function apFetch(method, path, body = null, timeoutMs = 12000) {
 }
 
 async function loadInitialConfig() {
-  const data = await chrome.storage.local.get(["aurapilotConfig", "geminiLiveSettings"]);
-  apCfg = { port: 47921, token: "", selectedDisplayId: null, ...(data.aurapilotConfig || {}) };
+  const data = await chrome.storage.local.get(["lumendeskConfig", "aurapilotConfig", "geminiLiveSettings"]);
+  apCfg = { port: 47921, token: "", selectedDisplayId: null, ...(data.aurapilotConfig || {}), ...(data.lumendeskConfig || {}) };
   const gl = data.geminiLiveSettings || {};
   if (gl.apiKey) $("apiKeyInput").value = gl.apiKey;
   if (gl.model) $("modelSel").value = gl.model;
@@ -375,7 +375,7 @@ async function previewPump() {
         cache: "no-store"
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const hdrDid = res.headers.get("X-AuraPilot-Display-Id");
+      const hdrDid = res.headers.get("X-LumenDesk-Display-Id") || res.headers.get("X-AuraPilot-Display-Id");
       if (hdrDid) apCfg.lastDisplayId = Number(hdrDid);
       const blob = await res.blob();
       latestBlob = blob;
@@ -570,7 +570,8 @@ async function startMic() {
     src.connect(micProc);
     micProc.connect(micCtx.destination);
     $("muteBtn").style.display = "inline-block";
-    $("muteBtn").textContent = "Mic: Live";
+    $("muteBtn").textContent = "Mic Live";
+    if ($("micWrap")) $("micWrap").style.display = "block";
   } catch (err) {
     addMsg("err", `Mic unavailable (${err.message || err}). Continuing with live video + text.`);
   }
@@ -582,6 +583,7 @@ function stopMic() {
   if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
   $("micBar").style.width = "0%";
   $("muteBtn").style.display = "none";
+  if ($("micWrap")) $("micWrap").style.display = "none";
 }
 
 // Continuous video streaming loop (sends fresh live JPEG frames over WebSocket)
@@ -677,7 +679,7 @@ async function handleServerMessage(rawEventData) {
   if (msg.setupComplete) {
     setupReady = true;
     sawFirstAudioChunk = false;
-    $("streamPill").textContent = "LIVE";
+    $("streamPill").textContent = "Live";
     $("streamPill").className = "pill live";
     setStatus(`LIVE · Streaming ${$("fpsSel").value} FPS video to ${$("modelSel").value.replace("models/", "")}`, "live");
     addMsg("sys", `Connected to ${$("modelSel").value.replace("models/", "")}! Continuous live screen streaming is active — speak or type anytime.`);
@@ -722,7 +724,8 @@ async function handleServerMessage(rawEventData) {
 async function startLive() {
   const apiKey = $("apiKeyInput").value.trim();
   if (!apiKey) {
-    addMsg("err", "Please paste your Google AI Studio API key first (click 'Get AI Studio API Key ↗').");
+    openSettings();
+    addMsg("err", "Paste your Google AI Studio API key in Settings first.");
     $("apiKeyInput").focus();
     return;
   }
@@ -800,7 +803,7 @@ function stopLive(sendLog = true) {
     ws = null;
     try { old.close(1000, "User stopped"); } catch (_) {}
   }
-  $("streamPill").textContent = "STREAM OFF";
+  $("streamPill").textContent = "Preview";
   $("streamPill").className = "pill off";
   $("connectBtn").style.display = "inline-block";
   $("disconnectBtn").style.display = "none";
@@ -809,6 +812,20 @@ function stopLive(sendLog = true) {
     addMsg("sys", "Live stream stopped.");
   }
 }
+
+// Settings drawer wiring
+function openSettings() {
+  if ($("settingsDrawer")) $("settingsDrawer").hidden = false;
+  if ($("settingsBackdrop")) $("settingsBackdrop").hidden = false;
+}
+function closeSettings() {
+  if ($("settingsDrawer")) $("settingsDrawer").hidden = true;
+  if ($("settingsBackdrop")) $("settingsBackdrop").hidden = true;
+}
+if ($("settingsBtn")) $("settingsBtn").onclick = openSettings;
+if ($("closeSettingsBtn")) $("closeSettingsBtn").onclick = closeSettings;
+if ($("settingsBackdrop")) $("settingsBackdrop").onclick = closeSettings;
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
 
 // UI bindings
 $("connectBtn").onclick = () => startLive();

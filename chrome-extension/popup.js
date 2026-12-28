@@ -70,7 +70,7 @@ async function refresh() {
     pasteBtn.style.display = "block";
   } else {
     orb.className = "orb err";
-    txt.textContent = "Offline — launch AuraPilot app";
+    txt.textContent = "Offline — launch LumenDesk app";
     pasteBtn.style.display = "none";
   }
 }
@@ -222,7 +222,7 @@ document.getElementById("glowToggleBtn").onclick = async () => {
   refresh();
 };
 document.getElementById("copyMcpBtn").onclick = async (e) => {
-  const snippet = JSON.stringify({ mcpServers: { aurapilot: { command: "python3", args: ["<path-to-aurapilot>/mcp/aurapilot_mcp.py"] } } }, null, 2);
+  const snippet = JSON.stringify({ mcpServers: { lumendesk: { command: "python3", args: ["<path-to-lumendesk>/mcp/lumendesk_mcp.py"] } } }, null, 2);
   await navigator.clipboard.writeText(snippet);
   e.target.textContent = "Copied!";
   setTimeout(() => (e.target.textContent = "Copy MCP JSON"), 1300);
@@ -287,7 +287,7 @@ async function pullPopupFrame() {
       cache: "no-store"
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const hdrDid = res.headers.get("X-AuraPilot-Display-Id");
+    const hdrDid = res.headers.get("X-LumenDesk-Display-Id") || res.headers.get("X-AuraPilot-Display-Id");
     if (hdrDid) activeDisplayId = Number(hdrDid);
     const blob = await res.blob();
     const nextUrl = URL.createObjectURL(blob);

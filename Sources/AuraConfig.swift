@@ -10,7 +10,8 @@ struct AuraThemePreset: Identifiable, Codable, Equatable {
     let accentHex: String
 
     static let presets: [AuraThemePreset] = [
-        AuraThemePreset(id: "liquid_blue", name: "Liquid Blue", primaryHex: "#4DA3FF", secondaryHex: "#0A84FF", accentHex: "#D8EEFF"),
+        AuraThemePreset(id: "lumen_blue", name: "LumenDesk Signature", primaryHex: "#1894F5", secondaryHex: "#3861E8", accentHex: "#21D8F7"),
+        AuraThemePreset(id: "liquid_blue", name: "Liquid Blue", primaryHex: "#4DA3FF", secondaryHex: "#0A84FF", accentHex: "#89C9F8"),
         AuraThemePreset(id: "frost_white", name: "Frost Glass", primaryHex: "#E5EEF9", secondaryHex: "#94B8E8", accentHex: "#FFFFFF"),
         AuraThemePreset(id: "soft_indigo", name: "Soft Indigo", primaryHex: "#818CF8", secondaryHex: "#5E5CE6", accentHex: "#C7D2FE"),
         AuraThemePreset(id: "sage_mint", name: "Sage Mint", primaryHex: "#6EE7B7", secondaryHex: "#34C759", accentHex: "#D1FAE5"),
@@ -37,10 +38,10 @@ struct WorkflowMacro: Identifiable, Codable, Equatable {
 }
 
 struct PersistedConfig: Codable {
-    var themeID: String = "liquid_blue"
-    var primaryHex: String = "#4DA3FF"
-    var secondaryHex: String = "#0A84FF"
-    var accentHex: String = "#D8EEFF"
+    var themeID: String = "lumen_blue"
+    var primaryHex: String = "#1894F5"
+    var secondaryHex: String = "#3861E8"
+    var accentHex: String = "#21D8F7"
     var glowIntensity: Double = 0.88
     var borderThickness: Double = 3.0
     var edgeGlowDepth: Double = 34.0
@@ -100,10 +101,10 @@ extension NSColor {
 final class AuraConfig: ObservableObject {
     static let shared = AuraConfig()
 
-    @Published var themeID: String = "liquid_blue"
-    @Published var primaryHex: String = "#4DA3FF"
-    @Published var secondaryHex: String = "#0A84FF"
-    @Published var accentHex: String = "#D8EEFF"
+    @Published var themeID: String = "lumen_blue"
+    @Published var primaryHex: String = "#1894F5"
+    @Published var secondaryHex: String = "#3861E8"
+    @Published var accentHex: String = "#21D8F7"
     @Published var glowIntensity: Double = 0.88
     @Published var borderThickness: Double = 3.0
     @Published var edgeGlowDepth: Double = 34.0
@@ -134,7 +135,7 @@ final class AuraConfig: ObservableObject {
     var onConfigChanged: (() -> Void)?
 
     private init() {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aurapilot", isDirectory: true)
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lumendesk", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         self.configURL = dir.appendingPathComponent("config.json")
         load()

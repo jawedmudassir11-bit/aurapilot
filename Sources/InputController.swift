@@ -13,9 +13,9 @@ enum InputError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .paused:
-            return "AuraPilot is paused (emergency stop active). Resume from the menu bar, live view, or /api/resume."
+            return "LumenDesk is paused (emergency stop active). Resume from the menu bar, live view, or /api/resume."
         case .accessibilityDenied:
-            return "Accessibility permission is required to control mouse and keyboard. Grant it to AuraPilot.app in System Settings > Privacy & Security > Accessibility."
+            return "Accessibility permission is required to control mouse and keyboard. Grant it to LumenDesk.app in System Settings > Privacy & Security > Accessibility."
         case .invalidParameter(let msg):
             return msg
         case .unknownKey(let key):

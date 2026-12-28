@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="ldGrad" x1="36" y1="214" x2="224" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3861E8"/>
+      <stop offset="52%" stop-color="#1894F5"/>
+      <stop offset="100%" stop-color="#21D8F7"/>
+    </linearGradient>
+  </defs>
+  <!-- Open rounded-rectangle screen frame with diagonal notch at top-right -->
+  <path
+    d="M150 58 L78 58 C55 58 42 71 42 94 L42 174 C42 197 55 210 78 210 L170 210 C193 210 206 197 206 174 L206 112 L190 126 L190 172 C190 186 183 193 168 193 L80 193 C65 193 58 186 58 172 L58 96 C58 82 65 75 80 75 L138 75 Z"
+    fill="url(#ldGrad)"
+  />
+  <!-- Crisp 4-point sparkle star sitting cleanly in the top-right notch -->
+  <path
+    d="M200 14 C203 44 210 51 240 54 C210 57 203 64 200 94 C197 64 190 57 160 54 C190 51 197 44 200 14 Z"
+    fill="url(#ldGrad)"
+  />
+</svg>
