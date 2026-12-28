@@ -1,6 +1,6 @@
 // LumenDesk Stream — Optional Real-Time Gemini Live 1 (v1beta BidiGenerateContent) Console
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
-// playback + direct real-time AuraPilot macOS function calling (zero chat screenshot spam!).
+// playback + direct real-time LumenDesk macOS/Windows function calling (zero chat screenshot spam!).
 
 const SYSTEM_INSTRUCTION = `You are LumenDesk Live, a real-time voice and screen-control assistant with DIRECT live control over the user's Mac or Windows desktop through the attached LumenDesk function tools.
 - CRITICAL: You CAN see the user's live screen continuously AND you CAN move the mouse, trace circles, click, drag, scroll, type, press keys, and open apps using your attached tools. NEVER say "I am unable to move your mouse" or "I can't control your desktop" — ALWAYS call the matching tool immediately!
@@ -200,7 +200,7 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: "set_glow",
-    description: "Turn the AuraPilot border aura on/off or change themeID (electric_blue, cyan_pulse, purple_neon, emerald, gold, crimson).",
+    description: "Turn the LumenDesk curved border ring on/off or change themeID (lumen_blue, liquid_blue, frost_white, soft_indigo, sage_mint, warm_amber, muted_rose).",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -571,25 +571,25 @@ async function startMic() {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     });
     micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    await micCtx.audioWorklet.addModule(chrome.runtime.getURL("mic-worklet.js"));
     const src = micCtx.createMediaStreamSource(micStream);
-    micProc = micCtx.createScriptProcessor(4096, 1, 1);
-    micProc.onaudioprocess = (ev) => {
+    micProc = new AudioWorkletNode(micCtx, "pcm-capture-processor");
+    const silentGain = micCtx.createGain();
+    silentGain.gain.value = 0;
+    micProc.port.onmessage = (ev) => {
       if (!isLive || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return;
-      const input = ev.inputBuffer.getChannelData(0);
-      let sq = 0;
-      for (let i = 0; i < input.length; i++) sq += input[i] * input[i];
-      const rms = Math.sqrt(sq / input.length);
-      $("micBar").style.width = isMuted ? "0%" : `${Math.min(100, Math.round(rms * 380))}%`;
-      if (isMuted) return;
-
-      const pcm16 = downsampleTo16kInt16(input, micCtx.sampleRate);
-      const b64 = bytesToBase64(new Uint8Array(pcm16.buffer));
+      const { pcm16, rms } = ev.data || {};
+      const bar = $("micBar");
+      if (bar) bar.style.width = isMuted ? "0%" : `${Math.min(100, Math.round((rms || 0) * 380))}%`;
+      if (isMuted || !pcm16) return;
+      const b64 = bytesToBase64(new Uint8Array(pcm16));
       ws.send(JSON.stringify({
         realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } }
       }));
     };
     src.connect(micProc);
-    micProc.connect(micCtx.destination);
+    micProc.connect(silentGain);
+    silentGain.connect(micCtx.destination);
     $("muteBtn").style.display = "inline-block";
     $("muteBtn").textContent = "Mic Live";
     if ($("micWrap")) $("micWrap").style.display = "block";
@@ -635,7 +635,7 @@ function stopVideoStream() {
   if (videoTimer) { clearTimeout(videoTimer); videoTimer = null; }
 }
 
-// Execute Gemini Live function calls straight on AuraPilot HTTP API
+// Execute Gemini Live function calls straight on LumenDesk HTTP API
 async function executeAuraTool(name, args = {}) {
   const t0 = performance.now();
   let res;
