@@ -22,11 +22,12 @@ import java.util.concurrent.TimeUnit
 class GeminiLiveClient(
     private val scope: CoroutineScope,
     private val settings: StreamSettings,
+    private val apiKey: String,
     private val onAudioPcm24k: (ByteArray) -> Unit,
     private val onInterrupted: () -> Unit,
     private val onSetupComplete: () -> Unit,
     private val onToolCall: suspend (name: String, args: JSONObject) -> JSONObject,
-    private val onClosed: (String) -> Unit
+    private val onClosed: (code: Int, reason: String) -> Unit
 ) {
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -39,10 +40,10 @@ class GeminiLiveClient(
     fun isReady(): Boolean = setupReady && ws != null
 
     fun connect() {
-        val key = settings.apiKey.trim()
+        val key = apiKey.trim()
         if (key.isEmpty()) {
             StreamState.setStatus(ConnectionPhase.ERROR, "Missing Google AI Studio API key")
-            onClosed("Missing API key")
+            onClosed(1008, "Missing API key")
             return
         }
         val encoded = URLEncoder.encode(key, "UTF-8")
@@ -78,13 +79,14 @@ class GeminiLiveClient(
                 } else {
                     "Live stream stopped."
                 }
-                onClosed(note)
+                onClosed(code, note)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 setupReady = false
                 ws = null
-                onClosed("WebSocket error: ${t.message ?: "check key or internet"}")
+                val httpCode = response?.code ?: 0
+                onClosed(if (httpCode > 0) httpCode else 1011, "WebSocket error: ${t.message ?: "check key or internet"}")
             }
         })
     }
@@ -226,7 +228,7 @@ class GeminiLiveClient(
         }
 
         val setup = JSONObject()
-            .put("model", settings.model)
+            .put("model", settings.liveModel.trim().ifBlank { "models/gemini-live-1" })
             .put("generationConfig", genCfg)
             .put("inputAudioTranscription", JSONObject())
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", buildSystemInstruction()))))
@@ -249,7 +251,7 @@ class GeminiLiveClient(
               2. **Node Match (`click_node` / `get_screen_state`):** Use `click_node(query)` to match exact button text, hint, contentDescription, or resourceId (walks automatically to clickable parent!).
               3. **Sub-Pixel Ruler Zoom (`zoom_crop`):** For unlabeled canvas/game/WebView icons, call **`zoom_crop(nx, ny)`** first to get a **500×500 magnified crop with 0.02 ruler ticks**, read the exact decimal coords, then `tap(nx, ny)`!
               4. **Post-Click Verification Proof:** Every `click_mark`, `click_node`, `tap`, and `double_tap` automatically returns a **magenta crosshair frame** + **`uiChanged` / `changedPct`**. If `uiChanged` is `false`, immediately verify the crosshair and adjust!
-            - **Efficiency Tools:** Use `scroll_until_found(query)` instead of scrolling turn-by-turn, `wait_for_text(query)` while apps load, and `batch_actions` for rapid multi-step chains!
+            - **Efficiency Tools:** Use `scroll_until_found(query)` instead of scrolling turn-by-turn, `wait_for_text(query)` while apps load, `batch_actions` for rapid multi-step chains, and **`deep_think_plan(goal)`** whenever a task is tricky, multi-step, ambiguous, or after a mis-click so the paired **${settings.plannerModel}** frontier brain analyzes the full screenshot + marks!
             - Keep spoken replies crisp, natural, and direct.
         """.trimIndent()
 
@@ -296,5 +298,6 @@ class GeminiLiveClient(
         .put(fn("batch_actions", "Execute multiple fast local steps sequentially with zero AI latency between them. Each item has 'tool' + args (click_mark, click_node, tap, type_text, scroll, swipe, wait, global_action).", JSONObject().put("steps", JSONObject().put("type", "ARRAY").put("description", "JSON array of step objects.").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("tool", prop("STRING", "Tool name.")).put("id", prop("INTEGER", "Optional mark id.")).put("query", prop("STRING", "Optional text query.")).put("nx", prop("NUMBER", "Optional x 0..1.")).put("ny", prop("NUMBER", "Optional y 0..1.")).put("text", prop("STRING", "Optional text.")).put("direction", prop("STRING", "Optional scroll direction.")).put("action", prop("STRING", "Optional nav action.")).put("ms", prop("INTEGER", "Optional wait ms."))))), listOf("steps")))
         .put(fn("set_ring", "Show or hide the curved LumenDesk blue perimeter ring overlay.", JSONObject().put("on", prop("BOOLEAN", "True to show ring.")), listOf("on")))
         .put(fn("minecraft_command", "Open Minecraft chat, enter exact slash command, and tap Send automatically.", JSONObject().put("command", prop("STRING", "Slash command e.g. /time set day")), listOf("command")))
+        .put(fn("deep_think_plan", "Ask the paired frontier reasoning brain (${settings.plannerModel}) to inspect the latest screenshot + Set-of-Mark table and return a precise step-by-step plan for hard, ambiguous, or multi-step tasks.", JSONObject().put("goal", prop("STRING", "What to accomplish or solve.")), listOf("goal")))
         .put(fn("stop_stream", "Stop the live LumenDesk stream cleanly."))
 }

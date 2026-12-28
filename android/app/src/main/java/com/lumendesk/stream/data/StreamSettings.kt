@@ -1,11 +1,14 @@
 package com.lumendesk.stream.data
 
 import android.content.Context
+import org.json.JSONArray
 
 data class StreamSettings(
-    val apiKey: String = "",
-    val rememberKey: Boolean = true,
-    val model: String = "models/gemini-live-1",
+    val apiKeys: List<String> = emptyList(),
+    val rememberKeys: Boolean = true,
+    val liveModel: String = "models/gemini-live-1",
+    val plannerModel: String = "gemini-4-carbon",
+    val plannerEnabled: Boolean = true,
     val modality: String = "AUDIO",
     val voice: String = "Fola",
     val fps: Float = 1f,
@@ -25,10 +28,27 @@ class SettingsStore(context: Context) {
 
     fun load(): StreamSettings {
         val remember = prefs.getBoolean("remember_key", true)
+        val keys = if (remember) {
+            val rawJson = prefs.getString("api_keys_json", "").orEmpty()
+            val parsed = try {
+                val arr = JSONArray(rawJson)
+                (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            val legacy = prefs.getString("api_key", "").orEmpty().trim()
+            val combined = (parsed + listOfNotNull(legacy.takeIf { it.isNotEmpty() })).distinct()
+            combined
+        } else {
+            emptyList()
+        }
+        ApiKeyPool.syncFromList(keys)
         return StreamSettings(
-            apiKey = if (remember) prefs.getString("api_key", "").orEmpty() else "",
-            rememberKey = remember,
-            model = prefs.getString("model", "models/gemini-live-1").orEmpty().ifBlank { "models/gemini-live-1" },
+            apiKeys = keys,
+            rememberKeys = remember,
+            liveModel = prefs.getString("live_model", "models/gemini-live-1").orEmpty().ifBlank { "models/gemini-live-1" },
+            plannerModel = prefs.getString("planner_model", "gemini-4-carbon").orEmpty().ifBlank { "gemini-4-carbon" },
+            plannerEnabled = prefs.getBoolean("planner_enabled", true),
             modality = prefs.getString("modality", "AUDIO").orEmpty().ifBlank { "AUDIO" },
             voice = prefs.getString("voice", "Fola").orEmpty().ifBlank { "Fola" },
             fps = prefs.getFloat("fps", 1f).coerceIn(0.5f, 2f),
@@ -45,10 +65,17 @@ class SettingsStore(context: Context) {
     }
 
     fun save(s: StreamSettings) {
+        val cleanedKeys = s.apiKeys.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        ApiKeyPool.syncFromList(cleanedKeys)
+        val arr = JSONArray()
+        if (s.rememberKeys) cleanedKeys.forEach { arr.put(it) }
         prefs.edit()
-            .putBoolean("remember_key", s.rememberKey)
-            .putString("api_key", if (s.rememberKey) s.apiKey.trim() else "")
-            .putString("model", s.model)
+            .putBoolean("remember_key", s.rememberKeys)
+            .putString("api_keys_json", arr.toString())
+            .remove("api_key")
+            .putString("live_model", s.liveModel.trim().ifBlank { "models/gemini-live-1" })
+            .putString("planner_model", s.plannerModel.trim().ifBlank { "gemini-4-carbon" })
+            .putBoolean("planner_enabled", s.plannerEnabled)
             .putString("modality", s.modality)
             .putString("voice", s.voice)
             .putFloat("fps", s.fps)

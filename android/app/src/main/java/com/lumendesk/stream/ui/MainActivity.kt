@@ -21,6 +21,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,12 +39,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -80,6 +85,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.lumendesk.stream.R
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
+import com.lumendesk.stream.data.ApiKeyPool
+import com.lumendesk.stream.data.KeyHealth
 import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
 import com.lumendesk.stream.service.StreamForegroundService
@@ -143,15 +150,17 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
     val ctx = LocalContext.current
     val store = remember { SettingsStore(ctx) }
     var settings by remember { mutableStateOf(store.load()) }
-    var quickKey by remember { mutableStateOf(settings.apiKey) }
+    var quickKey by remember { mutableStateOf("") }
     var chatInput by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
+    var keyRefreshTick by remember { mutableStateOf(0) }
     val ui by StreamState.state.collectAsState()
     val listState = rememberLazyListState()
 
     val saveSettings: (StreamSettings) -> Unit = { next ->
         settings = next
         store.save(next)
+        keyRefreshTick++
     }
 
     val mediaProjLauncher = rememberLauncherForActivityResult(
@@ -176,11 +185,14 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
     }
 
     val startStream: () -> Unit = {
-        val key = settings.apiKey.trim().ifEmpty { quickKey.trim() }
-        if (key.isEmpty()) {
-            StreamState.addMessage(MsgRole.ERROR, "Paste your Google AI Studio API key first.")
+        val pasted = ApiKeyPool.parseBulkKeys(quickKey)
+        if (pasted.isNotEmpty()) {
+            saveSettings(settings.copy(apiKeys = (settings.apiKeys + pasted).distinct()))
+            quickKey = ""
+        }
+        if (ApiKeyPool.size() == 0) {
+            StreamState.addMessage(MsgRole.ERROR, "Add at least one Google AI Studio API key first (or bulk-paste multiple keys!).")
         } else {
-            if (key != settings.apiKey) saveSettings(settings.copy(apiKey = key))
             val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjLauncher.launch(mpm.createScreenCaptureIntent())
         }
@@ -289,14 +301,14 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
                     }
                 }
 
-                // Inline quick key bar when no API key is saved
-                if (settings.apiKey.isBlank()) {
+                // Inline quick key bar when pool is empty
+                if (settings.apiKeys.isEmpty()) {
                     OutlinedTextField(
                         value = quickKey,
                         onValueChange = { quickKey = it },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        placeholder = { Text("Paste Google AI Studio API key…", fontSize = 12.5.sp) },
+                        placeholder = { Text("Paste 1 or multiple AI Studio keys…", fontSize = 12.5.sp) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = textFieldColors()
@@ -329,6 +341,30 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
                         ) {
                             Text("Stop Stream", fontWeight = FontWeight.SemiBold)
                         }
+                        if (settings.apiKeys.size > 1) {
+                            IconButton(
+                                onClick = { StreamForegroundService.switchKey() },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Glass)
+                                    .border(1.dp, Hairline, CircleShape)
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = "Switch API Key", tint = Sky)
+                            }
+                        }
+                        if (settings.plannerEnabled) {
+                            IconButton(
+                                onClick = { StreamForegroundService.runDeepPlan("Analyze the screen carefully and tell me the exact next step.") },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Glass)
+                                    .border(1.dp, Hairline, CircleShape)
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "Deep Planner", tint = Cyan)
+                            }
+                        }
                         IconButton(
                             onClick = { StreamForegroundService.toggleMute() },
                             modifier = Modifier
@@ -345,14 +381,14 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
                         }
                     }
                     Text(
-                        "${ui.framesSent} frames · ${ui.detectedMarks} #marks",
+                        "${ui.framesSent}f · ${ui.detectedMarks}# · K${ui.activeKeyLabel}",
                         color = Sky,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(99.dp))
                             .background(DeepBg)
                             .border(1.dp, Hairline, RoundedCornerShape(99.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
                     )
                 }
                 if (ui.lastTapInfo.isNotBlank()) {
@@ -494,7 +530,11 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
 
     if (showSettings) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var showKey by remember { mutableStateOf(false) }
+        var newKeyText by remember { mutableStateOf("") }
+        var customLive by remember(settings.liveModel) { mutableStateOf(settings.liveModel) }
+        var customPlanner by remember(settings.plannerModel) { mutableStateOf(settings.plannerModel) }
+        val poolStatuses = remember(settings.apiKeys, keyRefreshTick, ui.activeKeyLabel) { ApiKeyPool.statuses() }
+
         ModalBottomSheet(
             onDismissRequest = { showSettings = false },
             sheetState = sheetState,
@@ -514,25 +554,136 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
-                    }) { Text("Get API Key ↗", color = Sky, fontSize = 12.sp) }
+                    }) { Text("Get Keys ↗", color = Sky, fontSize = 12.sp) }
                 }
 
+                // Unlimited API Key Pool
+                Text("API Key Pool (${settings.apiKeys.size} saved · auto-failover)", color = Sky, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newKeyText,
+                        onValueChange = { newKeyText = it },
+                        placeholder = { Text("Paste 1 or multiple keys (space/newline separated)", fontSize = 11.5.sp) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        maxLines = 3,
+                        colors = textFieldColors()
+                    )
+                    Button(
+                        onClick = {
+                            val parsed = ApiKeyPool.parseBulkKeys(newKeyText)
+                            if (parsed.isNotEmpty()) {
+                                saveSettings(settings.copy(apiKeys = (settings.apiKeys + parsed).distinct()))
+                                newKeyText = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Blue),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Add") }
+                }
+                if (poolStatuses.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        poolStatuses.forEachIndexed { idx, st ->
+                            val badgeColor = when (st.health) {
+                                KeyHealth.READY -> Cyan
+                                KeyHealth.COOLDOWN -> Color(0xFFFFD056)
+                                KeyHealth.INVALID -> DangerRed
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (st.isActive) Color(0x221894F5) else DeepBg)
+                                    .border(1.dp, if (st.isActive) Cyan else Hairline, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("#${st.index} ${st.masked}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text(
+                                    when (st.health) {
+                                        KeyHealth.READY -> if (st.isActive) "ACTIVE" else "READY"
+                                        KeyHealth.COOLDOWN -> "WAIT ${st.cooldownSecsLeft}s"
+                                        KeyHealth.INVALID -> "INVALID"
+                                    },
+                                    color = badgeColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val next = settings.apiKeys.toMutableList()
+                                        if (idx in next.indices) {
+                                            next.removeAt(idx)
+                                            saveSettings(settings.copy(apiKeys = next))
+                                        }
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove key", tint = Color(0x99FFFFFF), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { ApiKeyPool.resetHealth(); keyRefreshTick++ }) {
+                                Text("Reset Key Health", color = Sky, fontSize = 11.5.sp)
+                            }
+                            if (settings.apiKeys.size > 1 && isLive) {
+                                TextButton(onClick = { StreamForegroundService.switchKey(); keyRefreshTick++ }) {
+                                    Text("Switch to Next Key", color = Cyan, fontSize = 11.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Live Model Switcher
+                OptionRow(
+                    "Live Model (Real-Time Voice + Vision)",
+                    listOf("models/gemini-live-1", "models/gemini-4-live"),
+                    settings.liveModel
+                ) {
+                    customLive = it
+                    saveSettings(settings.copy(liveModel = it))
+                }
                 OutlinedTextField(
-                    value = settings.apiKey,
+                    value = customLive,
                     onValueChange = {
-                        quickKey = it
-                        saveSettings(settings.copy(apiKey = it))
+                        customLive = it
+                        saveSettings(settings.copy(liveModel = it))
                     },
                     singleLine = true,
-                    label = { Text("Google AI Studio API Key") },
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show", color = Sky, fontSize = 11.sp) }
-                    },
+                    label = { Text("Custom Live Model ID") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = textFieldColors()
                 )
+
+                // Deep Planner Model Switcher (Paired Frontier Brain!)
+                CheckLine("Pair Deep Reasoning Planner (dual-model brain)", settings.plannerEnabled) {
+                    saveSettings(settings.copy(plannerEnabled = it))
+                }
+                if (settings.plannerEnabled) {
+                    OptionRow(
+                        "Deep Planner Model",
+                        listOf("gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"),
+                        settings.plannerModel
+                    ) {
+                        customPlanner = it
+                        saveSettings(settings.copy(plannerModel = it))
+                    }
+                    OutlinedTextField(
+                        value = customPlanner,
+                        onValueChange = {
+                            customPlanner = it
+                            saveSettings(settings.copy(plannerModel = it))
+                        },
+                        singleLine = true,
+                        label = { Text("Custom Planner Model ID") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = textFieldColors()
+                    )
+                }
 
                 OptionRow("Voice", listOf("Fola", "Puck", "Kore", "Aoede", "Charon"), settings.voice) {
                     saveSettings(settings.copy(voice = it))
@@ -548,8 +699,8 @@ private fun LumenDeskStreamApp(onStartCapture: (Intent) -> Unit) {
                     saveSettings(settings.copy(modality = it))
                 }
 
-                CheckLine("Remember API key on device only", settings.rememberKey) {
-                    saveSettings(settings.copy(rememberKey = it))
+                CheckLine("Remember API keys on device only", settings.rememberKeys) {
+                    saveSettings(settings.copy(rememberKeys = it))
                 }
                 CheckLine("Set-of-Mark #IDs (pixel-exact button targeting)", settings.somEnabled) {
                     saveSettings(settings.copy(somEnabled = it))
@@ -601,23 +752,24 @@ private fun PermRow(title: String, ok: Boolean, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OptionRow(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(label, color = Color(0xB8E2ECFA), fontSize = 11.5.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             options.forEach { opt ->
                 val active = opt == selected
                 Text(
-                    opt,
+                    opt.substringAfterLast('/'),
                     color = if (active) Color.White else Color(0xB8E2ECFA),
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))
                         .background(if (active) Brush.linearGradient(listOf(Indigo, Blue)) else Brush.linearGradient(listOf(Glass, Glass)))
                         .border(1.dp, if (active) Cyan else Hairline, RoundedCornerShape(99.dp))
                         .clickable { onSelect(opt) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
         }

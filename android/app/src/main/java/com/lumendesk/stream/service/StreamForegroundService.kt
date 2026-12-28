@@ -26,8 +26,10 @@ import com.lumendesk.stream.R
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
 import com.lumendesk.stream.audio.PcmAudioEngine
 import com.lumendesk.stream.capture.ScreenGridRenderer
+import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
+import com.lumendesk.stream.live.DeepPlannerClient
 import com.lumendesk.stream.live.GeminiLiveClient
 import com.lumendesk.stream.overlay.LumenRingOverlay
 import com.lumendesk.stream.ui.ConnectionPhase
@@ -56,6 +58,8 @@ class StreamForegroundService : Service() {
         const val ACTION_STOP = "com.lumendesk.stream.STOP"
         const val ACTION_SEND_TEXT = "com.lumendesk.stream.SEND_TEXT"
         const val ACTION_TOGGLE_MUTE = "com.lumendesk.stream.TOGGLE_MUTE"
+        const val ACTION_SWITCH_KEY = "com.lumendesk.stream.SWITCH_KEY"
+        const val ACTION_DEEP_PLAN = "com.lumendesk.stream.DEEP_PLAN"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_TEXT = "text"
@@ -80,6 +84,24 @@ class StreamForegroundService : Service() {
 
         fun toggleMute() { activeInstance?.toggleMuteInternal() }
 
+        fun switchKey() { activeInstance?.rotateAndReconnectLive("Manual key switch") }
+
+        fun runDeepPlan(goal: String) {
+            activeInstance?.let { svc ->
+                svc.scope.launch {
+                    val res = svc.runPlanner(goal)
+                    if (res.optBoolean("ok")) {
+                        val plan = res.optString("plan")
+                        val model = res.optString("model")
+                        StreamState.addMessage(MsgRole.MODEL, "[$model] $plan")
+                        svc.liveClient?.sendText("Deep Planner ($model) plan for '$goal': $plan")
+                    } else {
+                        StreamState.addMessage(MsgRole.ERROR, "Planner failed: ${res.optString("error")}")
+                    }
+                }
+            }
+        }
+
         fun stopStream(context: Context) {
             context.startService(Intent(context, StreamForegroundService::class.java).apply {
                 action = ACTION_STOP
@@ -103,8 +125,12 @@ class StreamForegroundService : Service() {
     private var videoLoopJob: Job? = null
     private var audioEngine: PcmAudioEngine? = null
     private var liveClient: GeminiLiveClient? = null
+    private val deepPlanner = DeepPlannerClient()
     private var overlay: LumenRingOverlay? = null
     private var currentSettings = StreamSettings()
+    @Volatile private var activeKey: String? = null
+    @Volatile private var shuttingDown = false
+    private var failoverAttempts = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -118,6 +144,12 @@ class StreamForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> { shutdownStream("Live stream stopped."); return START_NOT_STICKY }
             ACTION_TOGGLE_MUTE -> { toggleMuteInternal(); return START_STICKY }
+            ACTION_SWITCH_KEY -> { rotateAndReconnectLive("Manual key switch"); return START_STICKY }
+            ACTION_DEEP_PLAN -> {
+                val goal = intent.getStringExtra(EXTRA_TEXT).orEmpty().ifBlank { "Analyze screen and recommend best next action." }
+                runDeepPlan(goal)
+                return START_STICKY
+            }
             ACTION_SEND_TEXT -> {
                 val txt = intent.getStringExtra(EXTRA_TEXT).orEmpty()
                 if (txt.isNotBlank()) {
@@ -180,38 +212,114 @@ class StreamForegroundService : Service() {
         }
         audioEngine = audio
 
+        shuttingDown = false
+        failoverAttempts = 0
+        val firstKey = ApiKeyPool.currentHealthyKey()
+        if (firstKey == null) {
+            shutdownStream("No valid API keys in pool — add one in Settings.")
+            return
+        }
+        connectLiveWithKey(firstKey)
+    }
+
+    private fun connectLiveWithKey(key: String) {
+        activeKey = key
+        val keyLabel = "${ApiKeyPool.activeDisplayIndex()}/${ApiKeyPool.size()}"
+        val modelsLabel = if (currentSettings.plannerEnabled) {
+            "${currentSettings.liveModel.substringAfterLast('/')} + ${currentSettings.plannerModel.substringAfterLast('/')}"
+        } else {
+            currentSettings.liveModel.substringAfterLast('/')
+        }
+        StreamState.update { it.copy(activeKeyLabel = keyLabel, activeModelsLabel = modelsLabel) }
+
+        liveClient?.disconnect()
         liveClient = GeminiLiveClient(
             scope = scope,
             settings = currentSettings,
-            onAudioPcm24k = { pcm -> audio.playPcm24k(pcm) },
-            onInterrupted = { audio.interruptPlayback() },
+            apiKey = key,
+            onAudioPcm24k = { pcm -> audioEngine?.playPcm24k(pcm) },
+            onInterrupted = { audioEngine?.interruptPlayback() },
             onSetupComplete = {
+                ApiKeyPool.markSuccess(key)
+                failoverAttempts = 0
+                val curLabel = "${ApiKeyPool.activeDisplayIndex()}/${ApiKeyPool.size()}"
                 StreamState.update {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
-                        statusText = "LIVE · SoM ${if (currentSettings.somEnabled) "ON" else "OFF"} · ${if (currentSettings.toolsEnabled) "22 tools" else "view only"}",
+                        activeKeyLabel = curLabel,
+                        statusText = "LIVE · Key $curLabel · ${if (currentSettings.plannerEnabled) "+ ${currentSettings.plannerModel}" else "no planner"}",
                         framesSent = 0,
                         isMuted = false
                     )
                 }
                 StreamState.addMessage(
                     MsgRole.SYS,
-                    if (currentSettings.minecraftPro) "Connected — Minecraft Pro Mode + Pixel-Perfect SoM active!"
-                    else "Connected — Set-of-Mark #IDs + 1:1 physical pixels + 3× zoom-verify active!"
+                    if (currentSettings.minecraftPro) "Connected (Key $curLabel) — Minecraft Pro + SoM + ${currentSettings.plannerModel} ready!"
+                    else "Connected (Key $curLabel) — Pixel-Perfect SoM + ${currentSettings.plannerModel} ready!"
                 )
                 if (currentSettings.modality == "AUDIO") {
-                    audio.startPlayback()
-                    if (currentSettings.micEnabled) audio.startMic()
+                    audioEngine?.startPlayback()
+                    if (currentSettings.micEnabled) audioEngine?.startMic()
                 }
                 startMotionGatedVideoLoop()
             },
             onToolCall = { name, args -> executeTool(name, args) },
-            onClosed = { reason ->
-                StreamState.addMessage(MsgRole.SYS, reason)
+            onClosed = { code, reason ->
+                if (shuttingDown) return@GeminiLiveClient
+                val isNormal = code == 1000 && reason.contains("stopped", ignoreCase = true)
+                if (isNormal) {
+                    StreamState.addMessage(MsgRole.SYS, reason)
+                    shutdownStream(reason)
+                    return@GeminiLiveClient
+                }
+                val rotatable = ApiKeyPool.markFailure(key, reason, wsCode = code, httpCode = if (code in 400..599) code else 0)
+                if (rotatable && ApiKeyPool.size() > 1 && failoverAttempts < ApiKeyPool.size()) {
+                    failoverAttempts += 1
+                    val nextKey = ApiKeyPool.rotateNext()
+                    if (nextKey != null && nextKey != key) {
+                        val nextLabel = "${ApiKeyPool.activeDisplayIndex()}/${ApiKeyPool.size()}"
+                        StreamState.addMessage(MsgRole.SYS, "Key ${ApiKeyPool.mask(key)} hit limit — switching to Key $nextLabel…")
+                        scope.launch {
+                            delay(900L)
+                            if (!shuttingDown) connectLiveWithKey(nextKey)
+                        }
+                        return@GeminiLiveClient
+                    }
+                }
+                StreamState.addMessage(MsgRole.ERROR, reason)
                 shutdownStream(reason)
             }
         )
         liveClient?.connect()
+    }
+
+    private fun rotateAndReconnectLive(reason: String) {
+        if (shuttingDown || ApiKeyPool.size() == 0) return
+        val nextKey = ApiKeyPool.rotateNext() ?: return
+        val label = "${ApiKeyPool.activeDisplayIndex()}/${ApiKeyPool.size()}"
+        StreamState.addMessage(MsgRole.SYS, "$reason → Key $label (${ApiKeyPool.mask(nextKey)})")
+        connectLiveWithKey(nextKey)
+    }
+
+    private fun runPlanner(goal: String): JSONObject {
+        if (!currentSettings.plannerEnabled) {
+            return JSONObject().put("ok", false).put("error", "Deep Planner is disabled in Settings.")
+        }
+        overlay?.setStatusBadge("Thinking…")
+        val snap = snapshotBitmap()
+        val marks = LumenAccessibilityService.instance?.collectUiMarks(48) ?: emptyList()
+        val jpeg = if (snap != null) {
+            try {
+                val rendered = ScreenGridRenderer.render(snap, drawGrid = currentSettings.gridEnabled, marks = marks)
+                val out = ScreenGridRenderer.encodeJpeg(rendered, 76)
+                rendered.recycle()
+                out
+            } finally {
+                snap.recycle()
+            }
+        } else null
+        val marksJson = LumenAccessibilityService.instance?.getScreenStateJson()?.toString() ?: "{}"
+        return deepPlanner.analyzeAndPlan(currentSettings.plannerModel, goal, jpeg, marksJson)
     }
 
     private fun startMediaProjection(resultCode: Int, data: Intent): Boolean {
@@ -367,6 +475,7 @@ class StreamForegroundService : Service() {
         forceNextFrame = true
         return when (name) {
             "stop_stream" -> { shutdownStream("Stopped by AI request."); JSONObject().put("ok", true) }
+            "deep_think_plan" -> runPlanner(args.optString("goal", "Analyze screen and plan exact next clicks."))
             "wait" -> {
                 val ms = args.optLong("ms", 400L).coerceIn(50L, 4000L)
                 delay(ms)
@@ -576,6 +685,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun shutdownStream(status: String) {
+        shuttingDown = true
         teardownResources()
         StreamState.setStatus(ConnectionPhase.IDLE, status)
         stopForeground(STOP_FOREGROUND_REMOVE)
