@@ -405,7 +405,7 @@ final class AppState {
         return [
             "ok": true,
             "name": "AuraPilot",
-            "version": "2.0.0",
+            "version": "3.0.0",
             "port": Int(port),
             "mode": mode,
             "statusText": statusText,
@@ -414,6 +414,8 @@ final class AppState {
             "sessionActive": sessionActive,
             "manualGlow": manualGlow,
             "gameMode": cfg.gameMode,
+            "turboOverlay": cfg.turboOverlay,
+            "voiceMode": cfg.voiceMode,
             "heldKeys": GameEngine.shared.heldKeys(),
             "showBadge": cfg.showBadge,
             "showTrail": cfg.showTrail,

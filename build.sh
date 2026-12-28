@@ -43,8 +43,12 @@ swiftc \
   -o "$MACOS_DIR/AuraPilot" \
   "$ROOT_DIR"/Sources/*.swift
 
-echo "[3/4] Ad-hoc signing AuraPilot.app..."
-codesign --force --deep --sign - --identifier "com.aurapilot.agent" "$APP_BUNDLE"
+echo "[3/4] Signing AuraPilot.app..."
+SIGN_ID="${AURAPILOT_SIGN_IDENTITY:--}"
+codesign --force --deep --sign "$SIGN_ID" --identifier "com.aurapilot.agent" "$APP_BUNDLE"
+if [ "$SIGN_ID" = "-" ]; then
+  echo "  (Note: ad-hoc signed. Set AURAPILOT_SIGN_IDENTITY='Your Cert' to preserve macOS TCC permissions across rebuilds.)"
+fi
 
 echo "[4/4] Setting executable permissions..."
 chmod +x "$ROOT_DIR/bin/aurapilot" "$ROOT_DIR/mcp/aurapilot_mcp.py" "$ROOT_DIR/scripts/connect_antigravity.py" "$ROOT_DIR/tests/journal_demo.py" "$ROOT_DIR/tests/smoke_test.py"

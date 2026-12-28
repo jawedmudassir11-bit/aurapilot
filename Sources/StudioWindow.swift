@@ -55,7 +55,7 @@ final class StudioViewModel: ObservableObject {
 
     init() {
         refresh()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
             self?.refresh()
         }
         GameEngine.shared.onHeldKeysChanged = { [weak self] keys in
@@ -301,7 +301,7 @@ private struct OverviewView: View {
                     .foregroundStyle(vm.paused ? .red : primary)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("AuraPilot Studio 2.0")
+                Text("AuraPilot Studio 3.0 Turbo")
                     .font(.title2.bold())
                 Text(vm.paused ? "Paused — press ⌃⌥⌘⎋ or click Resume" : "\(vm.mode.capitalized) · \(vm.statusText)")
                     .font(.subheadline)
@@ -319,6 +319,10 @@ private struct OverviewView: View {
         .padding(18)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(vm.glowActive ? primary.opacity(0.75) : Color.white.opacity(0.1), lineWidth: vm.glowActive ? 1.8 : 1))
+
+        CardBox(title: "Instant Reflex Command Bar (< 10ms)", icon: "bolt.circle.fill") {
+            InstantReflexBar()
+        }
 
         CardBox(title: "Quick Actions", icon: "bolt.fill") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
@@ -398,6 +402,35 @@ private struct OverviewView: View {
                 }
             }
         }
+    }
+}
+
+private struct InstantReflexBar: View {
+    @State private var cmdText: String = ""
+    @State private var lastStatus: String = "Try: walk forward · stop walking · turn left · open Safari · purple theme · copy"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("Instant command (executes locally in <10ms)…", text: $cmdText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(run)
+                Button("Execute", action: run)
+                    .buttonStyle(.borderedProminent)
+            }
+            Text(lastStatus)
+                .font(.caption.monospaced())
+                .foregroundStyle(.cyan)
+        }
+    }
+
+    private func run() {
+        let q = cmdText
+        cmdText = ""
+        let res = ReflexEngine.shared.execute(q)
+        lastStatus = res.executed
+            ? "✓ \(res.detail) (\(String(format: "%.1f", res.latencyMs))ms)"
+            : "No match: \(q)"
     }
 }
 
@@ -520,6 +553,7 @@ private struct AuraStudioView: View {
         }
 
         CardBox(title: "Visual & Audio Effects", icon: "sparkles") {
+            Toggle("Turbo Zero-Lag Border (No FPS Drop in Games!)", isOn: $cfg.turboOverlay)
             Toggle("Floating Status Pill Badge", isOn: $cfg.showBadge)
             Toggle("Fading Cursor Trail", isOn: $cfg.showTrail)
             Toggle("Expanding Click Ripples", isOn: $cfg.showRipples)
@@ -755,6 +789,13 @@ private struct VoiceAudioView: View {
                 Text(voice.lastError).font(.caption).foregroundStyle(.yellow)
             }
 
+            Picker("Voice Mode", selection: $cfg.voiceMode) {
+                Text("Reflex (<10ms)").tag("reflex")
+                Text("Live Dictation").tag("dictation")
+                Text("Hybrid (AI Queue)").tag("hybrid")
+            }
+            .pickerStyle(.segmented)
+
             Toggle("Require Wake Phrase", isOn: $cfg.useWakePhrase)
             if cfg.useWakePhrase {
                 TextField("Wake phrase (e.g., aura)", text: $cfg.wakePhrase)
@@ -874,9 +915,9 @@ private struct WorkAppsView: View {
                     Text(app.name).font(.callout.bold())
                     Text(app.bundleId).font(.caption2.monospaced()).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Focus") { try? AppManager.shared.perform(action: "focus", target: app.bundleId) }
-                    Button("Hide") { try? AppManager.shared.perform(action: "hide", target: app.bundleId) }
-                    Button("Quit", role: .destructive) { try? AppManager.shared.perform(action: "quit", target: app.bundleId) }
+                    Button("Focus") { _ = try? AppManager.shared.perform(action: "focus", target: app.bundleId) }
+                    Button("Hide") { _ = try? AppManager.shared.perform(action: "hide", target: app.bundleId) }
+                    Button("Quit", role: .destructive) { _ = try? AppManager.shared.perform(action: "quit", target: app.bundleId) }
                 }
                 .font(.caption)
             }

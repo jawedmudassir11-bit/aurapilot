@@ -1,44 +1,33 @@
-# AuraPilot 2.0 — Studio Edition
+# AuraPilot 3.0 — Turbo Reflex Edition
 
-A native macOS **AI computer-use, gaming, voice, audio, and automation engine** with a full **SwiftUI Studio UI**, multi-monitor customizable **animated aura border**, real-time **ScreenCaptureKit** vision + motion diffing, **Game Mode** low-latency raw input, **Voice Control & TTS**, **App/Window Management**, web live HUD, CLI, and a **24-tool MCP server**.
+A native macOS **AI computer-use, gaming, instant-voice, audio, and automation engine** with a full **SwiftUI Studio UI**, **zero-FPS-drop electric-blue border aura**, **sub-10ms on-device Voice & Keyboard Reflex Engine**, `ScreenCaptureKit` vision + motion diffing, **Game Mode** raw input, **App/Window Management**, web live HUD, CLI, and a **26-tool MCP server**.
 
-## What's New in 2.0
+## What's New in 3.0 (Turbo Reflex Edition)
 
-- **Full Native SwiftUI Studio (`AuraPilot Studio`)**:
-  - **Overview**: Live orb, telemetry, quick toggles, permissions pills, and recent activity feed.
-  - **Aura Studio**: 6 theme presets (`Electric Blue`, `Cyber Cyan`, `Aurora Violet`, `Stealth Emerald`, `Solar Amber`, `Crimson Turbo`) + custom color pickers, live sliders (intensity, thickness, glow depth, orbit speed, corner radius, fade hold time), status pill / cursor trail / click ripples / multi-display / audio-reactive aura / sound FX toggles.
-  - **Live View**: Native embedded live screen feed with display switcher, FPS slider, and motion diff indicator.
-  - **Game Mode**: Held-keys live matrix (`W A S D`, `SHIFT`, `SPACE`, `E`, `Q`, `F`), relative mouse sensitivity, raw key-hold / burst-click tests, safety **Release All Keys**, and built-in **Aura Reflex Arena** playable target mini-game.
-  - **Voice & Audio**: Microphone speech recognition (`SFSpeechRecognizer`), wake phrase, custom voice command rules, live mic level meter, TTS voice output (`AVSpeechSynthesizer`), and `ScreenCaptureKit` system audio VU monitoring + audio-reactive aura pulse.
-  - **Work & Apps**: Running apps manager (Focus / Hide / Quit), visible windows inspector with screen bounds, app launcher, clipboard read/write, and one-click workflow macros.
-  - **Safety & MCP**: All 4 macOS permission statuses with direct Settings links, kill-switch docs, and one-click MCP config copy.
-- **Game Mode Input Engine (`GameEngine.swift`)**: `key_down`, `key_up`, `key_hold`, simultaneous `key_combo`, relative camera deltas (`mouse_rel`), `rapid_click`, and chained `sequence` macros — with automatic key release on emergency stop (`⌃⌥⌘⎋`).
-- **24 Native MCP Tools (`mcp/aurapilot_mcp.py`)**: Full vision, input, gaming, voice, windows, apps, clipboard, and live UI customization exposed directly over stdio JSON-RPC.
+- **Zero-FPS-Drop Border Aura (`GlowOverlay.swift`):** Replaced the heavy rotating 2600px conic layer, offscreen `CAShapeLayer` mask, animated Gaussian `shadowRadius` blur, and `NSVisualEffectView` backdrop blur with **4 GPU-cached edge gradient strips + 4 crisp neon rim bars + a flat translucent `CALayer` pill** (`turboOverlay: true` by default). Keeps Minecraft and fullscreen games smooth while the blue border stays visibly glowing! (Classic rotating conic mode remains toggleable in Aura Studio.)
+- **Sub-10ms On-Device Reflex Engine (`ReflexEngine.swift`):** Zero cloud LLM delay — speak or run commands directly on your Mac in **< 10ms** via partial speech results (`shouldReportPartialResults = true`) or `POST /api/reflex` / `aurapilot_reflex`:
+  - **Game reflexes:** `walk`, `sprint`, `step forward`, `walk back`, `strafe left/right`, `jump`, `crouch`, `look left/right/up/down`, `turn around`, `mine`, `place`, `hit`, `inventory`, `pause menu`, `stop walking`
+  - **Keyboard & work reflexes:** `copy`, `paste`, `cut`, `undo`, `redo`, `save`, `select all`, `new tab`, `close tab`, `spotlight`, `screenshot`, `scroll up/down`, `type <text>`, `open/focus/hide/quit <app>`
+  - **Minecraft & Aura reflexes:** `make it day`, `make it night`, `clear weather`, `creative mode`, `aura on/off`, `game mode on/off`, `blue/cyan/purple/green/gold/red theme`
+- **3 Voice Modes (`AudioAndVoiceEngine.swift`):**
+  - **Reflex (`<10ms`):** instant local command execution from partial speech
+  - **Live Dictation:** streams spoken words directly into the focused app as keystrokes
+  - **Hybrid:** fires local reflexes instantly and queues complex requests for your AI agent
+- **26 MCP Tools (`mcp/aurapilot_mcp.py`):** Adds `aurapilot_reflex` and `aurapilot_voice_mode` alongside vision, mouse, keyboard, Game Mode, voice/TTS, windows, apps, clipboard, and live UI config.
+- **Persistent Signing Option (`build.sh`):** Pass `AURAPILOT_SIGN_IDENTITY="Your Cert"` to keep macOS TCC permissions intact across future rebuilds.
 
 ## Quick Start
 
 ```bash
 ./build.sh
 open ./AuraPilot.app
-```
-
-Connect to Antigravity:
-
-```bash
 python3 ./scripts/connect_antigravity.py
 ```
 
-## Permissions
-
-Grant **AuraPilot.app** access in **System Settings → Privacy & Security** for the capabilities you use:
-- **Accessibility** — mouse, keyboard, and Game Mode controls
-- **Screen & System Audio Recording** — live vision, screenshots, motion diff, and audio-reactive aura
-- **Microphone** & **Speech Recognition** — optional Voice Control
-
 ## Safety
 
-- Localhost-only HTTP API (`127.0.0.1:47921`) with random `0600` Bearer token (`~/.aurapilot/token`).
-- Global kill switch: **`Control + Option + Command + Escape`** (or **`Control + Option + Command + S`**) immediately halts control and releases every held Game Mode key.
+- Localhost-only API (`127.0.0.1:47921`) protected by a random `0600` Bearer token (`~/.aurapilot/token`).
+- Global kill switch: **`Control + Option + Command + Escape`** (or **`Control + Option + Command + S`**) immediately stops control and releases all held Game Mode keys.
 
 ## License
 

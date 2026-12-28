@@ -62,6 +62,8 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "aurapilot_voice_speak", "description": "Speak text aloud using macOS text-to-speech.", "inputSchema": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}, "rate": {"type": "number", "default": 0.5}}}},
     {"name": "aurapilot_voice_latest", "description": "Read latest microphone voice transcript and queued spoken commands for the AI agent.", "inputSchema": {"type": "object", "properties": {"pop": {"type": "boolean", "default": False}}}},
     {"name": "aurapilot_config", "description": "Customize AuraPilot theme (electric_blue, cyber_cyan, aurora_violet, stealth_emerald, solar_amber, crimson_turbo, or custom hex), border sliders, gameMode, audioReactive, or open Studio UI.", "inputSchema": {"type": "object", "properties": {"themeID": {"type": "string"}, "primaryHex": {"type": "string"}, "secondaryHex": {"type": "string"}, "accentHex": {"type": "string"}, "glowIntensity": {"type": "number"}, "borderThickness": {"type": "number"}, "edgeGlowDepth": {"type": "number"}, "orbitSpeed": {"type": "number"}, "cornerRadius": {"type": "number"}, "gameMode": {"type": "boolean"}, "audioReactive": {"type": "boolean"}, "openStudio": {"type": "boolean"}}}},
+    {"name": "aurapilot_reflex", "description": "Execute a natural-language command locally on-device in <10ms (walk, stop walking, turn left/right, jump, mine, place, open/close app, copy/paste/undo/save, type <text>, theme switches, Minecraft day/weather).", "inputSchema": {"type": "object", "required": ["command"], "properties": {"command": {"type": "string"}}}},
+    {"name": "aurapilot_voice_mode", "description": "Set Voice Control mode: 'reflex' (<10ms instant local commands), 'dictation' (live keystroke typing), or 'hybrid' (reflex + AI queue).", "inputSchema": {"type": "object", "required": ["mode"], "properties": {"mode": {"type": "string", "enum": ["reflex", "dictation", "hybrid"]}}}},
     {"name": "aurapilot_session", "description": "Hold the aura border active across a multi-step task.", "inputSchema": {"type": "object", "required": ["active"], "properties": {"active": {"type": "boolean"}, "durationSeconds": {"type": "number"}, "label": {"type": "string"}}}},
 ]
 
@@ -117,6 +119,8 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "aurapilot_game_sequence": "/api/game/sequence",
         "aurapilot_game_release_all": "/api/game/release_all",
         "aurapilot_voice_speak": "/api/voice/speak",
+        "aurapilot_reflex": "/api/reflex",
+        "aurapilot_voice_mode": "/api/voice/mode",
         "aurapilot_session": "/api/session",
     }
     if name not in route_map:
@@ -151,7 +155,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "aurapilot", "version": "2.0.0"},
+                "serverInfo": {"name": "aurapilot", "version": "3.0.0"},
             })
         elif method == "notifications/initialized":
             continue

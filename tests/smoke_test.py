@@ -38,7 +38,7 @@ def main() -> int:
     lines = [json.loads(line) for line in mcp.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 2
     assert lines[0]["result"]["serverInfo"]["name"] == "aurapilot"
-    assert lines[0]["result"]["serverInfo"]["version"] == "2.0.0"
+    assert lines[0]["result"]["serverInfo"]["version"] == "3.0.0"
     tools = [t["name"] for t in lines[1]["result"]["tools"]]
     for required in (
         "aurapilot_screenshot",
@@ -47,6 +47,8 @@ def main() -> int:
         "aurapilot_voice_speak",
         "aurapilot_windows",
         "aurapilot_config",
+        "aurapilot_reflex",
+        "aurapilot_voice_mode",
     ):
         assert required in tools, f"Missing tool: {required}"
     print(f"[ok] MCP server v2.0 verified ({len(tools)} tools exposed)")

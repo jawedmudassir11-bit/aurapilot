@@ -142,8 +142,8 @@ final class HTTPServer {
                 return
             case "/frame.jpg", "/frame.png":
                 let fmt = path.hasSuffix(".png") ? "png" : "jpeg"
-                let maxW = Int(query["maxWidth"] ?? "1440") ?? 1440
-                let q = Double(query["quality"] ?? "0.78") ?? 0.78
+                let maxW = Int(query["maxWidth"] ?? "1280") ?? 1280
+                let q = Double(query["quality"] ?? "0.70") ?? 0.70
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
                 let dID = query["displayId"].flatMap { UInt32($0) }
                 ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID) { [weak self] res in
@@ -183,8 +183,8 @@ final class HTTPServer {
                 return
             case "/api/screenshot":
                 let fmt = query["format"] ?? "jpeg"
-                let maxW = Int(query["maxWidth"] ?? "1440") ?? 1440
-                let q = Double(query["quality"] ?? "0.78") ?? 0.78
+                let maxW = Int(query["maxWidth"] ?? "1280") ?? 1280
+                let q = Double(query["quality"] ?? "0.70") ?? 0.70
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
                 let dID = query["displayId"].flatMap { UInt32($0) }
                 ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID) { [weak self] res in
@@ -394,6 +394,24 @@ final class HTTPServer {
                 guard let steps = json["steps"] as? [[String: Any]] else { throw InputError.invalidParameter("Provide 'steps' array.") }
                 try GameEngine.shared.runSequence(steps)
                 sendJSON(conn: conn, obj: ["ok": true, "stepsRun": steps.count])
+
+            case "/api/reflex":
+                guard let cmd = json["command"] as? String else { throw InputError.invalidParameter("Provide 'command' string.") }
+                let res = ReflexEngine.shared.execute(cmd)
+                sendJSON(conn: conn, obj: [
+                    "ok": true,
+                    "executed": res.executed,
+                    "action": res.action,
+                    "detail": res.detail,
+                    "latencyMs": res.latencyMs
+                ])
+
+            case "/api/voice/mode":
+                guard let mode = json["mode"] as? String, ["reflex", "dictation", "hybrid"].contains(mode) else {
+                    throw InputError.invalidParameter("Mode must be 'reflex', 'dictation', or 'hybrid'.")
+                }
+                AuraConfig.shared.applyUpdates(["voiceMode": mode])
+                sendJSON(conn: conn, obj: ["ok": true, "voiceMode": mode])
 
             case "/api/voice/listen":
                 let on = (json["on"] as? Bool) ?? true

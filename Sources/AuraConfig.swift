@@ -22,7 +22,7 @@ struct AuraThemePreset: Identifiable, Codable, Equatable {
 struct VoiceCommandRule: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var phrase: String
-    var action: String // "open_app", "type_text", "pause", "resume", "game_on", "game_off", "glow_on", "glow_off"
+    var action: String
     var argument: String
 }
 
@@ -42,10 +42,10 @@ struct PersistedConfig: Codable {
     var secondaryHex: String = "#0A84FF"
     var accentHex: String = "#2563EB"
     var glowIntensity: Double = 1.0
-    var borderThickness: Double = 7.5
-    var edgeGlowDepth: Double = 62.0
-    var orbitSpeed: Double = 4.0
-    var cornerRadius: Double = 16.0
+    var borderThickness: Double = 5.0
+    var edgeGlowDepth: Double = 46.0
+    var orbitSpeed: Double = 4.5
+    var cornerRadius: Double = 12.0
     var holdSeconds: Double = 2.0
     var showBadge: Bool = true
     var showTrail: Bool = true
@@ -53,11 +53,13 @@ struct PersistedConfig: Codable {
     var soundFX: Bool = true
     var gameMode: Bool = false
     var gameMouseSensitivity: Double = 1.0
-    var multiDisplayGlow: Bool = true
+    var multiDisplayGlow: Bool = false
+    var turboOverlay: Bool = true // Zero-FPS-drop GPU-cached border mode (default ON!)
     var audioReactive: Bool = false
+    var voiceMode: String = "reflex" // "reflex", "dictation", "hybrid"
     var wakePhrase: String = "aura"
     var useWakePhrase: Bool = false
-    var autoSpeakResponses: Bool = true
+    var autoSpeakResponses: Bool = false
     var streamFPS: Double = 6.0
     var voiceCommands: [VoiceCommandRule] = [
         VoiceCommandRule(phrase: "open journal", action: "open_app", argument: "Journal"),
@@ -103,10 +105,10 @@ final class AuraConfig: ObservableObject {
     @Published var secondaryHex: String = "#0A84FF"
     @Published var accentHex: String = "#2563EB"
     @Published var glowIntensity: Double = 1.0
-    @Published var borderThickness: Double = 7.5
-    @Published var edgeGlowDepth: Double = 62.0
-    @Published var orbitSpeed: Double = 4.0
-    @Published var cornerRadius: Double = 16.0
+    @Published var borderThickness: Double = 5.0
+    @Published var edgeGlowDepth: Double = 46.0
+    @Published var orbitSpeed: Double = 4.5
+    @Published var cornerRadius: Double = 12.0
     @Published var holdSeconds: Double = 2.0
     @Published var showBadge: Bool = true
     @Published var showTrail: Bool = true
@@ -114,11 +116,13 @@ final class AuraConfig: ObservableObject {
     @Published var soundFX: Bool = true
     @Published var gameMode: Bool = false
     @Published var gameMouseSensitivity: Double = 1.0
-    @Published var multiDisplayGlow: Bool = true
+    @Published var multiDisplayGlow: Bool = false
+    @Published var turboOverlay: Bool = true
     @Published var audioReactive: Bool = false
+    @Published var voiceMode: String = "reflex"
     @Published var wakePhrase: String = "aura"
     @Published var useWakePhrase: Bool = false
-    @Published var autoSpeakResponses: Bool = true
+    @Published var autoSpeakResponses: Bool = false
     @Published var streamFPS: Double = 6.0
     @Published var voiceCommands: [VoiceCommandRule] = []
     @Published var macros: [WorkflowMacro] = []
@@ -139,7 +143,7 @@ final class AuraConfig: ObservableObject {
 
     private func setupObservers() {
         objectWillChange
-            .debounce(for: .milliseconds(80), scheduler: DispatchQueue.main)
+            .debounce(for: .milliseconds(90), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self = self, !self.isLoading else { return }
                 self.save()
@@ -187,7 +191,9 @@ final class AuraConfig: ObservableObject {
         gameMode = decoded.gameMode
         gameMouseSensitivity = decoded.gameMouseSensitivity
         multiDisplayGlow = decoded.multiDisplayGlow
+        turboOverlay = decoded.turboOverlay
         audioReactive = decoded.audioReactive
+        voiceMode = decoded.voiceMode
         wakePhrase = decoded.wakePhrase
         useWakePhrase = decoded.useWakePhrase
         autoSpeakResponses = decoded.autoSpeakResponses
@@ -215,7 +221,9 @@ final class AuraConfig: ObservableObject {
             gameMode: gameMode,
             gameMouseSensitivity: gameMouseSensitivity,
             multiDisplayGlow: multiDisplayGlow,
+            turboOverlay: turboOverlay,
             audioReactive: audioReactive,
+            voiceMode: voiceMode,
             wakePhrase: wakePhrase,
             useWakePhrase: useWakePhrase,
             autoSpeakResponses: autoSpeakResponses,
@@ -249,7 +257,9 @@ final class AuraConfig: ObservableObject {
             "gameMode": gameMode,
             "gameMouseSensitivity": gameMouseSensitivity,
             "multiDisplayGlow": multiDisplayGlow,
+            "turboOverlay": turboOverlay,
             "audioReactive": audioReactive,
+            "voiceMode": voiceMode,
             "wakePhrase": wakePhrase,
             "useWakePhrase": useWakePhrase,
             "autoSpeakResponses": autoSpeakResponses,
@@ -267,10 +277,10 @@ final class AuraConfig: ObservableObject {
             if let v = dict["secondaryHex"] as? String { self.secondaryHex = v; self.themeID = "custom" }
             if let v = dict["accentHex"] as? String { self.accentHex = v; self.themeID = "custom" }
             if let v = self.num(dict["glowIntensity"]) { self.glowIntensity = max(0.15, min(1.5, v)) }
-            if let v = self.num(dict["borderThickness"]) { self.borderThickness = max(2.0, min(16.0, v)) }
-            if let v = self.num(dict["edgeGlowDepth"]) { self.edgeGlowDepth = max(20.0, min(130.0, v)) }
+            if let v = self.num(dict["borderThickness"]) { self.borderThickness = max(2.0, min(14.0, v)) }
+            if let v = self.num(dict["edgeGlowDepth"]) { self.edgeGlowDepth = max(16.0, min(110.0, v)) }
             if let v = self.num(dict["orbitSpeed"]) { self.orbitSpeed = max(1.0, min(10.0, v)) }
-            if let v = self.num(dict["cornerRadius"]) { self.cornerRadius = max(0.0, min(36.0, v)) }
+            if let v = self.num(dict["cornerRadius"]) { self.cornerRadius = max(0.0, min(32.0, v)) }
             if let v = self.num(dict["holdSeconds"]) { self.holdSeconds = max(0.5, min(20.0, v)) }
             if let v = dict["showBadge"] as? Bool { self.showBadge = v }
             if let v = dict["showTrail"] as? Bool { self.showTrail = v }
@@ -279,7 +289,9 @@ final class AuraConfig: ObservableObject {
             if let v = dict["gameMode"] as? Bool { self.gameMode = v }
             if let v = self.num(dict["gameMouseSensitivity"]) { self.gameMouseSensitivity = max(0.2, min(4.0, v)) }
             if let v = dict["multiDisplayGlow"] as? Bool { self.multiDisplayGlow = v }
+            if let v = dict["turboOverlay"] as? Bool { self.turboOverlay = v }
             if let v = dict["audioReactive"] as? Bool { self.audioReactive = v }
+            if let v = dict["voiceMode"] as? String, ["reflex", "dictation", "hybrid"].contains(v) { self.voiceMode = v }
             if let v = dict["wakePhrase"] as? String { self.wakePhrase = v }
             if let v = dict["useWakePhrase"] as? Bool { self.useWakePhrase = v }
             if let v = dict["autoSpeakResponses"] as? Bool { self.autoSpeakResponses = v }

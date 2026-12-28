@@ -20,6 +20,7 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
     @Published var isListening = false
     @Published var lastTranscript: String = ""
     @Published var lastCommandExecuted: String = ""
+    @Published var lastLatencyMs: Double = 0.0
     @Published var voiceHistory: [String] = []
     @Published var micLevel: Float = 0.0
     @Published var systemAudioLevel: Float = 0.0
@@ -37,8 +38,9 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
     private let audioQueue = DispatchQueue(label: "com.aurapilot.sysaudio", qos: .userInteractive)
     private var pendingAgentTranscripts: [String] = []
     private let transcriptLock = NSLock()
-    private var lastProcessedText = ""
-    private var lastCommandTime = Date.distantPast
+    private var lastFiredKey = ""
+    private var lastFiredAt = Date.distantPast
+    private var lastDictatedLength = 0
 
     override private init() {
         super.init()
@@ -71,19 +73,15 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
         case .pause: name = "Basso"
         case .voiceReady: name = "Tink"
         }
-        DispatchQueue.main.async {
-            NSSound(named: NSSound.Name(name))?.play()
-        }
+        DispatchQueue.main.async { NSSound(named: NSSound.Name(name))?.play() }
     }
 
-    func speak(_ text: String, rate: Float = 0.50) {
+    func speak(_ text: String, rate: Float = 0.54) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         DispatchQueue.main.async {
-            if self.synthesizer.isSpeaking {
-                self.synthesizer.stopSpeaking(at: .immediate)
-            }
+            if self.synthesizer.isSpeaking { self.synthesizer.stopSpeaking(at: .immediate) }
             let utter = AVSpeechUtterance(string: text)
-            utter.rate = max(0.32, min(0.68, rate))
+            utter.rate = max(0.35, min(0.68, rate))
             utter.voice = AVSpeechSynthesisVoice(language: "en-US")
             self.synthesizer.speak(utter)
         }
@@ -103,8 +101,10 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
         return [
             "ok": true,
             "isListening": isListening,
+            "voiceMode": AuraConfig.shared.voiceMode,
             "lastTranscript": lastTranscript,
             "lastCommandExecuted": lastCommandExecuted,
+            "lastLatencyMs": lastLatencyMs,
             "pendingCommands": queue,
             "micLevel": micLevel,
             "systemAudioLevel": systemAudioLevel,
@@ -129,22 +129,27 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
 
         stopListening()
         lastError = ""
-        lastProcessedText = ""
+        lastFiredKey = ""
+        lastDictatedLength = 0
 
         let engine = AVAudioEngine()
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
+        if #available(macOS 13.0, *) {
+            req.addsPunctuation = false
+        }
 
         let inputNode = engine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 512, format: format) { [weak self] buffer, _ in
             req.append(buffer)
             if let ch = buffer.floatChannelData?[0] {
                 let frameLen = Int(buffer.frameLength)
                 var sum: Float = 0
-                for i in 0..<frameLen { sum += ch[i] * ch[i] }
-                let rms = frameLen > 0 ? sqrt(sum / Float(frameLen)) : 0
-                let scaled = min(1.0, rms * 10.0)
+                var i = 0
+                while i < frameLen { sum += ch[i] * ch[i]; i += 4 } // 4× decimated RMS for near-zero CPU
+                let count = max(1, frameLen / 4)
+                let scaled = min(1.0, sqrt(sum / Float(count)) * 10.0)
                 DispatchQueue.main.async { self?.micLevel = scaled }
             }
         }
@@ -168,22 +173,23 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
             guard let self = self else { return }
             if let result = result {
                 let text = result.bestTranscription.formattedString
-                DispatchQueue.main.async {
-                    self.lastTranscript = text
-                }
-                if result.isFinal {
-                    self.processSpokenPhrase(text)
-                    DispatchQueue.main.async {
-                        if self.isListening {
-                            self.restartRecognitionLoop()
-                        }
-                    }
+                DispatchQueue.main.async { self.lastTranscript = text }
+
+                if AuraConfig.shared.voiceMode == "dictation" {
+                    self.handleLiveDictation(text)
                 } else {
-                    self.maybeProcessPartialCommand(text)
+                    self.handleInstantPartialOrFinal(text, isFinal: result.isFinal)
+                }
+
+                if result.isFinal && self.isListening {
+                    DispatchQueue.main.async {
+                        self.lastDictatedLength = 0
+                        self.restartRecognitionLoop()
+                    }
                 }
             }
             if error != nil && self.isListening {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     if self.isListening { self.restartRecognitionLoop() }
                 }
             }
@@ -217,136 +223,86 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
         }
     }
 
-    private func maybeProcessPartialCommand(_ text: String) {
-        let lower = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        // Always execute emergency stop immediately on partial match
-        if (lower.hasSuffix("emergency stop") || lower.hasSuffix("aura stop") || lower.hasSuffix("freeze"))
-            && Date().timeIntervalSince(lastCommandTime) > 1.5 {
-            processSpokenPhrase(text)
+    private func handleLiveDictation(_ text: String) {
+        let lower = text.lowercased()
+        if lower.hasSuffix("emergency stop") || lower.hasSuffix("stop listening") {
+            stopListening()
+            recordCommand("Dictation stopped", latencyMs: 0.5)
+            return
+        }
+        if text.count > lastDictatedLength {
+            let startIdx = text.index(text.startIndex, offsetBy: lastDictatedLength)
+            let delta = String(text[startIdx...])
+            lastDictatedLength = text.count
+            DispatchQueue.global(qos: .userInteractive).async {
+                try? InputController.shared.typeText(delta, delayMs: 2, humanize: false)
+            }
         }
     }
 
-    private func processSpokenPhrase(_ raw: String) {
+    private func handleInstantPartialOrFinal(_ raw: String, isFinal: Bool) {
         var phrase = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !phrase.isEmpty, phrase.lowercased() != lastProcessedText.lowercased() else { return }
-        lastProcessedText = phrase
-        lastCommandTime = Date()
+        guard !phrase.isEmpty else { return }
 
         let lower = phrase.lowercased()
         let wake = AuraConfig.shared.wakePhrase.lowercased().trimmingCharacters(in: .whitespaces)
         if AuraConfig.shared.useWakePhrase && !wake.isEmpty {
             guard lower.contains(wake) else { return }
-            if let range = lower.range(of: wake) {
-                phrase = String(phrase[range.upperBound...]).trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+            if let r = lower.range(of: wake) {
+                phrase = String(phrase[r.upperBound...]).trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
             }
         }
-        let cmd = phrase.lowercased()
-        guard !cmd.isEmpty else { return }
+        guard !phrase.isEmpty else { return }
 
-        DispatchQueue.main.async {
-            self.voiceHistory.insert(phrase, at: 0)
-            if self.voiceHistory.count > 25 { self.voiceHistory.removeLast() }
-        }
+        // Check tail (last 1–4 words) so continuous speech triggers reflexes instantly without waiting for silence!
+        let words = phrase.split(separator: " ").map(String.init)
+        var candidates: [String] = [phrase]
+        if words.count > 2 { candidates.append(words.suffix(3).joined(separator: " ")) }
+        if words.count > 1 { candidates.append(words.suffix(2).joined(separator: " ")) }
+        if let lastWord = words.last, !isFinal { candidates.append(lastWord) }
 
-        // Built-in instant safety & control voice commands
-        if cmd.contains("emergency stop") || cmd == "stop" || cmd == "freeze" {
-            AppState.shared.setPaused(true, reason: "Stopped by voice command")
-            GameEngine.shared.releaseAllKeys()
-            recordCommand("Paused AuraPilot")
-            if AuraConfig.shared.autoSpeakResponses { speak("Paused.") }
-            return
-        }
-        if cmd == "resume" || cmd == "start again" {
-            AppState.shared.setPaused(false)
-            recordCommand("Resumed AuraPilot")
-            if AuraConfig.shared.autoSpeakResponses { speak("Resumed.") }
-            return
-        }
-        if cmd.hasPrefix("open ") {
-            let appName = String(phrase.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !appName.isEmpty {
-                try? InputController.shared.openApp(appName)
-                recordCommand("Opened \(appName)")
-                if AuraConfig.shared.autoSpeakResponses { speak("Opening \(appName)") }
-                return
-            }
-        }
-        if cmd.hasPrefix("type ") {
-            let txt = String(phrase.dropFirst(5))
-            if !txt.isEmpty {
-                DispatchQueue.global(qos: .userInitiated).async {
-                    try? InputController.shared.typeText(txt, delayMs: 14)
+        for cand in candidates {
+            let key = cand.lowercased()
+            if key == lastFiredKey && Date().timeIntervalSince(lastFiredAt) < 1.8 { continue }
+            let res = ReflexEngine.shared.execute(cand)
+            if res.executed {
+                lastFiredKey = key
+                lastFiredAt = Date()
+                recordCommand("\(res.detail) (\(String(format: "%.1f", res.latencyMs))ms)", latencyMs: res.latencyMs)
+                if AuraConfig.shared.autoSpeakResponses {
+                    speak(res.action.replacingOccurrences(of: "_", with: " "), rate: 0.56)
                 }
-                recordCommand("Typed: \(txt)")
-                return
-            }
-        }
-        if cmd == "click" || cmd == "left click" {
-            try? InputController.shared.click(at: nil, button: "left", clicks: 1)
-            recordCommand("Clicked")
-            return
-        }
-        if cmd == "double click" {
-            try? InputController.shared.click(at: nil, button: "left", clicks: 2)
-            recordCommand("Double-clicked")
-            return
-        }
-        if cmd.contains("scroll down") {
-            try? InputController.shared.scroll(dx: 0, dy: -240)
-            recordCommand("Scrolled down")
-            return
-        }
-        if cmd.contains("scroll up") {
-            try? InputController.shared.scroll(dx: 0, dy: 240)
-            recordCommand("Scrolled up")
-            return
-        }
-
-        // Custom voice rules
-        for rule in AuraConfig.shared.voiceCommands {
-            if !rule.phrase.isEmpty && cmd.contains(rule.phrase.lowercased()) {
-                switch rule.action {
-                case "open_app":
-                    try? InputController.shared.openApp(rule.argument)
-                    recordCommand("Opened \(rule.argument)")
-                case "type_text":
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        try? InputController.shared.typeText(rule.argument)
+                DispatchQueue.main.async {
+                    self.voiceHistory.insert("\(cand) → \(res.detail)", at: 0)
+                    if self.voiceHistory.count > 30 { self.voiceHistory.removeLast() }
+                }
+                // Restart recognition buffer right after executing so next command triggers cleanly with zero lag
+                if !isFinal {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        if self.isListening { self.restartRecognitionLoop() }
                     }
-                    recordCommand("Typed macro text")
-                case "game_on":
-                    AuraConfig.shared.applyUpdates(["gameMode": true])
-                    recordCommand("Game Mode ON")
-                case "game_off":
-                    AuraConfig.shared.applyUpdates(["gameMode": false])
-                    recordCommand("Game Mode OFF")
-                case "glow_on":
-                    AppState.shared.setManualGlow(true)
-                    recordCommand("Aura ON")
-                case "glow_off":
-                    AppState.shared.setManualGlow(false)
-                    recordCommand("Aura OFF")
-                default:
-                    break
                 }
-                if AuraConfig.shared.autoSpeakResponses { speak("Done") }
                 return
             }
         }
 
-        // Queue natural language instructions for connected AI agent
-        transcriptLock.lock()
-        pendingAgentTranscripts.append(phrase)
-        if pendingAgentTranscripts.count > 20 { pendingAgentTranscripts.removeFirst() }
-        transcriptLock.unlock()
-        recordCommand("Queued for AI: \"\(phrase)\"")
+        if isFinal && AuraConfig.shared.voiceMode == "hybrid" {
+            transcriptLock.lock()
+            pendingAgentTranscripts.append(phrase)
+            if pendingAgentTranscripts.count > 20 { pendingAgentTranscripts.removeFirst() }
+            transcriptLock.unlock()
+            recordCommand("Queued for AI: \"\(phrase)\"", latencyMs: 0)
+        }
     }
 
-    private func recordCommand(_ text: String) {
-        DispatchQueue.main.async { self.lastCommandExecuted = text }
+    private func recordCommand(_ text: String, latencyMs: Double) {
+        DispatchQueue.main.async {
+            self.lastCommandExecuted = text
+            self.lastLatencyMs = latencyMs
+        }
     }
 
-    // MARK: System Audio Capture Metering via ScreenCaptureKit
+    // MARK: System Audio Metering via ScreenCaptureKit
     func startSystemAudioMonitor() {
         guard !isMonitoringSystemAudio else { return }
         guard Permissions.status().screenRecording else {
@@ -357,8 +313,7 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
             guard let self = self, err == nil, let display = content?.displays.first else { return }
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let cfg = SCStreamConfiguration()
-            cfg.width = 64
-            cfg.height = 36
+            cfg.width = 64; cfg.height = 36
             cfg.minimumFrameInterval = CMTime(value: 1, timescale: 2)
             cfg.capturesAudio = true
             cfg.excludesCurrentProcessAudio = true
@@ -398,23 +353,18 @@ final class AudioAndVoiceEngine: NSObject, ObservableObject, SCStreamOutput, SCS
         var blockBuffer: CMBlockBuffer?
         var abl = AudioBufferList()
         let status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-            sampleBuffer,
-            bufferListSizeNeededOut: nil,
-            bufferListOut: &abl,
+            sampleBuffer, bufferListSizeNeededOut: nil, bufferListOut: &abl,
             bufferListSize: MemoryLayout<AudioBufferList>.size,
-            blockBufferAllocator: nil,
-            blockBufferMemoryAllocator: nil,
-            flags: 0,
-            blockBufferOut: &blockBuffer
+            blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: &blockBuffer
         )
         guard status == noErr, let dataPtr = abl.mBuffers.mData else { return }
         let sampleCount = Int(abl.mBuffers.mDataByteSize) / MemoryLayout<Float>.size
         guard sampleCount > 0 else { return }
         let floats = dataPtr.assumingMemoryBound(to: Float.self)
         var sum: Float = 0
-        for i in 0..<sampleCount { sum += floats[i] * floats[i] }
-        let rms = sqrt(sum / Float(sampleCount))
-        let scaled = min(1.0, rms * 6.5)
+        var i = 0
+        while i < sampleCount { sum += floats[i] * floats[i]; i += 8 }
+        let scaled = min(1.0, sqrt(sum / Float(max(1, sampleCount / 8))) * 6.5)
         DispatchQueue.main.async {
             self.systemAudioLevel = scaled
             if AuraConfig.shared.audioReactive && AppState.shared.isGlowVisible {
