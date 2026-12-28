@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "AuraPilot Bridge — Universal AI Computer Control",
+  "short_name": "AuraPilot",
+  "version": "1.0.0",
+  "description": "Connect Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, and AI Studio directly to your local AuraPilot desktop control engine (mouse, keyboard, screen vision, Game Mode, voice, and sub-10ms reflexes).",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:47921/*",
+    "http://localhost:47921/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AuraPilot Bridge",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://grok.com/*",
+        "https://x.com/i/grok*",
+        "https://chat.deepseek.com/*",
+        "https://www.perplexity.ai/*"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

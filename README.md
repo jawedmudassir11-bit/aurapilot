@@ -14,6 +14,7 @@ A native macOS **AI computer-use, gaming, instant-voice, audio, and automation e
   - **Live Dictation:** streams spoken words directly into the focused app as keystrokes
   - **Hybrid:** fires local reflexes instantly and queues complex requests for your AI agent
 - **26 MCP Tools (`mcp/aurapilot_mcp.py`):** Adds `aurapilot_reflex` and `aurapilot_voice_mode` alongside vision, mouse, keyboard, Game Mode, voice/TTS, windows, apps, clipboard, and live UI config.
+- **Universal Browser AI Chrome Extension ([chrome-extension/](./chrome-extension/)):** Manifest V3 extension (**AuraPilot Bridge**) that connects **Gemini**, **AI Studio**, **ChatGPT**, **Claude**, **Grok**, **DeepSeek**, and **Perplexity** directly to your local AuraPilot engine with inline Run/Skip cards, optional Auto-Run loop, live screenshot attachment (`Snap`), Instant Reflex bar, and Ask-First security.
 - **Persistent Signing Option (`build.sh`):** Pass `AURAPILOT_SIGN_IDENTITY="Your Cert"` to keep macOS TCC permissions intact across future rebuilds.
 
 ## Quick Start

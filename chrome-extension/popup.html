@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AuraPilot Bridge</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div id="orb" class="orb"></div>
+      <div>
+        <h1>AuraPilot Bridge</h1>
+        <div id="connText" class="sub">Checking local daemon…</div>
+      </div>
+    </div>
+    <button id="stopBtn" class="danger">Stop</button>
+  </header>
+
+  <section class="card">
+    <h2>Instant Reflex (&lt; 10ms)</h2>
+    <div class="row">
+      <input id="reflexInput" type="text" placeholder="walk · open Safari · purple theme · copy" />
+      <button id="reflexBtn" class="primary">Run</button>
+    </div>
+    <div id="reflexOut" class="hint">Zero AI delay — runs locally on your Mac.</div>
+  </section>
+
+  <section class="card">
+    <h2>Quick Actions</h2>
+    <div class="grid">
+      <button id="copyPromptBtn">Copy Tool Prompt</button>
+      <button id="glowToggleBtn">Toggle Blue Aura</button>
+      <button id="copyMcpBtn">Copy MCP JSON</button>
+      <button id="openHudBtn">Open Live HUD</button>
+    </div>
+    <label class="toggle">
+      <span>Auto-Run AI tool blocks (Armed)</span>
+      <input id="autoRunChk" type="checkbox" />
+    </label>
+    <label class="toggle">
+      <span>Auto-Send results back into AI chat</span>
+      <input id="autoSendChk" type="checkbox" />
+    </label>
+    <label class="toggle">
+      <span>Show floating dock on AI sites</span>
+      <input id="showDockChk" type="checkbox" />
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>Local Connection</h2>
+    <div class="row">
+      <input id="portInput" type="number" value="47921" style="width:76px;" />
+      <input id="tokenInput" type="password" placeholder="Paste ~/.aurapilot/token" />
+      <button id="saveConnBtn" class="primary">Save</button>
+    </div>
+    <div class="hint">Run in Terminal: <code>cat ~/.aurapilot/token | pbcopy</code></div>
+  </section>
+
+  <section class="card">
+    <h2>Supported Browser AIs</h2>
+    <div class="chips" id="siteChips"></div>
+  </section>
+
+  <section class="card">
+    <h2>Recent Actions</h2>
+    <div id="logList" class="log"></div>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>
