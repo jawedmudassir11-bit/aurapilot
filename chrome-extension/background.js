@@ -1,13 +1,16 @@
-// AuraPilot Bridge v1.1.0 — Background Service Worker (Manifest V3)
-// Features: strict FIFO sequential action queue, smart inter-step timing,
-// token-safe storage, and universal multi-AI tool execution.
+// AuraPilot Bridge v1.2.0 — Background Service Worker (Manifest V3)
+// Adds: Live Viewport streaming frames (display switcher + motion diff + cursor),
+// full FastClient/Minecraft awareness, smart queue batching, and resilient error handling.
 
 const DEFAULT_CONFIG = {
   port: 47921,
   token: "",
-  autoRun: false,          // Ask-First safety default
-  autoSendResult: false,   // Optional autonomous feedback loop
+  autoRun: true,           // Active loop when user installs & configures
+  autoSendResult: true,    // Sends results/screenshots back cleanly after batch finishes
   showDock: true,
+  liveOpen: false,
+  liveFPS: 2,
+  selectedDisplayId: null,
   enabledSites: {
     "gemini.google.com": true,
     "aistudio.google.com": true,
@@ -22,28 +25,29 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my Mac via **AuraPilot Bridge**.
-Whenever I ask you to see my screen, move my mouse, click, type, play a game, open apps, or control my desktop, respond with one or more fenced \`\`\`aurapilot JSON blocks. Keep replies concise and execute immediately.
+const TOOL_SCHEMA_PROMPT = `You are connected to my Mac via **AuraPilot Bridge v1.2 (Live Viewport)**.
+Important notes:
+- My **Minecraft launcher is \`FastClient\`** (open it with \`{"tool":"open_app","name":"FastClient"}\`).
+- You can see my **live screen** by emitting \`{"tool":"screenshot"}\` (the extension attaches the image right back!).
+- Respond with one or more fenced \`\`\`aurapilot JSON blocks. Multi-step blocks execute strictly in order!
 
-Example (Spotlight launch):
+Example (Open Minecraft via FastClient & check screen):
 \`\`\`aurapilot
-{"tool":"key","key":"space","modifiers":["cmd"],"waitMs":350}
+{"tool":"open_app","name":"FastClient","waitMs":800}
 \`\`\`
 \`\`\`aurapilot
-{"tool":"type","text":"Minecraft","delayMs":20,"waitMs":200}
-\`\`\`
-\`\`\`aurapilot
-{"tool":"key","key":"return"}
+{"tool":"screenshot","maxWidth":1280,"quality":0.75}
 \`\`\`
 
 Available tools:
-- {"tool":"reflex","command":"<instant action>"}  // <10ms local router: walk, stop walking, sprint, jump, turn left, turn right, look up, look down, mine, place, click, double click, inventory, escape, copy, paste, undo, save, new tab, close tab, scroll down, scroll up, open Safari, focus Journal, make it day, clear weather, aura on, aura off, purple theme, blue theme, type hello
+- {"tool":"reflex","command":"<instant action>"}  // <10ms local router: walk, stop walking, sprint, jump, turn left, turn right, look up, look down, mine, place, click, double click, inventory, escape, copy, paste, undo, save, new tab, close tab, scroll down, scroll up, open FastClient, open Safari, focus Journal, make it day, clear weather, aura on, aura off, purple theme, blue theme, type hello
 - {"tool":"wait","ms":400}
 - {"tool":"screenshot","maxWidth":1280,"quality":0.75}
 - {"tool":"status"}
 - {"tool":"active_app"}
 - {"tool":"apps"}
 - {"tool":"windows"}
+- {"tool":"clipboard_get"} / {"tool":"clipboard_set","text":"..."}
 - {"tool":"move","x":960,"y":540,"duration":0.3}  // or nx,ny (0..1) or imgX,imgY
 - {"tool":"click","nx":0.5,"ny":0.5,"button":"left","clicks":1}
 - {"tool":"drag","from":{"nx":0.2,"ny":0.5},"to":{"nx":0.8,"ny":0.5},"duration":0.4}
@@ -51,24 +55,28 @@ Available tools:
 - {"tool":"type","text":"Hello!","delayMs":16}
 - {"tool":"key","key":"return","modifiers":[]}  // modifiers: cmd, shift, opt, ctrl
 - {"tool":"open_app","name":"FastClient"}
-- {"tool":"app_action","action":"focus","target":"Journal"}  // launch, focus, hide, quit, open_url
+- {"tool":"app_action","action":"focus","target":"FastClient"}  // launch, focus, hide, quit, open_url
 - {"tool":"game_key_hold","key":"w","durationMs":600}
 - {"tool":"game_combo","keys":["w","shift"],"durationMs":500}
 - {"tool":"game_mouse_rel","dx":200,"dy":0,"steps":8,"durationMs":120}
 - {"tool":"game_rapid_click","count":5,"intervalMs":55}
+- {"tool":"game_sequence","steps":[...]}
 - {"tool":"game_release_all"}
 - {"tool":"speak","text":"Done!"}
 - {"tool":"glow","on":true,"themeID":"electric_blue"}
 - {"tool":"session","active":true,"durationSeconds":60,"label":"Browser AI Active"}
 - {"tool":"pause"} / {"tool":"resume"}
 
-Reply briefly confirming you are connected to AuraPilot.`;
+Reply briefly confirming you are connected to AuraPilot (and remember Minecraft is inside FastClient).`;
 
-// Strict FIFO execution queue so multi-block sequences (Spotlight -> Type -> Return) never race!
 let queueChain = Promise.resolve();
+let pendingCount = 0;
 
 function enqueue(fn) {
-  const job = queueChain.then(fn, fn);
+  pendingCount += 1;
+  const job = queueChain.then(fn, fn).finally(() => {
+    pendingCount = Math.max(0, pendingCount - 1);
+  });
   queueChain = job.catch(() => {});
   return job;
 }
@@ -104,7 +112,7 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000) {
   const cfg = await getConfig();
   const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
   if (path !== "/health" && !cfg.token) {
-    throw new Error("Token missing — click the AuraPilot Bridge toolbar icon, paste your token (already copied to clipboard!), and click Save.");
+    throw new Error("Token missing — open AuraPilot Bridge popup, paste ~/.aurapilot/token, and click Save.");
   }
   const headers = {};
   if (cfg.token) headers["Authorization"] = `Bearer ${cfg.token.trim()}`;
@@ -126,7 +134,7 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000) {
   }
 }
 
-async function dispatchTool(cmdObj) {
+async function dispatchTool(cmdObj, skipLog = false) {
   const t0 = performance.now();
   const tool = String(cmdObj.tool || cmdObj.action || "").toLowerCase().trim();
   const waitMs = Number(cmdObj.waitMs || 0);
@@ -147,10 +155,11 @@ async function dispatchTool(cmdObj) {
     case "clipboard_get": result = await callAuraPilot("GET", "/api/clipboard"); break;
     case "clipboard_set": result = await callAuraPilot("POST", "/api/clipboard", { text: String(args.text || "") }); break;
     case "screenshot": {
-      const mw = Number(args.maxWidth || 1024);
-      const q = Number(args.quality || 0.72);
-      const inc = args.includeOverlay ? "true" : "false";
-      result = await callAuraPilot("GET", `/api/screenshot?format=jpeg&maxWidth=${mw}&quality=${q}&includeOverlay=${inc}`);
+      const mw = Number(args.maxWidth || 960);
+      const q = Number(args.quality || 0.68);
+      const inc = args.includeOverlay === true ? "true" : "false";
+      const did = args.displayId ? `&displayId=${Number(args.displayId)}` : "";
+      result = await callAuraPilot("GET", `/api/screenshot?format=jpeg&maxWidth=${mw}&quality=${q}&includeOverlay=${inc}${did}`, null, 8000);
       break;
     }
     case "reflex": result = await callAuraPilot("POST", "/api/reflex", { command: String(args.command || args.text || "") }); break;
@@ -181,21 +190,24 @@ async function dispatchTool(cmdObj) {
       throw new Error(`Unknown AuraPilot tool: ${tool}`);
   }
 
-  // Smart settle gap so consecutive UI actions (e.g. Cmd+Space -> Type -> Return) never race!
-  const defaultSettle = (tool === "key" && args.key === "space" && (args.modifiers || []).includes("cmd"))
-    ? 360
-    : (tool === "open_app" ? 500 : (tool === "type" ? 160 : 90));
-  const settle = waitMs > 0 ? waitMs : defaultSettle;
-  if (settle > 0 && tool !== "wait") await sleep(settle);
+  if (!skipLog) {
+    const defaultSettle = (tool === "key" && args.key === "space" && (args.modifiers || []).includes("cmd"))
+      ? 350
+      : (tool === "open_app" ? 500 : (tool === "type" ? 150 : 80));
+    const settle = waitMs > 0 ? waitMs : defaultSettle;
+    if (settle > 0 && tool !== "wait" && tool !== "screenshot") await sleep(settle);
+  }
 
   const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
-  await appendLog({
-    tool,
-    summary: tool === "reflex" ? String(args.command || "") : (args.name || args.text || args.key || tool),
-    ok: true,
-    latencyMs
-  });
-  return { ok: true, tool, latencyMs, result };
+  if (!skipLog) {
+    await appendLog({
+      tool,
+      summary: tool === "reflex" ? String(args.command || "") : (args.name || args.text || args.key || tool),
+      ok: true,
+      latencyMs
+    });
+  }
+  return { ok: true, tool, latencyMs, result, queueRemaining: pendingCount };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -228,9 +240,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true, health, status, hasToken: !!cfg.token, authError });
           break;
         }
+        case "LIVE_FRAME": {
+          // Fast non-queued frame fetch for the Live Viewport UI (does not block input queue or clutter action log!)
+          const cfg = await getConfig();
+          const mw = Number(msg.maxWidth || 720);
+          const q = Number(msg.quality || 0.62);
+          const did = msg.displayId || cfg.selectedDisplayId;
+          const out = await dispatchTool(
+            { tool: "screenshot", maxWidth: mw, quality: q, includeOverlay: true, displayId: did || undefined },
+            true
+          );
+          sendResponse(out);
+          break;
+        }
         case "EXECUTE": {
-          // Run sequentially through FIFO queue!
-          const out = await enqueue(() => dispatchTool(msg.command || {}));
+          const out = await enqueue(() => dispatchTool(msg.command || {}, false));
           sendResponse(out);
           break;
         }
@@ -238,16 +262,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true, prompt: TOOL_SCHEMA_PROMPT });
           break;
         case "EMERGENCY_STOP":
-          sendResponse(await dispatchTool({ tool: "pause" }));
+          sendResponse(await dispatchTool({ tool: "pause" }, false));
           break;
         case "RESUME":
-          sendResponse(await dispatchTool({ tool: "resume" }));
+          sendResponse(await dispatchTool({ tool: "resume" }, false));
           break;
         default:
           sendResponse({ ok: false, error: `Unknown message type: ${msg.type}` });
       }
     } catch (err) {
-      await appendLog({ tool: msg.command?.tool || msg.type, summary: String(err.message || err), ok: false, latencyMs: 0 });
+      if (msg.type !== "LIVE_FRAME") {
+        await appendLog({ tool: msg.command?.tool || msg.type, summary: String(err.message || err), ok: false, latencyMs: 0 });
+      }
       sendResponse({ ok: false, error: String(err.message || err) });
     }
   })();

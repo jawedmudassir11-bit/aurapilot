@@ -1,21 +1,42 @@
-// AuraPilot Bridge v1.1.0 — Universal AI Web Content Script
-// Fixes: skips auto-running old chat history on page reload, waits for streaming JSON to settle,
-// shows clear pairing status on dock, and executes new blocks sequentially via background FIFO queue.
+// AuraPilot Bridge v1.2.0 — Universal AI Web Content Script + Interactive Live Viewport
+// Works on Gemini, AI Studio, ChatGPT, Claude, Grok, DeepSeek, and Perplexity.
 
 (() => {
   const HOST = location.hostname;
   const processed = new WeakSet();
   const pendingTimers = new WeakMap();
-  let cfg = { autoRun: false, autoSendResult: false, showDock: true, enabledSites: {} };
+  let cfg = { autoRun: true, autoSendResult: true, showDock: true, liveFPS: 2, enabledSites: {} };
   let toolPrompt = "";
   let dockEl = null;
+  let livePanelEl = null;
+  let liveTimer = null;
+  let liveInFlight = false;
+  let batchResults = [];
+  let batchFlushTimer = null;
+  let lastLiveMeta = null;
+  let contextDead = false;
 
   function send(msg) {
     return new Promise((resolve) => {
       try {
-        chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: "No response" }));
+        chrome.runtime.sendMessage(msg, (res) => {
+          const err = chrome.runtime.lastError;
+          if (err) {
+            if (err.message?.includes("invalidated")) {
+              contextDead = true;
+              updateDockStatus("Refresh tab (⌘R)", false, true);
+            }
+            resolve({ ok: false, error: err.message });
+            return;
+          }
+          resolve(res || { ok: false, error: "No response" });
+        });
       } catch (e) {
-        resolve({ ok: false, error: String(e) });
+        if (String(e).includes("invalidated")) {
+          contextDead = true;
+          updateDockStatus("Refresh tab (⌘R)", false, true);
+        }
+        resolve({ ok: false, error: String(e).replace(/^Error:\s*/i, "") });
       }
     });
   }
@@ -60,7 +81,7 @@
     if (autoSubmit) {
       setTimeout(() => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
-      }, 120);
+      }, 180);
     }
     return true;
   }
@@ -69,7 +90,7 @@
     const byteStr = atob(base64Jpeg);
     const arr = new Uint8Array(byteStr.length);
     for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
-    const file = new File([arr], "aurapilot-screen.jpg", { type: "image/jpeg" });
+    const file = new File([arr], "aurapilot-live.jpg", { type: "image/jpeg" });
     const dt = new DataTransfer();
     dt.items.add(file);
 
@@ -94,12 +115,15 @@
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
       <span class="ap-title">AuraPilot</span>
-      <button id="ap-tools" title="Paste AuraPilot tool instructions into chat (Alt+A)">Tools</button>
-      <button id="ap-snap" title="Attach live screenshot into chat">Snap</button>
-      <button id="ap-auto" title="Auto-execute new AI action blocks">Ask</button>
+      <button id="ap-live" title="Toggle interactive Live Viewport">Live</button>
+      <button id="ap-tools" title="Paste tool prompt into chat (Alt+A)">Tools</button>
+      <button id="ap-snap" title="Attach live screenshot to chat">Snap</button>
+      <button id="ap-auto" title="Toggle Auto-Run for new AI tool blocks">Auto ON</button>
       <button id="ap-stop" class="ap-stop" title="Emergency Stop (⌃⌥⌘⎋)">Stop</button>
     `;
     document.body.appendChild(dockEl);
+
+    dockEl.querySelector("#ap-live").onclick = () => toggleLivePanel();
 
     dockEl.querySelector("#ap-tools").onclick = async () => {
       if (!toolPrompt) {
@@ -113,13 +137,13 @@
 
     dockEl.querySelector("#ap-snap").onclick = async () => {
       updateDockStatus("Capturing…", true);
-      const res = await send({ type: "EXECUTE", command: { tool: "screenshot", maxWidth: 1280, quality: 0.72 } });
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.72 });
       if (!res.ok) {
-        updateDockStatus(res.error?.includes("Token") ? "Paste token in popup!" : "Snap failed", false, true);
+        updateDockStatus("Snap failed", false, true);
         return;
       }
       const attached = attachImageToChat(res.result.imageBase64);
-      updateDockStatus(attached ? `Snap attached (${res.latencyMs}ms)` : "Snap captured", true);
+      updateDockStatus(attached ? `Snap attached (${res.latencyMs}ms)` : "Snap ready", true);
     };
 
     const autoBtn = dockEl.querySelector("#ap-auto");
@@ -142,6 +166,168 @@
     refreshHealth();
   }
 
+  function toggleLivePanel(forceOpen = null) {
+    const shouldOpen = forceOpen !== null ? forceOpen : !livePanelEl;
+    if (!shouldOpen) {
+      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+      livePanelEl?.remove();
+      livePanelEl = null;
+      return;
+    }
+    if (livePanelEl) return;
+
+    livePanelEl = document.createElement("div");
+    livePanelEl.id = "aurapilot-live-panel";
+    livePanelEl.innerHTML = `
+      <div class="ap-lp-header" id="ap-lp-drag">
+        <div class="ap-lp-meta">
+          <span>●</span>
+          <span id="ap-lp-title">AuraPilot Live Viewport</span>
+        </div>
+        <div class="ap-lp-hdr-btns">
+          <button id="ap-lp-send-snap" class="ap-btn-primary" title="Send current live frame to AI chat">Snap → AI</button>
+          <button id="ap-lp-close" title="Close">✕</button>
+        </div>
+      </div>
+      <div class="ap-lp-screen">
+        <img id="ap-lp-img" alt="AuraPilot Live Viewport" />
+        <div class="ap-lp-badge" id="ap-lp-badge">Connecting…</div>
+      </div>
+      <div class="ap-lp-controls">
+        <div class="ap-lp-row">
+          <input id="ap-lp-type" type="text" placeholder="Type on Mac or run reflex… (Enter)" />
+          <button id="ap-lp-send-type" class="ap-btn-primary">Send</button>
+          <button id="ap-lp-reflex">Reflex</button>
+        </div>
+        <div class="ap-lp-row">
+          <button data-key="escape">Esc</button>
+          <button data-key="return">Enter</button>
+          <button data-key="space">Space</button>
+          <button data-key="tab">Tab</button>
+          <button data-key="space" data-mods="cmd">⌘Space</button>
+          <button data-key="w">W</button>
+          <button data-key="a">A</button>
+          <button data-key="s">S</button>
+          <button data-key="d">D</button>
+        </div>
+        <div class="ap-lp-row">
+          <select id="ap-lp-app">
+            <option value="FastClient">FastClient (Minecraft)</option>
+            <option value="Journal">Journal</option>
+            <option value="Safari">Safari</option>
+            <option value="Notes">Notes</option>
+            <option value="Terminal">Terminal</option>
+            <option value="Activity Monitor">Activity Monitor</option>
+          </select>
+          <button id="ap-lp-open-app">Open App</button>
+          <button id="ap-lp-glow">Aura</button>
+          <button id="ap-lp-stop" class="ap-stop">Stop</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(livePanelEl);
+
+    // Draggable header
+    const hdr = livePanelEl.querySelector("#ap-lp-drag");
+    let dragging = false, ox = 0, oy = 0;
+    hdr.onmousedown = (e) => {
+      if (e.target.tagName === "BUTTON") return;
+      dragging = true;
+      const r = livePanelEl.getBoundingClientRect();
+      ox = e.clientX - r.left; oy = e.clientY - r.top;
+    };
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging || !livePanelEl) return;
+      livePanelEl.style.left = `${Math.max(4, e.clientX - ox)}px`;
+      livePanelEl.style.top = `${Math.max(4, e.clientY - oy)}px`;
+      livePanelEl.style.right = "auto";
+      livePanelEl.style.bottom = "auto";
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+
+    livePanelEl.querySelector("#ap-lp-close").onclick = () => toggleLivePanel(false);
+    livePanelEl.querySelector("#ap-lp-stop").onclick = () => send({ type: "EMERGENCY_STOP" });
+    livePanelEl.querySelector("#ap-lp-glow").onclick = async () => {
+      const h = await send({ type: "HEALTH" });
+      await send({ type: "EXECUTE", command: { tool: "glow", on: !h.status?.glowActive } });
+    };
+    livePanelEl.querySelector("#ap-lp-open-app").onclick = () => {
+      const name = livePanelEl.querySelector("#ap-lp-app").value;
+      send({ type: "EXECUTE", command: { tool: "open_app", name } });
+    };
+    livePanelEl.querySelector("#ap-lp-send-snap").onclick = async () => {
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.75 });
+      if (res.ok && res.result?.imageBase64) {
+        attachImageToChat(res.result.imageBase64);
+        updateDockStatus("Live frame attached to AI!", true);
+      }
+    };
+
+    const typeInp = livePanelEl.querySelector("#ap-lp-type");
+    const doType = () => {
+      const v = typeInp.value;
+      if (!v) return;
+      typeInp.value = "";
+      send({ type: "EXECUTE", command: { tool: "type", text: v, delayMs: 12 } });
+    };
+    livePanelEl.querySelector("#ap-lp-send-type").onclick = doType;
+    livePanelEl.querySelector("#ap-lp-reflex").onclick = () => {
+      const v = typeInp.value.trim();
+      if (!v) return;
+      typeInp.value = "";
+      send({ type: "EXECUTE", command: { tool: "reflex", command: v } });
+    };
+    typeInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); doType(); } };
+
+    // Quick keys row
+    for (const btn of livePanelEl.querySelectorAll("[data-key]")) {
+      btn.onclick = () => {
+        const key = btn.getAttribute("data-key");
+        const mods = (btn.getAttribute("data-mods") || "").split(",").filter(Boolean);
+        send({ type: "EXECUTE", command: { tool: "key", key, modifiers: mods } });
+      };
+    }
+
+    // Interactive click / right-click / scroll directly on Live Viewport!
+    const img = livePanelEl.querySelector("#ap-lp-img");
+    img.onclick = (e) => {
+      const r = img.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      send({ type: "EXECUTE", command: { tool: "click", nx, ny, button: "left", clicks: 1 } });
+    };
+    img.oncontextmenu = (e) => {
+      e.preventDefault();
+      const r = img.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      send({ type: "EXECUTE", command: { tool: "click", nx, ny, button: "right", clicks: 1 } });
+    };
+    img.onwheel = (e) => {
+      e.preventDefault();
+      send({ type: "EXECUTE", command: { tool: "scroll", dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2 } });
+    };
+
+    const pullFrame = async () => {
+      if (liveInFlight || !livePanelEl || contextDead) return;
+      liveInFlight = true;
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 680, quality: 0.58 });
+      liveInFlight = false;
+      if (!livePanelEl) return;
+      const badge = livePanelEl.querySelector("#ap-lp-badge");
+      if (res.ok && res.result?.imageBase64) {
+        lastLiveMeta = res.result;
+        img.src = `data:image/jpeg;base64,${res.result.imageBase64}`;
+        badge.textContent = `${res.result.imageWidth}×${res.result.imageHeight} · Δ${res.result.frameDiffPct}% · ${res.latencyMs}ms`;
+      } else {
+        badge.textContent = res.error ? res.error.slice(0, 38) : "Waiting…";
+      }
+    };
+
+    pullFrame();
+    liveTimer = setInterval(pullFrame, Math.max(300, Math.round(1000 / (Number(cfg.liveFPS) || 2))));
+  }
+
   function updateDockStatus(text, ok = true, isErr = false) {
     if (!dockEl) return;
     const dot = dockEl.querySelector("#ap-dot");
@@ -149,14 +335,15 @@
     dot.className = "ap-dot" + (isErr ? " err" : (ok ? " on" : ""));
     title.textContent = `AuraPilot · ${text}`;
     setTimeout(() => {
-      if (title && title.textContent === `AuraPilot · ${text}`) {
+      if (!contextDead && title && title.textContent === `AuraPilot · ${text}`) {
         title.textContent = "AuraPilot";
         refreshHealth();
       }
-    }, 3500);
+    }, 3200);
   }
 
   async function refreshHealth() {
+    if (contextDead || !dockEl) return;
     const res = await send({ type: "HEALTH" });
     if (!dockEl) return;
     const dot = dockEl.querySelector("#ap-dot");
@@ -171,28 +358,45 @@
       title.textContent = "AuraPilot · Paste token";
     } else {
       dot.className = "ap-dot err";
-      title.textContent = "AuraPilot · Offline";
+      title.textContent = contextDead ? "AuraPilot · Refresh tab (⌘R)" : "AuraPilot · Offline";
     }
   }
 
   function tryParseAuraBlock(el) {
     const cls = (el.className || "").toString().toLowerCase();
-    const text = (el.textContent || "").trim();
-    if (!text.startsWith("{") || !text.endsWith("}")) return null;
+    const raw = (el.textContent || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+    if (!raw.startsWith("{") || !raw.endsWith("}")) return null;
 
     const looksTagged = cls.includes("aurapilot") ||
       (el.closest("pre")?.previousElementSibling?.textContent || "").toLowerCase().includes("aurapilot") ||
       (el.parentElement?.parentElement?.textContent || "").toLowerCase().slice(0, 80).includes("aurapilot") ||
-      text.includes('"tool"');
+      raw.includes('"tool"');
     if (!looksTagged) return null;
 
     try {
-      const obj = JSON.parse(text);
+      const obj = JSON.parse(raw);
       if (obj && typeof obj.tool === "string") return obj;
     } catch (_) {
       return null;
     }
     return null;
+  }
+
+  function scheduleBatchReply() {
+    if (batchFlushTimer) clearTimeout(batchFlushTimer);
+    batchFlushTimer = setTimeout(() => {
+      batchFlushTimer = null;
+      if (!cfg.autoSendResult || !batchResults.length) return;
+      const items = batchResults.splice(0, batchResults.length);
+      const shot = items.find((i) => i.imageBase64);
+      if (shot) attachImageToChat(shot.imageBase64);
+      const summary = items.map((i) => {
+        const copy = { ...i };
+        delete copy.imageBase64;
+        return copy;
+      });
+      insertTextIntoChat(`AuraPilot results: ${JSON.stringify(summary)}`, true);
+    }, 380);
   }
 
   async function runCommandCard(cmdObj, runBtn, card) {
@@ -204,26 +408,40 @@
       runBtn.className = "ap-done";
       card.querySelector(".ap-action-code").textContent = JSON.stringify(cmdObj);
       updateDockStatus(`${cmdObj.tool} (${res.latencyMs}ms)`, true);
-      if (cfg.autoSendResult && cmdObj.tool !== "screenshot") {
-        const clean = { ok: true, tool: cmdObj.tool, latencyMs: res.latencyMs, detail: res.result?.detail || res.result?.action || "ok" };
-        insertTextIntoChat(`AuraPilot result: ${JSON.stringify(clean)}`, true);
-      } else if (cfg.autoSendResult && cmdObj.tool === "screenshot" && res.result?.imageBase64) {
-        attachImageToChat(res.result.imageBase64);
-        insertTextIntoChat(`AuraPilot screenshot (${res.result.imageWidth}x${res.result.imageHeight}, diff ${res.result.frameDiffPct}%)`, true);
+
+      if (cfg.autoSendResult) {
+        const entry = {
+          tool: cmdObj.tool,
+          ok: true,
+          latencyMs: res.latencyMs,
+          detail: res.result?.detail || res.result?.name || res.result?.action || "ok"
+        };
+        if (cmdObj.tool === "screenshot" && res.result?.imageBase64) {
+          entry.imageBase64 = res.result.imageBase64;
+          entry.imageSize = `${res.result.imageWidth}x${res.result.imageHeight}`;
+          entry.diffPct = res.result.frameDiffPct;
+        }
+        if (cmdObj.tool === "apps" && Array.isArray(res.result?.apps)) {
+          entry.apps = res.result.apps.map((a) => a.name);
+        }
+        if (cmdObj.tool === "windows" && Array.isArray(res.result?.windows)) {
+          entry.windows = res.result.windows.slice(0, 10).map((w) => `${w.ownerName}: ${w.title}`);
+        }
+        batchResults.push(entry);
+        scheduleBatchReply();
       }
     } else {
       runBtn.disabled = false;
       runBtn.textContent = "Retry";
       runBtn.className = "ap-fail";
-      card.querySelector(".ap-action-code").textContent = `Error: ${res.error}`;
-      updateDockStatus(res.error?.includes("Token") ? "Paste token in popup!" : "Error", false, true);
+      card.querySelector(".ap-action-code").textContent = `Error: ${String(res.error || "failed").replace(/^Error:\s*/i, "")}`;
+      updateDockStatus(contextDead ? "Refresh tab (⌘R)" : "Error", false, true);
     }
   }
 
   function attachCard(el, cmdObj, isInitialLoad) {
     processed.add(el);
     const container = el.closest("pre") || el;
-    // Also check if Gemini wrapped <pre> inside a code-block div
     const anchor = container.parentElement?.classList?.contains("code-block") ? container.parentElement : container;
 
     const card = document.createElement("div");
@@ -242,11 +460,9 @@
     anchor.insertAdjacentElement("afterend", card);
 
     const runBtn = card.querySelector(".ap-run-btn");
-    const skipBtn = card.querySelector(".ap-skip-btn");
+    card.querySelector(".ap-skip-btn").onclick = () => card.remove();
     runBtn.onclick = () => runCommandCard(cmdObj, runBtn, card);
-    skipBtn.onclick = () => card.remove();
 
-    // Only auto-execute brand-new AI messages (NEVER replay old chat history on page refresh!)
     if (!isInitialLoad && cfg.autoRun) {
       runCommandCard(cmdObj, runBtn, card);
     }
@@ -264,7 +480,6 @@
       if (isInitialLoad) {
         attachCard(el, cmdObj, true);
       } else {
-        // Wait 180ms for streaming JSON to finish cleanly before creating/running card
         if (pendingTimers.has(el)) clearTimeout(pendingTimers.get(el));
         pendingTimers.set(el, setTimeout(() => {
           pendingTimers.delete(el);
@@ -272,7 +487,7 @@
             const finalObj = tryParseAuraBlock(el);
             if (finalObj) attachCard(el, finalObj, false);
           }
-        }, 180));
+        }, 160));
       }
     }
   }
@@ -286,19 +501,18 @@
     if (cfg.enabledSites && cfg.enabledSites[HOST] === false) return;
 
     createDock();
-    // Mark all pre-existing history blocks as Replay-only so refreshing never re-triggers old actions!
     scanCodeBlocks(true);
 
     let scanTimer = null;
     const observer = new MutationObserver(() => {
-      if (scanTimer) return;
+      if (scanTimer || contextDead) return;
       scanTimer = setTimeout(() => {
         scanTimer = null;
         scanCodeBlocks(false);
-      }, 140);
+      }, 130);
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    setInterval(refreshHealth, 4000);
+    setInterval(refreshHealth, 4500);
   }
 
   window.addEventListener("keydown", (e) => {
@@ -306,9 +520,12 @@
       e.preventDefault();
       if (toolPrompt) insertTextIntoChat(toolPrompt, false);
     }
+    if (e.altKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      toggleLivePanel();
+    }
   });
 
-  // Sync live config changes (e.g. saving token in popup updates dock dot instantly!)
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.aurapilotConfig?.newValue) {
       cfg = changes.aurapilotConfig.newValue;

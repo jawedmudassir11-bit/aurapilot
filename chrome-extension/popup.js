@@ -167,9 +167,54 @@ document.getElementById("openHudBtn").onclick = () => {
   chrome.tabs.create({ url: `http://127.0.0.1:${port}/live?token=${encodeURIComponent(currentCfg.token)}` });
 };
 
+document.getElementById("openFastClientBtn").onclick = async () => {
+  await send({ type: "EXECUTE", command: { tool: "open_app", name: "FastClient" } });
+  refresh();
+};
+
+let popupLiveOn = true;
+let popupLiveBusy = false;
+async function pullPopupFrame() {
+  if (!popupLiveOn || popupLiveBusy) return;
+  popupLiveBusy = true;
+  const res = await send({ type: "LIVE_FRAME", maxWidth: 640, quality: 0.56 });
+  popupLiveBusy = false;
+  const img = document.getElementById("livePreview");
+  const badge = document.getElementById("liveBadge");
+  if (res.ok && res.result?.imageBase64) {
+    img.src = `data:image/jpeg;base64,${res.result.imageBase64}`;
+    badge.textContent = `${res.result.imageWidth}×${res.result.imageHeight} · Δ${res.result.frameDiffPct}% · ${res.latencyMs}ms`;
+  } else {
+    badge.textContent = res.error ? res.error.slice(0, 32) : "Waiting…";
+  }
+}
+
+document.getElementById("pauseLiveBtn").onclick = (e) => {
+  popupLiveOn = !popupLiveOn;
+  e.target.textContent = popupLiveOn ? "Pause Feed" : "Resume Feed";
+  if (popupLiveOn) pullPopupFrame();
+};
+
+const liveImg = document.getElementById("livePreview");
+liveImg.onclick = (e) => {
+  const r = liveImg.getBoundingClientRect();
+  send({ type: "EXECUTE", command: { tool: "click", nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 1 } });
+};
+liveImg.oncontextmenu = (e) => {
+  e.preventDefault();
+  const r = liveImg.getBoundingClientRect();
+  send({ type: "EXECUTE", command: { tool: "click", nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "right", clicks: 1 } });
+};
+liveImg.onwheel = (e) => {
+  e.preventDefault();
+  send({ type: "EXECUTE", command: { tool: "scroll", dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2 } });
+};
+
 document.getElementById("stopBtn").onclick = async () => {
   await send({ type: "EMERGENCY_STOP" });
   refresh();
 };
 
 refresh();
+pullPopupFrame();
+setInterval(pullPopupFrame, 650);
