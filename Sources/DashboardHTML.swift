@@ -12,12 +12,12 @@ enum DashboardHTML {
 <title>AuraPilot — Live Screen Control</title>
 <style>
   :root {
-    --bg: #040812;
-    --panel: rgba(10, 18, 35, 0.86);
-    --border: rgba(56, 189, 248, 0.22);
-    --text: #eaf3ff;
-    --muted: #8aa3c7;
-    --cyan: #00d9ff;
+    --bg: #0c1018;
+    --panel: rgba(255, 255, 255, 0.06);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: rgba(255, 255, 255, 0.94);
+    --muted: rgba(235, 240, 250, 0.62);
+    --cyan: #5ac8fa;
     --blue: #0a84ff;
     --danger: #ff453a;
     --ok: #30d158;
@@ -25,8 +25,8 @@ enum DashboardHTML {
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-    background: radial-gradient(circle at top, #0a1b3d 0%, var(--bg) 56%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at 20% 0%, #16243d 0%, var(--bg) 52%), var(--bg);
     color: var(--text);
     min-height: 100vh;
     display: flex;
@@ -36,38 +36,39 @@ enum DashboardHTML {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 22px;
+    padding: 13px 22px;
     border-bottom: 1px solid var(--border);
-    background: rgba(5, 10, 22, 0.86);
-    backdrop-filter: blur(18px);
+    background: rgba(16, 22, 34, 0.68);
+    backdrop-filter: blur(26px) saturate(180%);
     position: sticky;
     top: 0;
     z-index: 10;
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
   .orb {
-    width: 12px; height: 12px; border-radius: 50%;
-    background: #475569; transition: all 0.25s ease;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgba(255,255,255,0.3); transition: all 0.25s ease;
   }
-  .orb.active { background: var(--cyan); box-shadow: 0 0 12px var(--cyan), 0 0 24px var(--blue); }
-  .orb.paused { background: var(--danger); box-shadow: 0 0 12px var(--danger); }
-  h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.25px; }
+  .orb.active { background: var(--blue); }
+  .orb.paused { background: var(--danger); }
+  h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
   .subtitle { font-size: 12px; color: var(--muted); }
-  .header-actions { display: flex; align-items: center; gap: 10px; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
   button {
     border: 1px solid var(--border);
-    background: rgba(14, 28, 56, 0.9);
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(18px);
     color: var(--text);
-    padding: 7px 13px;
-    border-radius: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     transition: all 0.16s ease;
   }
-  button:hover { border-color: var(--cyan); background: rgba(10, 132, 255, 0.22); }
-  button.primary { background: linear-gradient(135deg, #00aeff, #2563eb); border-color: #38bdf8; }
-  button.danger { background: rgba(255, 69, 58, 0.18); border-color: rgba(255, 69, 58, 0.55); color: #ffb4ae; }
+  button:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); }
+  button.primary { background: rgba(10, 132, 255, 0.85); border-color: rgba(255, 255, 255, 0.28); color: #fff; }
+  button.danger { background: rgba(255, 69, 58, 0.20); border-color: rgba(255, 69, 58, 0.45); color: #ffd4d1; }
   button.danger:hover { background: rgba(255, 69, 58, 0.34); }
   main {
     flex: 1;
@@ -81,17 +82,17 @@ enum DashboardHTML {
   }
   .stage-card {
     background: var(--panel);
+    backdrop-filter: blur(26px) saturate(160%);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 22px;
     padding: 12px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    transition: box-shadow 0.3s ease, border-color 0.3s ease;
+    transition: border-color 0.25s ease;
   }
   .stage-card.glow-on {
-    border-color: rgba(0, 217, 255, 0.92);
-    box-shadow: 0 0 0 1px rgba(0, 217, 255, 0.65), 0 0 32px rgba(10, 132, 255, 0.48), inset 0 0 26px rgba(0, 217, 255, 0.18);
+    border-color: rgba(77, 163, 255, 0.72);
   }
   .stage-bar { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); padding: 0 4px; }
   .viewport {

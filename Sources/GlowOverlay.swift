@@ -2,11 +2,12 @@ import AppKit
 import QuartzCore
 import CoreGraphics
 
-/// Zero-FPS-drop GPU-composited border aura overlay.
-/// In Turbo Overlay mode (default ON): uses ONLY 4 static edge gradient strips +
-/// 4 crisp neon rim bars + a flat translucent CALayer pill — NO 2600px conic rotation,
-/// NO offscreen CAShapeLayer mask, NO animated Gaussian shadowRadius, and NO NSVisualEffectView blur.
-/// Result: < 0.5% CPU/GPU overhead even during fullscreen games.
+/// AuraPilot 4.0 — Elegant Curved-Corner Liquid Glass Perimeter Ring.
+/// Renders a smooth continuous rounded-rectangle frame matching modern Mac display curves:
+///   - Outer soft frosted ambient feather (gentle edge gradients, zero neon wash)
+///   - Crisp GPU-rasterized curved blue ring + delicate ice-white specular inner hairline
+///   - Liquid Glass status pill with subtle translucent border
+/// GPU-rasterized once per resize/theme change => ~0% per-frame CPU overhead and zero FPS drop!
 final class OverlayWindow: NSWindow {
     let screenID: CGDirectDisplayID
     private let rootLayer = CALayer()
@@ -15,20 +16,23 @@ final class OverlayWindow: NSWindow {
     private let edgeLayers: [CAGradientLayer] = [
         CAGradientLayer(), CAGradientLayer(), CAGradientLayer(), CAGradientLayer()
     ]
-    private let rimBars: [CALayer] = [
-        CALayer(), CALayer(), CALayer(), CALayer()
-    ]
-    // Optional Classic Conic mode (only allocated & visible when turboOverlay == false)
+    // Static GPU-rasterized curved rounded-rectangle Liquid Glass frame
+    private let curvedRingHost = CALayer()
+    private let outerHaloRing = CAShapeLayer()
+    private let primaryGlassRing = CAShapeLayer()
+    private let innerSpecularRing = CAShapeLayer()
+
+    // Optional Classic Conic mode (only shown when turboOverlay == false)
     private let ringContainer = CALayer()
     private let conicLayer = CAGradientLayer()
     private let ringMask = CAShapeLayer()
 
     private let fxLayer = CALayer()
 
-    // Lightweight CALayer status pill (zero NSVisualEffectView live backdrop blur!)
+    // Liquid Glass status pill (zero heavy backdrop blur!)
     private let badgeContainer = CALayer()
     private let badgeDotLayer = CALayer()
-    private let badgeLabel = NSTextField(labelWithString: "AuraPilot Active")
+    private let badgeLabel = NSTextField(labelWithString: "AuraPilot Ready")
     private let badgeHostView = NSView()
 
     private var currentActive = false
@@ -72,12 +76,12 @@ final class OverlayWindow: NSWindow {
         rootLayer.backgroundColor = NSColor.clear.cgColor
         contentView = content
 
-        setupLayers(size: screen.frame.size)
+        setupLayers(size: screen.frame.size, scale: screen.backingScaleFactor)
         if isMain { setupBadge(size: screen.frame.size) }
         applyThemeFromConfig()
     }
 
-    private func setupLayers(size: CGSize) {
+    private func setupLayers(size: CGSize, scale: CGFloat) {
         let bounds = CGRect(origin: .zero, size: size)
         glowContainer.frame = bounds
         glowContainer.opacity = 0.0
@@ -86,6 +90,7 @@ final class OverlayWindow: NSWindow {
         edgeGlowContainer.frame = bounds
         glowContainer.addSublayer(edgeGlowContainer)
 
+        // Subtle curved-corner ambient feather along all four edges
         edgeLayers[0].startPoint = CGPoint(x: 0.5, y: 1.0); edgeLayers[0].endPoint = CGPoint(x: 0.5, y: 0.0)
         edgeLayers[1].startPoint = CGPoint(x: 0.5, y: 0.0); edgeLayers[1].endPoint = CGPoint(x: 0.5, y: 1.0)
         edgeLayers[2].startPoint = CGPoint(x: 0.0, y: 0.5); edgeLayers[2].endPoint = CGPoint(x: 1.0, y: 0.5)
@@ -95,12 +100,21 @@ final class OverlayWindow: NSWindow {
             edgeGlowContainer.addSublayer(layer)
         }
 
-        // Ultra-fast flat GPU neon rim bars (zero shadow blur, zero mask!)
-        for bar in rimBars {
-            edgeGlowContainer.addSublayer(bar)
+        // Curved rounded-rect Liquid Glass perimeter ring rasterized to one GPU texture!
+        curvedRingHost.frame = bounds
+        curvedRingHost.shouldRasterize = true
+        curvedRingHost.rasterizationScale = max(1.0, scale)
+        edgeGlowContainer.addSublayer(curvedRingHost)
+
+        for shape in [outerHaloRing, primaryGlassRing, innerSpecularRing] {
+            shape.frame = bounds
+            shape.fillColor = nil
+            shape.lineJoin = .round
+            shape.lineCap = .round
+            curvedRingHost.addSublayer(shape)
         }
 
-        // Classic conic ring (hidden when turboOverlay == true)
+        // Optional slow conic shimmer ring (when user toggles off Turbo mode)
         ringContainer.frame = bounds
         ringContainer.isHidden = true
         glowContainer.addSublayer(ringContainer)
@@ -111,7 +125,7 @@ final class OverlayWindow: NSWindow {
         conicLayer.position = CGPoint(x: size.width / 2, y: size.height / 2)
         conicLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
         conicLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
-        conicLayer.locations = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+        conicLayer.locations = [0.0, 0.25, 0.5, 0.75, 1.0]
         ringContainer.addSublayer(conicLayer)
 
         ringMask.frame = bounds
@@ -125,60 +139,73 @@ final class OverlayWindow: NSWindow {
 
     func applyThemeFromConfig() {
         let cfg = AuraConfig.shared
-        let primary = NSColor.fromHex(cfg.primaryHex)
-        let secondary = NSColor.fromHex(cfg.secondaryHex)
-        let accent = NSColor.fromHex(cfg.accentHex)
+        let primary = NSColor.fromHex(cfg.primaryHex, fallback: NSColor(srgbRed: 0.30, green: 0.64, blue: 1.0, alpha: 1.0))
+        let secondary = NSColor.fromHex(cfg.secondaryHex, fallback: NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 1.0))
+        let accent = NSColor.fromHex(cfg.accentHex, fallback: NSColor(srgbRed: 0.85, green: 0.93, blue: 1.0, alpha: 1.0))
         let size = frame.size
         let bounds = CGRect(origin: .zero, size: size)
-        let band = CGFloat(cfg.edgeGlowDepth)
-        let thickness = CGFloat(cfg.borderThickness)
-        let cornerR = CGFloat(cfg.cornerRadius)
+        let band = max(18.0, min(64.0, CGFloat(cfg.edgeGlowDepth)))
+        let thickness = max(1.8, min(6.0, CGFloat(cfg.borderThickness)))
+        let cornerR = max(14.0, min(42.0, CGFloat(cfg.cornerRadius)))
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
+        // Gentle soft Liquid Glass edge wash (zero harsh neon!)
         edgeLayers[0].frame = CGRect(x: 0, y: size.height - band, width: size.width, height: band)
         edgeLayers[1].frame = CGRect(x: 0, y: 0, width: size.width, height: band)
         edgeLayers[2].frame = CGRect(x: 0, y: 0, width: band, height: size.height)
         edgeLayers[3].frame = CGRect(x: size.width - band, y: 0, width: band, height: size.height)
 
         let edgeColors = [
-            primary.withAlphaComponent(0.46).cgColor,
-            secondary.withAlphaComponent(0.18).cgColor,
-            accent.withAlphaComponent(0.0).cgColor
+            primary.withAlphaComponent(0.20).cgColor,
+            secondary.withAlphaComponent(0.08).cgColor,
+            secondary.withAlphaComponent(0.0).cgColor
         ]
         for layer in edgeLayers {
             layer.colors = edgeColors
-            layer.locations = [0.0, 0.34, 1.0]
+            layer.locations = [0.0, 0.42, 1.0]
         }
 
-        // Crisp glowing outer neon edge strips (top, bottom, left, right)
-        let rimColor = primary.blended(withFraction: 0.25, of: .white)?.cgColor ?? primary.cgColor
-        rimBars[0].frame = CGRect(x: 0, y: size.height - thickness, width: size.width, height: thickness)
-        rimBars[1].frame = CGRect(x: 0, y: 0, width: size.width, height: thickness)
-        rimBars[2].frame = CGRect(x: 0, y: 0, width: thickness, height: size.height)
-        rimBars[3].frame = CGRect(x: size.width - thickness, y: 0, width: thickness, height: size.height)
-        for bar in rimBars {
-            bar.backgroundColor = rimColor
-            bar.isHidden = !cfg.turboOverlay
-        }
+        // Smooth curved rounded-rect perimeter rings matching Mac display bezel curves
+        let insetOuter = 2.0 + thickness * 0.5
+        let outerRect = bounds.insetBy(dx: insetOuter, dy: insetOuter)
+        let haloRect = bounds.insetBy(dx: insetOuter + thickness * 1.1, dy: insetOuter + thickness * 1.1)
+        let specRect = bounds.insetBy(dx: insetOuter + thickness * 0.55, dy: insetOuter + thickness * 0.55)
 
-        // Toggle classic conic ring ONLY when user disables Turbo mode
+        outerHaloRing.path = CGPath(roundedRect: haloRect, cornerWidth: max(8, cornerR - 2), cornerHeight: max(8, cornerR - 2), transform: nil)
+        outerHaloRing.strokeColor = secondary.withAlphaComponent(0.26).cgColor
+        outerHaloRing.lineWidth = thickness * 2.3
+
+        primaryGlassRing.path = CGPath(roundedRect: outerRect, cornerWidth: cornerR, cornerHeight: cornerR, transform: nil)
+        primaryGlassRing.strokeColor = primary.withAlphaComponent(0.86).cgColor
+        primaryGlassRing.lineWidth = thickness
+
+        innerSpecularRing.path = CGPath(roundedRect: specRect, cornerWidth: max(10, cornerR - 1.5), cornerHeight: max(10, cornerR - 1.5), transform: nil)
+        innerSpecularRing.strokeColor = accent.withAlphaComponent(0.55).cgColor
+        innerSpecularRing.lineWidth = 0.9
+
+        curvedRingHost.isHidden = !cfg.turboOverlay
+        curvedRingHost.rasterizationScale = max(1.0, backingScaleFactor)
+
+        // Optional Classic Conic mode (smooth curved corner mask too!)
         ringContainer.isHidden = cfg.turboOverlay
         if !cfg.turboOverlay {
             conicLayer.colors = [
-                primary.cgColor, secondary.cgColor, accent.cgColor,
-                primary.blended(withFraction: 0.3, of: .white)?.cgColor ?? primary.cgColor,
-                secondary.cgColor, primary.cgColor
+                primary.withAlphaComponent(0.90).cgColor,
+                secondary.withAlphaComponent(0.65).cgColor,
+                accent.withAlphaComponent(0.82).cgColor,
+                secondary.withAlphaComponent(0.65).cgColor,
+                primary.withAlphaComponent(0.90).cgColor
             ]
             ringMask.lineWidth = thickness
-            ringMask.path = CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: cornerR, cornerHeight: cornerR, transform: nil)
+            ringMask.path = CGPath(roundedRect: outerRect, cornerWidth: cornerR, cornerHeight: cornerR, transform: nil)
         } else {
             conicLayer.removeAnimation(forKey: "orbit")
         }
 
         if isMainScreen {
-            badgeContainer.borderColor = primary.withAlphaComponent(0.75).cgColor
+            badgeContainer.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
             badgeDotLayer.backgroundColor = primary.cgColor
         }
 
@@ -190,22 +217,23 @@ final class OverlayWindow: NSWindow {
         badgeHostView.layer = badgeContainer
         badgeHostView.alphaValue = 0.0
 
-        badgeContainer.cornerRadius = 16.0
-        badgeContainer.backgroundColor = NSColor(srgbRed: 0.03, green: 0.07, blue: 0.16, alpha: 0.88).cgColor
-        badgeContainer.borderWidth = 1.25
+        badgeContainer.cornerRadius = 15.0
+        badgeContainer.backgroundColor = NSColor(srgbRed: 0.07, green: 0.09, blue: 0.14, alpha: 0.72).cgColor
+        badgeContainer.borderWidth = 0.85
+        badgeContainer.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
 
-        badgeDotLayer.bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
-        badgeDotLayer.cornerRadius = 4.0
+        badgeDotLayer.bounds = CGRect(x: 0, y: 0, width: 7, height: 7)
+        badgeDotLayer.cornerRadius = 3.5
         badgeContainer.addSublayer(badgeDotLayer)
 
-        badgeLabel.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        badgeLabel.textColor = NSColor(srgbRed: 0.94, green: 0.98, blue: 1.0, alpha: 0.98)
+        badgeLabel.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        badgeLabel.textColor = NSColor.white.withAlphaComponent(0.94)
         badgeLabel.alignment = .left
         badgeLabel.lineBreakMode = .byTruncatingTail
         badgeHostView.addSubview(badgeLabel)
 
         contentView?.addSubview(badgeHostView)
-        layoutBadge(text: "AuraPilot Active")
+        layoutBadge(text: "AuraPilot Ready")
     }
 
     private func layoutBadge(text: String) {
@@ -214,31 +242,30 @@ final class OverlayWindow: NSWindow {
         badgeLabel.stringValue = clamped
         badgeLabel.sizeToFit()
 
-        let textW = min(max(badgeLabel.frame.width, 96), 490)
-        let totalW = textW + 44
-        let totalH: CGFloat = 32
+        let textW = min(max(badgeLabel.frame.width, 90), 480)
+        let totalW = textW + 40
+        let totalH: CGFloat = 30
         let size = frame.size
-        badgeHostView.frame = NSRect(x: (size.width - totalW) / 2.0, y: size.height - 76.0, width: totalW, height: totalH)
-        badgeDotLayer.position = CGPoint(x: 16, y: totalH / 2.0)
-        badgeLabel.frame = NSRect(x: 28, y: (totalH - badgeLabel.frame.height) / 2.0 + 0.5, width: textW, height: badgeLabel.frame.height)
+        badgeHostView.frame = NSRect(x: (size.width - totalW) / 2.0, y: size.height - 68.0, width: totalW, height: totalH)
+        badgeDotLayer.position = CGPoint(x: 14, y: totalH / 2.0)
+        badgeLabel.frame = NSRect(x: 26, y: (totalH - badgeLabel.frame.height) / 2.0 + 0.5, width: textW, height: badgeLabel.frame.height)
     }
 
     private func ensureAnimations(mode: ControlMode) {
         if AuraConfig.shared.turboOverlay {
             conicLayer.removeAnimation(forKey: "orbit")
-            // Ultra-lightweight GPU alpha breathe only (zero shadow/mask recompute!)
             if edgeGlowContainer.animation(forKey: "breathe") == nil {
                 let breathe = CABasicAnimation(keyPath: "opacity")
-                breathe.fromValue = 0.78
+                breathe.fromValue = 0.84
                 breathe.toValue = 1.0
-                breathe.duration = 2.0
+                breathe.duration = 2.8
                 breathe.autoreverses = true
                 breathe.repeatCount = .infinity
                 breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 edgeGlowContainer.add(breathe, forKey: "breathe")
             }
         } else {
-            let orbitDuration = max(1.0, AuraConfig.shared.orbitSpeed)
+            let orbitDuration = max(2.0, AuraConfig.shared.orbitSpeed)
             if conicLayer.animation(forKey: "orbit") == nil {
                 let spin = CABasicAnimation(keyPath: "transform.rotation.z")
                 spin.fromValue = 0.0
@@ -261,11 +288,11 @@ final class OverlayWindow: NSWindow {
         let shouldShowOnThisScreen = active && (isMainScreen || AuraConfig.shared.multiDisplayGlow)
         let targetGlowOpacity: Float
         if shouldShowOnThisScreen {
-            let boost: Double = (mode == .typing || mode == .clicking || mode == .gaming) ? 1.12 : 1.0
-            targetGlowOpacity = Float(min(1.0, 0.88 * intensity * boost))
+            let boost: Double = (mode == .typing || mode == .clicking || mode == .gaming) ? 1.06 : 1.0
+            targetGlowOpacity = Float(min(1.0, 0.92 * intensity * boost))
             ensureAnimations(mode: mode)
             if isMainScreen {
-                var badgeText = statusText.isEmpty ? "AuraPilot Active" : "AuraPilot · \(statusText)"
+                var badgeText = statusText.isEmpty ? "AuraPilot Active" : statusText
                 if !heldKeys.isEmpty {
                     badgeText += "  [\(heldKeys.map { $0.uppercased() }.joined(separator: " + "))]"
                 }
@@ -276,7 +303,7 @@ final class OverlayWindow: NSWindow {
         }
         baseOpacity = targetGlowOpacity
 
-        let duration: CFTimeInterval = shouldShowOnThisScreen ? 0.16 : 0.38
+        let duration: CFTimeInterval = shouldShowOnThisScreen ? 0.22 : 0.42
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
@@ -288,7 +315,7 @@ final class OverlayWindow: NSWindow {
         }
 
         if !shouldShowOnThisScreen && currentActive {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.46) { [weak self] in
                 guard let self = self, !self.currentActive else { return }
                 self.stopAnimations()
             }
@@ -298,7 +325,7 @@ final class OverlayWindow: NSWindow {
 
     func applyAudioPulse(level: Double) {
         guard currentActive else { return }
-        let boosted = min(1.0, baseOpacity * Float(0.86 + level * 0.35))
+        let boosted = min(1.0, baseOpacity * Float(0.90 + level * 0.20))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         glowContainer.opacity = boosted
@@ -307,28 +334,28 @@ final class OverlayWindow: NSWindow {
 
     func showRipple(localPoint: CGPoint, button: String, clicks: Int) {
         let baseColor = button == "right"
-            ? NSColor.fromHex(AuraConfig.shared.accentHex)
-            : NSColor.fromHex(AuraConfig.shared.primaryHex)
+            ? NSColor.white.withAlphaComponent(0.75)
+            : NSColor.fromHex(AuraConfig.shared.primaryHex).withAlphaComponent(0.85)
 
         let ring = CAShapeLayer()
-        let r: CGFloat = 10.0
+        let r: CGFloat = 9.0
         ring.bounds = CGRect(x: 0, y: 0, width: r * 2, height: r * 2)
         ring.position = localPoint
         ring.path = CGPath(ellipseIn: ring.bounds, transform: nil)
         ring.fillColor = nil
         ring.strokeColor = baseColor.cgColor
-        ring.lineWidth = 2.6
+        ring.lineWidth = 1.6
         ring.opacity = 0.0
         fxLayer.addSublayer(ring)
 
         let scaleAnim = CABasicAnimation(keyPath: "transform.scale")
-        scaleAnim.fromValue = 0.5; scaleAnim.toValue = 4.2
+        scaleAnim.fromValue = 0.55; scaleAnim.toValue = 3.1
         let alphaAnim = CAKeyframeAnimation(keyPath: "opacity")
-        alphaAnim.values = [0.0, 0.92, 0.0]; alphaAnim.keyTimes = [0.0, 0.14, 1.0]
+        alphaAnim.values = [0.0, 0.78, 0.0]; alphaAnim.keyTimes = [0.0, 0.16, 1.0]
 
         let group = CAAnimationGroup()
         group.animations = [scaleAnim, alphaAnim]
-        group.duration = 0.38
+        group.duration = 0.36
         group.timingFunction = CAMediaTimingFunction(name: .easeOut)
         group.isRemovedOnCompletion = true
 
@@ -341,17 +368,17 @@ final class OverlayWindow: NSWindow {
     func showTrailDot(localPoint: CGPoint) {
         let color = NSColor.fromHex(AuraConfig.shared.primaryHex)
         let dot = CALayer()
-        let size: CGFloat = 8.0
+        let size: CGFloat = 5.5
         dot.bounds = CGRect(x: 0, y: 0, width: size, height: size)
         dot.position = localPoint
         dot.cornerRadius = size / 2.0
-        dot.backgroundColor = color.withAlphaComponent(0.70).cgColor
+        dot.backgroundColor = color.withAlphaComponent(0.45).cgColor
         dot.opacity = 0.0
         fxLayer.addSublayer(dot)
 
         let opacity = CAKeyframeAnimation(keyPath: "opacity")
-        opacity.values = [0.75, 0.0]; opacity.keyTimes = [0.0, 1.0]
-        opacity.duration = 0.30
+        opacity.values = [0.55, 0.0]; opacity.keyTimes = [0.0, 1.0]
+        opacity.duration = 0.24
         opacity.isRemovedOnCompletion = true
 
         CATransaction.begin()

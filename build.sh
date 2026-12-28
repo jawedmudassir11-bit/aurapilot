@@ -6,7 +6,7 @@ APP_BUNDLE="$ROOT_DIR/AuraPilot.app"
 MACOS_DIR="$APP_BUNDLE/Contents/MacOS"
 RES_DIR="$APP_BUNDLE/Contents/Resources"
 
-echo "[1/4] Preparing AuraPilot.app bundle (v2.0 Studio)..."
+echo "[1/4] Preparing AuraPilot.app bundle (v4.0 Liquid Glass)..."
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 cp "$ROOT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"

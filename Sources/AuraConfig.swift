@@ -10,12 +10,12 @@ struct AuraThemePreset: Identifiable, Codable, Equatable {
     let accentHex: String
 
     static let presets: [AuraThemePreset] = [
-        AuraThemePreset(id: "electric_blue", name: "Electric Blue", primaryHex: "#00D9FF", secondaryHex: "#0A84FF", accentHex: "#2563EB"),
-        AuraThemePreset(id: "cyber_cyan", name: "Cyber Cyan", primaryHex: "#00FFF0", secondaryHex: "#06B6D4", accentHex: "#0EA5E9"),
-        AuraThemePreset(id: "aurora_violet", name: "Aurora Violet", primaryHex: "#C084FC", secondaryHex: "#6366F1", accentHex: "#3B82F6"),
-        AuraThemePreset(id: "stealth_emerald", name: "Stealth Emerald", primaryHex: "#34D399", secondaryHex: "#10B981", accentHex: "#059669"),
-        AuraThemePreset(id: "solar_amber", name: "Solar Amber", primaryHex: "#FDE047", secondaryHex: "#F59E0B", accentHex: "#EA580C"),
-        AuraThemePreset(id: "crimson_turbo", name: "Crimson Turbo", primaryHex: "#FB7185", secondaryHex: "#EF4444", accentHex: "#F97316")
+        AuraThemePreset(id: "liquid_blue", name: "Liquid Blue", primaryHex: "#4DA3FF", secondaryHex: "#0A84FF", accentHex: "#D8EEFF"),
+        AuraThemePreset(id: "frost_white", name: "Frost Glass", primaryHex: "#E5EEF9", secondaryHex: "#94B8E8", accentHex: "#FFFFFF"),
+        AuraThemePreset(id: "soft_indigo", name: "Soft Indigo", primaryHex: "#818CF8", secondaryHex: "#5E5CE6", accentHex: "#C7D2FE"),
+        AuraThemePreset(id: "sage_mint", name: "Sage Mint", primaryHex: "#6EE7B7", secondaryHex: "#34C759", accentHex: "#D1FAE5"),
+        AuraThemePreset(id: "warm_amber", name: "Warm Amber", primaryHex: "#FCD34D", secondaryHex: "#FF9F0A", accentHex: "#FEF3C7"),
+        AuraThemePreset(id: "muted_rose", name: "Muted Rose", primaryHex: "#FDA4AF", secondaryHex: "#FF453A", accentHex: "#FFE4E6")
     ]
 }
 
@@ -37,15 +37,15 @@ struct WorkflowMacro: Identifiable, Codable, Equatable {
 }
 
 struct PersistedConfig: Codable {
-    var themeID: String = "electric_blue"
-    var primaryHex: String = "#00D9FF"
+    var themeID: String = "liquid_blue"
+    var primaryHex: String = "#4DA3FF"
     var secondaryHex: String = "#0A84FF"
-    var accentHex: String = "#2563EB"
-    var glowIntensity: Double = 1.0
-    var borderThickness: Double = 5.0
-    var edgeGlowDepth: Double = 46.0
-    var orbitSpeed: Double = 4.5
-    var cornerRadius: Double = 12.0
+    var accentHex: String = "#D8EEFF"
+    var glowIntensity: Double = 0.88
+    var borderThickness: Double = 3.0
+    var edgeGlowDepth: Double = 34.0
+    var orbitSpeed: Double = 5.5
+    var cornerRadius: Double = 26.0
     var holdSeconds: Double = 2.0
     var showBadge: Bool = true
     var showTrail: Bool = true
@@ -100,15 +100,15 @@ extension NSColor {
 final class AuraConfig: ObservableObject {
     static let shared = AuraConfig()
 
-    @Published var themeID: String = "electric_blue"
-    @Published var primaryHex: String = "#00D9FF"
+    @Published var themeID: String = "liquid_blue"
+    @Published var primaryHex: String = "#4DA3FF"
     @Published var secondaryHex: String = "#0A84FF"
-    @Published var accentHex: String = "#2563EB"
-    @Published var glowIntensity: Double = 1.0
-    @Published var borderThickness: Double = 5.0
-    @Published var edgeGlowDepth: Double = 46.0
-    @Published var orbitSpeed: Double = 4.5
-    @Published var cornerRadius: Double = 12.0
+    @Published var accentHex: String = "#D8EEFF"
+    @Published var glowIntensity: Double = 0.88
+    @Published var borderThickness: Double = 3.0
+    @Published var edgeGlowDepth: Double = 34.0
+    @Published var orbitSpeed: Double = 5.5
+    @Published var cornerRadius: Double = 26.0
     @Published var holdSeconds: Double = 2.0
     @Published var showBadge: Bool = true
     @Published var showTrail: Bool = true
@@ -269,9 +269,19 @@ final class AuraConfig: ObservableObject {
 
     func applyUpdates(_ dict: [String: Any]) {
         DispatchQueue.main.async {
-            if let pid = dict["themeID"] as? String,
-               let preset = AuraThemePreset.presets.first(where: { $0.id == pid }) {
-                self.applyPreset(preset)
+            if let pid = dict["themeID"] as? String {
+                let alias: [String: String] = [
+                    "electric_blue": "liquid_blue",
+                    "cyber_cyan": "frost_white",
+                    "aurora_violet": "soft_indigo",
+                    "stealth_emerald": "sage_mint",
+                    "solar_amber": "warm_amber",
+                    "crimson_turbo": "muted_rose"
+                ]
+                let mapped = alias[pid] ?? pid
+                if let preset = AuraThemePreset.presets.first(where: { $0.id == mapped }) {
+                    self.applyPreset(preset)
+                }
             }
             if let v = dict["primaryHex"] as? String { self.primaryHex = v; self.themeID = "custom" }
             if let v = dict["secondaryHex"] as? String { self.secondaryHex = v; self.themeID = "custom" }

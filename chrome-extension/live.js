@@ -2,12 +2,12 @@
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
 // playback + direct real-time AuraPilot macOS function calling (zero chat screenshot spam!).
 
-const SYSTEM_INSTRUCTION = `You are AuraPilot Live, a fast, helpful real-time voice and screen-control assistant connected directly to the user's Mac via live video streaming and AuraPilot tools.
-- You ARE receiving a continuous live video stream of the user's screen right now. Answer directly about what is visibly happening on screen; never ask the user to upload a screenshot.
+const SYSTEM_INSTRUCTION = `You are AuraPilot Live, a precision real-time voice and screen-control assistant connected directly to the user's Mac or Windows desktop via live video streaming and AuraPilot tools.
+- You ARE receiving a continuous live video stream of the user's screen right now with a labeled **10x10 Precision Grid** (columns **A–J** = 0.05..0.95, rows **1–10** = 0.05..0.95).
+- PRECISION CLICKING PROTOCOL: Before clicking small buttons, icons, links, or form inputs, call \`zoom_crop(nx, ny)\` to inspect a **3× magnified reticle crop** centered on your target coordinates! If the crosshair is slightly off, adjust \`nx/ny\` and then click with the exact verified coordinates.
+- You can pass \`nx, ny\` (0..1), \`gridCell\` ("E5"), or \`gridX, gridY\` (0..100). Always preserve the current displayId automatically.
 - Keep spoken replies concise, natural, and direct.
-- When the user asks you to act on their Mac (open apps, click, type, scroll, shortcut, game movement, toggle Aura), immediately call the matching AuraPilot tool.
-- Use normalized coordinates (nx, ny in 0..1) for click/move/drag based on the live video frame.
-- Prefer reflex for instant simple actions (walk, jump, copy, paste, undo, save, new tab, close tab, aura on/off, blue/purple theme, scroll up/down).`;
+- Prefer \`reflex\` for instant simple actions (copy, paste, undo, save, new tab, close tab, aura on/off, scroll up/down).`;
 
 const TOOL_DECLARATIONS = [
   {
@@ -20,17 +20,30 @@ const TOOL_DECLARATIONS = [
     }
   },
   {
+    name: "zoom_crop",
+    description: "Precision Look-Verify-Click tool: captures a 3x magnified reticle crop centered around (nx, ny) so you can verify exact button/icon alignment before clicking!",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        nx: { type: "NUMBER", description: "Target horizontal normalized coordinate 0..1." },
+        ny: { type: "NUMBER", description: "Target vertical normalized coordinate 0..1." },
+        cropFraction: { type: "NUMBER", description: "Fraction of screen width to zoom (default 0.22)." }
+      },
+      required: ["nx", "ny"]
+    }
+  },
+  {
     name: "click",
-    description: "Click on the live Mac screen using normalized coordinates (0..1).",
+    description: "Click precisely on the live desktop screen using nx/ny (0..1) OR gridCell ('A1'..'J10'). Call zoom_crop first for small targets!",
     parameters: {
       type: "OBJECT",
       properties: {
         nx: { type: "NUMBER", description: "Horizontal normalized position 0..1." },
         ny: { type: "NUMBER", description: "Vertical normalized position 0..1." },
+        gridCell: { type: "STRING", description: "Optional 10x10 grid cell label like E5." },
         button: { type: "STRING", description: "left or right (default left)." },
         clicks: { type: "INTEGER", description: "1 for single click, 2 for double click." }
-      },
-      required: ["nx", "ny"]
+      }
     }
   },
   {
@@ -355,12 +368,15 @@ async function previewPump() {
       const { maxWidth, quality } = getQualParams();
       const did = $("displaySel").value;
       const inc = $("overlayChk").checked ? "true" : "false";
-      const qs = `/frame.jpg?maxWidth=${maxWidth}&quality=${quality}&includeOverlay=${inc}${did ? `&displayId=${did}` : ""}`;
+      const grid = $("gridChk") && $("gridChk").checked ? "1" : "0";
+      const qs = `/frame.jpg?maxWidth=${maxWidth}&quality=${quality}&includeOverlay=${inc}&grid=${grid}${did ? `&displayId=${did}` : ""}`;
       const res = await fetch(apBase() + qs, {
         headers: { Authorization: `Bearer ${apCfg.token.trim()}` },
         cache: "no-store"
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const hdrDid = res.headers.get("X-AuraPilot-Display-Id");
+      if (hdrDid) apCfg.lastDisplayId = Number(hdrDid);
       const blob = await res.blob();
       latestBlob = blob;
       const nextUrl = URL.createObjectURL(blob);
@@ -419,21 +435,21 @@ sImg.onmouseup = (e) => {
   showRipple(e);
   const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
   if (dist > 14) {
-    apFetch("POST", "/api/drag", { from: { nx: downPt.nx, ny: downPt.ny }, to: { nx, ny }, duration: 0.35 }).catch(() => {});
+    apFetch("POST", "/api/drag", { from: { nx: downPt.nx, ny: downPt.ny, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }, to: { nx, ny, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }, duration: 0.35 }).catch(() => {});
   } else {
-    apFetch("POST", "/api/click", { nx, ny, button: "left", clicks: 1 }).catch(() => {});
+    apFetch("POST", "/api/click", { nx, ny, button: "left", clicks: 1, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
   }
   downPt = null;
 };
 sImg.ondblclick = (e) => {
   const r = sImg.getBoundingClientRect();
-  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2 }).catch(() => {});
+  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
 };
 sImg.oncontextmenu = (e) => {
   e.preventDefault();
   showRipple(e);
   const r = sImg.getBoundingClientRect();
-  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "right", clicks: 1 }).catch(() => {});
+  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "right", clicks: 1, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
 };
 sImg.onwheel = (e) => {
   e.preventDefault();
@@ -600,9 +616,18 @@ async function executeAuraTool(name, args = {}) {
   let res;
   switch (name) {
     case "reflex": res = await apFetch("POST", "/api/reflex", { command: String(args.command || "") }); break;
-    case "click": res = await apFetch("POST", "/api/click", { nx: args.nx, ny: args.ny, button: args.button || "left", clicks: args.clicks || 1 }); break;
-    case "move": res = await apFetch("POST", "/api/move", { nx: args.nx, ny: args.ny, duration: args.duration ?? 0.25 }); break;
-    case "drag": res = await apFetch("POST", "/api/drag", { from: { nx: args.from_nx, ny: args.from_ny }, to: { nx: args.to_nx, ny: args.to_ny }, duration: args.duration ?? 0.35 }); break;
+    case "zoom_crop": {
+      const z = await apFetch("POST", "/api/zoom_crop", { nx: args.nx, ny: args.ny, cropFraction: args.cropFraction ?? 0.22, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined });
+      if (z.imageBase64 && ws && ws.readyState === WebSocket.OPEN) {
+        // Send the 3x magnified reticle crop straight into the live video stream so Gemini inspects it immediately!
+        ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: "image/jpeg", data: z.imageBase64 } } }));
+      }
+      res = { ok: true, displayID: z.displayID, x: z.x, y: z.y, cropBoundsNx: z.cropBoundsNx, note: "3x magnified reticle crop sent directly into video stream. Verify alignment and click exact nx, ny!" };
+      break;
+    }
+    case "click": res = await apFetch("POST", "/api/click", { nx: args.nx, ny: args.ny, gridCell: args.gridCell, button: args.button || "left", clicks: args.clicks || 1, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }); break;
+    case "move": res = await apFetch("POST", "/api/move", { nx: args.nx, ny: args.ny, duration: args.duration ?? 0.22, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }); break;
+    case "drag": res = await apFetch("POST", "/api/drag", { from: { nx: args.from_nx, ny: args.from_ny, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }, to: { nx: args.to_nx, ny: args.to_ny, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }, duration: args.duration ?? 0.35 }); break;
     case "scroll": res = await apFetch("POST", "/api/scroll", { dx: args.dx || 0, dy: args.dy || -240, steps: 2 }); break;
     case "type_text": res = await apFetch("POST", "/api/type", { text: String(args.text || ""), delayMs: args.delayMs ?? 14 }); break;
     case "press_key": res = await apFetch("POST", "/api/key", { key: String(args.key || ""), modifiers: args.modifiers || [] }); break;

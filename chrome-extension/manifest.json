@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "AuraPilot Bridge — Universal AI Computer Control",
+  "name": "AuraPilot Bridge — Liquid Glass Computer Control",
   "short_name": "AuraPilot",
-  "version": "1.6.0",
-  "description": "Universal AI-to-desktop bridge for AuraPilot: includes a real-time Gemini Live 1 video+voice streaming console, interactive Live Viewport, Vision Hub Switcher, dynamic app launcher, and reliable FIFO control for Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, and AI Studio.",
+  "version": "2.0.0",
+  "description": "Zero-API universal macOS & Windows desktop control bridge with Liquid Glass UI, 10x10 Precision Grid clicking, 3x Zoom-Verify, Live Viewport, local Macro Recorder, and optional live stream console.",
   "permissions": [
     "storage",
     "activeTab",
@@ -15,7 +15,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "AuraPilot Bridge",
+    "default_title": "AuraPilot",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

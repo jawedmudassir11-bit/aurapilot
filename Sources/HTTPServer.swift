@@ -119,7 +119,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "AuraPilot", "version": "2.0.0", "port": Int(AppState.shared.port)])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "AuraPilot", "version": "4.0.0", "platform": "macos", "port": Int(AppState.shared.port)])
             return
         }
 
@@ -145,11 +145,19 @@ final class HTTPServer {
                 let maxW = Int(query["maxWidth"] ?? "1280") ?? 1280
                 let q = Double(query["quality"] ?? "0.70") ?? 0.70
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
+                let drawGrid = (query["grid"] ?? "0") == "1" || (query["grid"] ?? "false") == "true"
                 let dID = query["displayId"].flatMap { UInt32($0) }
-                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID) { [weak self] res in
+                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid) { [weak self] res in
                     switch res {
-                    case .success(let (data, _)):
-                        self?.sendResponse(conn: conn, status: "200 OK", contentType: fmt == "png" ? "image/png" : "image/jpeg", body: data)
+                    case .success(let (data, meta)):
+                        let extra: [String: String] = [
+                            "X-AuraPilot-Display-Id": "\(meta.displayID)",
+                            "X-AuraPilot-Bounds": "\(Int(meta.bounds.origin.x)),\(Int(meta.bounds.origin.y)),\(Int(meta.bounds.width)),\(Int(meta.bounds.height))",
+                            "X-AuraPilot-Width": "\(meta.imageWidth)",
+                            "X-AuraPilot-Height": "\(meta.imageHeight)",
+                            "X-AuraPilot-Diff": "\(meta.frameDiffPct)"
+                        ]
+                        self?.sendResponse(conn: conn, status: "200 OK", contentType: fmt == "png" ? "image/png" : "image/jpeg", body: data, extraHeaders: extra)
                     case .failure(let err):
                         self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": err.localizedDescription])
                     }
@@ -186,8 +194,9 @@ final class HTTPServer {
                 let maxW = Int(query["maxWidth"] ?? "1280") ?? 1280
                 let q = Double(query["quality"] ?? "0.70") ?? 0.70
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
+                let drawGrid = (query["grid"] ?? "0") == "1" || (query["grid"] ?? "false") == "true"
                 let dID = query["displayId"].flatMap { UInt32($0) }
-                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID) { [weak self] res in
+                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid) { [weak self] res in
                     switch res {
                     case .success(let (data, meta)):
                         let cursor = InputController.shared.currentCursor()
@@ -263,14 +272,35 @@ final class HTTPServer {
 
             case "/api/click":
                 var pt: CGPoint? = nil
-                if json["x"] != nil || json["nx"] != nil || json["imgX"] != nil {
+                if json["x"] != nil || json["nx"] != nil || json["imgX"] != nil || json["gridX"] != nil || json["gridCell"] != nil {
                     pt = try InputController.shared.resolvePoint(from: json)
                 }
                 let button = (json["button"] as? String) ?? "left"
                 let clicks = (json["clicks"] as? Int) ?? 1
-                try InputController.shared.click(at: pt, button: button, clicks: clicks, moveDuration: num(json["moveDuration"]) ?? 0.25)
+                let precision = (json["precision"] as? Bool) ?? true
+                try InputController.shared.click(at: pt, button: button, clicks: clicks, moveDuration: num(json["moveDuration"]) ?? 0.22, precision: precision)
                 let finalPt = pt ?? InputController.shared.currentCursor()
-                sendJSON(conn: conn, obj: ["ok": true, "x": finalPt.x, "y": finalPt.y, "button": button, "clicks": clicks])
+                sendJSON(conn: conn, obj: ["ok": true, "x": finalPt.x, "y": finalPt.y, "button": button, "clicks": clicks, "precision": precision])
+
+            case "/api/zoom_crop":
+                guard let nx = num(json["nx"]), let ny = num(json["ny"]) else {
+                    throw InputError.invalidParameter("Provide 'nx' and 'ny' (0..1).")
+                }
+                let dID = (json["displayId"] as? Int).map { CGDirectDisplayID($0) } ?? (json["displayId"] as? String).flatMap { UInt32($0) }
+                let cropFraction = num(json["cropFraction"]) ?? 0.22
+                ScreenCapturer.shared.captureZoomCrop(nx: nx, ny: ny, displayID: dID, cropFraction: cropFraction) { [weak self] res in
+                    switch res {
+                    case .success(let (jpeg, info)):
+                        var out = info
+                        out["ok"] = true
+                        out["format"] = "jpeg"
+                        out["imageBase64"] = jpeg.base64EncodedString()
+                        self?.sendJSON(conn: conn, obj: out)
+                    case .failure(let err):
+                        self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": err.localizedDescription])
+                    }
+                }
+                return
 
             case "/api/drag":
                 guard let fromDict = json["from"] as? [String: Any],
@@ -452,7 +482,7 @@ final class HTTPServer {
                     }
                     if target == "screen" || target == "both" {
                         Permissions.requestScreenRecordingPrompt()
-                        if target == "screen" { Permissions.openScreenRecordingSettings() }
+                        Permissions.openScreenRecordingSettings()
                     }
                     if target == "voice" {
                         AudioAndVoiceEngine.shared.requestVoicePermissions()
@@ -525,8 +555,12 @@ final class HTTPServer {
         sendResponse(conn: conn, status: status, contentType: "application/json; charset=utf-8", body: data)
     }
 
-    private func sendResponse(conn: NWConnection, status: String, contentType: String, body: Data) {
-        let headers = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+    private func sendResponse(conn: NWConnection, status: String, contentType: String, body: Data, extraHeaders: [String: String] = [:]) {
+        var headers = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\n"
+        for (k, v) in extraHeaders {
+            headers += "\(k): \(v)\r\n"
+        }
+        headers += "Connection: close\r\n\r\n"
         var full = Data(headers.utf8)
         full.append(body)
         conn.send(content: full, completion: .contentProcessed { _ in conn.cancel() })

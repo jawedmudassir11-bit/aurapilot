@@ -1,19 +1,18 @@
-// AuraPilot Bridge v1.6.0 — Universal AI Web Content Script + Interactive Live Viewport
-// Works on Gemini, AI Studio, ChatGPT, Claude, Grok, DeepSeek, and Perplexity.
+// AuraPilot Bridge v2.0.0 — Liquid Glass Content Script (Zero-API Default + Precision Grid Grounding)
+// Works on Gemini, AI Studio, ChatGPT, Claude, Grok, DeepSeek, and Perplexity (macOS & Windows).
 
 (() => {
   const HOST = location.hostname;
   const processed = new WeakSet();
   const pendingTimers = new WeakMap();
-  let cfg = { autoRun: true, autoSendResult: true, showDock: true, liveFPS: 2, enabledSites: {} };
+  let cfg = { autoRun: true, autoSendResult: true, showDock: true, precisionGrid: true, liveFPS: 2, enabledSites: {} };
   let toolPrompt = "";
   let dockEl = null;
   let livePanelEl = null;
   let liveTimer = null;
-  let liveInFlight = false;
+  let lastLiveDisplayId = null;
   let batchResults = [];
   let batchFlushTimer = null;
-  let lastLiveMeta = null;
   let lastWatchSentAt = 0;
   let watchTimer = null;
   let watchBusy = false;
@@ -64,6 +63,12 @@
     return null;
   }
 
+  function getChatDraftText() {
+    const el = findChatInput();
+    if (!el) return "";
+    return (el.tagName === "TEXTAREA" || el.tagName === "INPUT" ? el.value : el.textContent || "").trim();
+  }
+
   function insertTextIntoChat(text, autoSubmit = false) {
     const input = findChatInput();
     if (!input) {
@@ -90,11 +95,11 @@
     return true;
   }
 
-  function attachImageToChat(base64Jpeg) {
+  function attachImageToChat(base64Jpeg, fileName = "aurapilot-grid.jpg") {
     const byteStr = atob(base64Jpeg);
     const arr = new Uint8Array(byteStr.length);
     for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
-    const file = new File([arr], "aurapilot-live.jpg", { type: "image/jpeg" });
+    const file = new File([arr], fileName, { type: "image/jpeg" });
     const dt = new DataTransfer();
     dt.items.add(file);
 
@@ -119,17 +124,30 @@
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
       <span class="ap-title">AuraPilot</span>
-      <button id="ap-stream" class="ap-auto-on" title="Open Real-Time Gemini Live 1 Video+Voice Stream (no screenshot spam)">Stream</button>
-      <button id="ap-live" title="Toggle interactive Live Viewport (Alt+L)">Live</button>
-      <button id="ap-watch" title="Motion-triggered Watch Live: auto-sends frame when screen changes">Watch</button>
-      <button id="ap-tools" title="Paste tool prompt into chat (Alt+A)">Tools</button>
-      <button id="ap-snap" title="Attach live screenshot to chat">Snap</button>
-      <button id="ap-auto" title="Toggle Auto-Run for new AI tool blocks">Auto ON</button>
-      <button id="ap-stop" class="ap-stop" title="Emergency Stop (⌃⌥⌘⎋)">Stop</button>
+      <button id="ap-grid" title="Toggle 10x10 Precision Grid on snaps & screenshots">Grid</button>
+      <button id="ap-live" title="Toggle Liquid Glass Live Viewport (Alt+L)">Live</button>
+      <button id="ap-watch" title="Motion-triggered Watch Live (draft-safe)">Watch</button>
+      <button id="ap-tools" title="Paste Zero-API Precision Tool Prompt (Alt+A)">Prompt</button>
+      <button id="ap-snap" title="Attach precision grid frame to chat">Snap</button>
+      <button id="ap-auto" title="Toggle Auto-Run for AI action blocks">Auto</button>
+      <button id="ap-stop" class="ap-stop" title="Emergency Stop">Stop</button>
     `;
     document.body.appendChild(dockEl);
 
-    dockEl.querySelector("#ap-stream").onclick = () => send({ type: "OPEN_LIVE_STREAM" });
+    const gridBtn = dockEl.querySelector("#ap-grid");
+    const syncGridBtn = () => {
+      const on = cfg.precisionGrid !== false;
+      gridBtn.textContent = on ? "Grid ON" : "Grid";
+      gridBtn.className = on ? "ap-auto-on" : "";
+    };
+    syncGridBtn();
+    gridBtn.onclick = async () => {
+      cfg.precisionGrid = !(cfg.precisionGrid !== false);
+      await send({ type: "SAVE_CONFIG", payload: { precisionGrid: cfg.precisionGrid } });
+      syncGridBtn();
+      updateDockStatus(cfg.precisionGrid ? "Precision Grid ON" : "Grid OFF", true);
+    };
+
     dockEl.querySelector("#ap-live").onclick = () => toggleLivePanel();
 
     const watchBtn = dockEl.querySelector("#ap-watch");
@@ -143,7 +161,7 @@
       await send({ type: "SAVE_CONFIG", payload: { watchLive: cfg.watchLive } });
       syncWatchBtn();
       syncWatchLoop();
-      updateDockStatus(cfg.watchLive ? `Watch Live ON (≥${cfg.watchThreshold || 8}%)` : "Watch Live OFF", true);
+      updateDockStatus(cfg.watchLive ? `Watch ON (≥${cfg.watchThreshold || 8}%)` : "Watch OFF", true);
     };
 
     dockEl.querySelector("#ap-tools").onclick = async () => {
@@ -152,18 +170,20 @@
         toolPrompt = res.prompt || "";
       }
       if (insertTextIntoChat(toolPrompt, false)) {
-        updateDockStatus("Tools pasted — hit Send!", true);
+        updateDockStatus("Prompt pasted", true);
       }
     };
 
     dockEl.querySelector("#ap-snap").onclick = async () => {
       updateDockStatus("Capturing…", true);
-      const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.72 });
+      const useGrid = cfg.precisionGrid !== false;
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.72, grid: useGrid });
       if (!res.ok) {
         updateDockStatus("Snap failed", false, true);
         return;
       }
-      const attached = attachImageToChat(res.result.imageBase64);
+      if (res.displayId) lastLiveDisplayId = res.displayId;
+      const attached = attachImageToChat(res.result.imageBase64, useGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
       updateDockStatus(attached ? `Snap attached (${res.latencyMs}ms)` : "Snap ready", true);
     };
 
@@ -186,13 +206,13 @@
         stopBtn.dataset.paused = "0";
         stopBtn.textContent = "Stop";
         stopBtn.className = "ap-stop";
-        updateDockStatus("RESUMED", true);
+        updateDockStatus("Resumed", true);
       } else {
         await send({ type: "EMERGENCY_STOP" });
         stopBtn.dataset.paused = "1";
         stopBtn.textContent = "Resume";
         stopBtn.className = "ap-auto-on";
-        updateDockStatus("PAUSED", false, true);
+        updateDockStatus("Paused", false, true);
       }
     };
 
@@ -202,7 +222,7 @@
   function toggleLivePanel(forceOpen = null) {
     const shouldOpen = forceOpen !== null ? forceOpen : !livePanelEl;
     if (!shouldOpen) {
-      if (liveTimer) { clearTimeout(liveTimer); clearInterval(liveTimer); liveTimer = null; }
+      if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
       livePanelEl?.remove();
       livePanelEl = null;
       return;
@@ -213,25 +233,23 @@
     livePanelEl.id = "aurapilot-live-panel";
     livePanelEl.innerHTML = `
       <div class="ap-lp-header" id="ap-lp-drag">
-        <div class="ap-lp-meta">
-          <span>●</span>
-          <span id="ap-lp-title">AuraPilot Live Viewport</span>
-        </div>
+        <div class="ap-lp-meta"><span>AuraPilot Live Viewport</span></div>
         <div class="ap-lp-hdr-btns">
-          <button id="ap-lp-size" title="Resize panel (S / M / L)">M</button>
-          <button id="ap-lp-send-snap" class="ap-btn-primary" title="Send current live frame to AI chat">Snap → AI</button>
+          <button id="ap-lp-grid" title="Toggle 10x10 Precision Grid">Grid</button>
+          <button id="ap-lp-size" title="Resize (S / M / L)">M</button>
+          <button id="ap-lp-send-snap" class="ap-btn-primary" title="Attach frame to AI chat">Snap → AI</button>
           <button id="ap-lp-close" title="Close">✕</button>
         </div>
       </div>
       <div class="ap-lp-screen" id="ap-lp-screen">
-        <div class="ap-lp-placeholder" id="ap-lp-empty">Connecting to live screen feed…</div>
+        <div class="ap-lp-placeholder" id="ap-lp-empty">Connecting to desktop feed…</div>
         <img id="ap-lp-img" alt="" style="display:none;" />
         <div class="ap-lp-badge" id="ap-lp-badge">Connecting…</div>
       </div>
       <div class="ap-lp-controls">
         <div class="ap-lp-row">
-          <input id="ap-lp-type" type="text" placeholder="Type on Mac or run reflex… (Enter)" />
-          <button id="ap-lp-send-type" class="ap-btn-primary">Send</button>
+          <input id="ap-lp-type" type="text" placeholder="Type on desktop or run local reflex…" />
+          <button id="ap-lp-send-type" class="ap-btn-primary">Type</button>
           <button id="ap-lp-reflex">Reflex</button>
         </div>
         <div class="ap-lp-row">
@@ -239,7 +257,6 @@
           <button data-key="return">Enter</button>
           <button data-key="space">Space</button>
           <button data-key="tab">Tab</button>
-          <button data-key="space" data-mods="cmd">⌘Space</button>
           <button data-key="w">W</button>
           <button data-key="a">A</button>
           <button data-key="s">S</button>
@@ -247,30 +264,22 @@
         </div>
         <div class="ap-lp-row">
           <select id="ap-lp-display" title="Choose display"><option value="">Main Display</option></select>
-          <select id="ap-lp-fps" title="Live speed" style="max-width:96px;">
+          <select id="ap-lp-fps" title="Speed" style="max-width:96px;">
             <option value="120">Fast ~8fps</option>
-            <option value="250" selected>Smooth ~4fps</option>
+            <option value="240" selected>Smooth ~4fps</option>
             <option value="650">Eco ~1.5fps</option>
           </select>
         </div>
         <div class="ap-lp-row">
-          <select id="ap-lp-app">
-            <option value="Safari">Safari</option>
-            <option value="Notes">Notes</option>
-            <option value="Journal">Journal</option>
-            <option value="Terminal">Terminal</option>
-            <option value="Activity Monitor">Activity Monitor</option>
-            <option value="Finder">Finder</option>
-          </select>
-          <button id="ap-lp-open-app">Focus / Open</button>
-          <button id="ap-lp-glow">Aura</button>
+          <select id="ap-lp-app"><option value="Safari">Safari</option><option value="Notes">Notes</option><option value="Finder">Finder</option></select>
+          <button id="ap-lp-open-app">Open</button>
+          <button id="ap-lp-glow">Glass Ring</button>
           <button id="ap-lp-stop" class="ap-stop">Stop</button>
         </div>
       </div>
     `;
     document.body.appendChild(livePanelEl);
 
-    // Draggable header
     const hdr = livePanelEl.querySelector("#ap-lp-drag");
     let dragging = false, ox = 0, oy = 0;
     hdr.onmousedown = (e) => {
@@ -288,6 +297,14 @@
     });
     window.addEventListener("mouseup", () => { dragging = false; });
 
+    let panelGrid = cfg.precisionGrid !== false;
+    const gBtn = livePanelEl.querySelector("#ap-lp-grid");
+    gBtn.className = panelGrid ? "ap-btn-primary" : "";
+    gBtn.onclick = () => {
+      panelGrid = !panelGrid;
+      gBtn.className = panelGrid ? "ap-btn-primary" : "";
+    };
+
     livePanelEl.querySelector("#ap-lp-close").onclick = () => toggleLivePanel(false);
     livePanelEl.querySelector("#ap-lp-stop").onclick = () => send({ type: "EMERGENCY_STOP" });
     livePanelEl.querySelector("#ap-lp-glow").onclick = async () => {
@@ -295,14 +312,13 @@
       await send({ type: "EXECUTE", command: { tool: "glow", on: !h.status?.glowActive } });
     };
     livePanelEl.querySelector("#ap-lp-open-app").onclick = () => {
-      const name = livePanelEl.querySelector("#ap-lp-app").value;
-      send({ type: "EXECUTE", command: { tool: "open_app", name } });
+      send({ type: "EXECUTE", command: { tool: "open_app", name: livePanelEl.querySelector("#ap-lp-app").value } });
     };
     livePanelEl.querySelector("#ap-lp-send-snap").onclick = async () => {
-      const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.75 });
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.72, grid: panelGrid, displayId: lastLiveDisplayId });
       if (res.ok && res.result?.imageBase64) {
-        attachImageToChat(res.result.imageBase64);
-        updateDockStatus("Live frame attached to AI!", true);
+        attachImageToChat(res.result.imageBase64, panelGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
+        updateDockStatus("Frame attached", true);
       }
     };
 
@@ -322,16 +338,12 @@
     };
     typeInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); doType(); } };
 
-    // Quick keys row
     for (const btn of livePanelEl.querySelectorAll("[data-key]")) {
       btn.onclick = () => {
-        const key = btn.getAttribute("data-key");
-        const mods = (btn.getAttribute("data-mods") || "").split(",").filter(Boolean);
-        send({ type: "EXECUTE", command: { tool: "key", key, modifiers: mods } });
+        send({ type: "EXECUTE", command: { tool: "key", key: btn.getAttribute("data-key"), modifiers: [] } });
       };
     }
 
-    // Panel resize toggle (S / M / L)
     const sizes = [{ label: "S", w: 360 }, { label: "M", w: 480 }, { label: "L", w: 680 }];
     let sizeIdx = 1;
     livePanelEl.style.width = `${sizes[sizeIdx].w}px`;
@@ -341,7 +353,6 @@
       if (livePanelEl) livePanelEl.style.width = `${sizes[sizeIdx].w}px`;
     };
 
-    // Visual click ripple inside viewport + click / double-click / drag / right-click / scroll
     const screenBox = livePanelEl.querySelector("#ap-lp-screen");
     const img = livePanelEl.querySelector("#ap-lp-img");
     const emptyEl = livePanelEl.querySelector("#ap-lp-empty");
@@ -353,7 +364,7 @@
       dot.style.left = `${e.clientX - box.left}px`;
       dot.style.top = `${e.clientY - box.top}px`;
       screenBox.appendChild(dot);
-      setTimeout(() => dot.remove(), 450);
+      setTimeout(() => dot.remove(), 400);
     };
     let downPt = null;
     img.onmousedown = (e) => {
@@ -369,43 +380,42 @@
       const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
       showLocalRipple(e);
       if (dist > 14) {
-        send({ type: "EXECUTE", command: { tool: "drag", from: { nx: downPt.nx, ny: downPt.ny }, to: { nx: upNx, ny: upNy }, duration: 0.35 } });
+        send({ type: "EXECUTE", command: { tool: "drag", from: { nx: downPt.nx, ny: downPt.ny, displayId: lastLiveDisplayId }, to: { nx: upNx, ny: upNy, displayId: lastLiveDisplayId }, duration: 0.35 } });
       } else {
-        send({ type: "EXECUTE", command: { tool: "click", nx: upNx, ny: upNy, button: "left", clicks: 1 } });
+        send({ type: "EXECUTE", command: { tool: "click", nx: upNx, ny: upNy, button: "left", clicks: 1, displayId: lastLiveDisplayId } });
       }
       downPt = null;
     };
     img.ondblclick = (e) => {
       const r = img.getBoundingClientRect();
-      send({ type: "EXECUTE", command: { tool: "click", nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2 } });
+      send({ type: "EXECUTE", command: { tool: "click", nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2, displayId: lastLiveDisplayId } });
     };
     img.oncontextmenu = (e) => {
       e.preventDefault();
       showLocalRipple(e);
       const r = img.getBoundingClientRect();
-      send({ type: "EXECUTE", command: { tool: "click", nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), button: "right", clicks: 1 } });
+      send({ type: "EXECUTE", command: { tool: "click", nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), button: "right", clicks: 1, displayId: lastLiveDisplayId } });
     };
     img.onwheel = (e) => {
       e.preventDefault();
-      send({ type: "EXECUTE", command: { tool: "scroll", dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2 } });
+      send({ type: "EXECUTE", command: { tool: "scroll", dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2, displayId: lastLiveDisplayId } });
     };
 
-    // Populate connected displays + running apps
     send({ type: "HEALTH" }).then((h) => {
       if (!livePanelEl || !h.status?.displays) return;
       const dsel = livePanelEl.querySelector("#ap-lp-display");
       dsel.innerHTML = h.status.displays.map((d, i) =>
         `<option value="${d.id}">${d.isMain ? "Main" : `Ext ${i}`} · ${d.width}×${d.height}</option>`
       ).join("");
+      lastLiveDisplayId = h.status.displays[0].id;
     });
     send({ type: "EXECUTE", command: { tool: "apps" } }).then((res) => {
       if (!livePanelEl || !res.ok || !Array.isArray(res.result?.apps)) return;
       const sel = livePanelEl.querySelector("#ap-lp-app");
-      const names = [...new Set([...res.result.apps.map((a) => a.name), "Safari", "Notes", "Journal", "Terminal", "Finder"])].sort();
+      const names = [...new Set([...res.result.apps.map((a) => a.name), "Safari", "Notes", "Finder"])].sort();
       sel.innerHTML = names.map((n) => `<option value="${n.replace(/"/g, "&quot;")}">${n}</option>`).join("");
     });
 
-    // Zero-flicker double-buffered adaptive frame loop (no overlapping requests!)
     let fpsSamples = [];
     let loopStopped = false;
     const origRemove = livePanelEl.remove.bind(livePanelEl);
@@ -414,12 +424,13 @@
     const pump = async () => {
       if (loopStopped || !livePanelEl || contextDead) return;
       const did = livePanelEl.querySelector("#ap-lp-display")?.value || undefined;
-      const delayMs = Number(livePanelEl.querySelector("#ap-lp-fps")?.value || 250);
+      const delayMs = Number(livePanelEl.querySelector("#ap-lp-fps")?.value || 240);
       const tStart = performance.now();
-      const res = await send({ type: "LIVE_FRAME", maxWidth: 720, quality: 0.60, displayId: did });
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 720, quality: 0.60, displayId: did, grid: panelGrid });
       if (loopStopped || !livePanelEl) return;
 
       if (res.ok && res.result?.imageBase64) {
+        if (res.displayId) lastLiveDisplayId = res.displayId;
         const src = `data:image/jpeg;base64,${res.result.imageBase64}`;
         const pre = new Image();
         pre.onload = () => {
@@ -431,17 +442,14 @@
           const now = performance.now();
           fpsSamples.push(now);
           fpsSamples = fpsSamples.filter((t) => now - t < 2000);
-          const estFps = (fpsSamples.length / 2.0).toFixed(1);
-          badge.textContent = `${estFps} fps · ${Math.round((res.bytes || 0) / 1024)} KB · ${res.latencyMs}ms`;
+          badge.textContent = `${(fpsSamples.length / 2.0).toFixed(1)} fps · D:${lastLiveDisplayId || 1} · ${res.latencyMs}ms`;
         };
         pre.src = src;
       } else {
         badge.textContent = res.error ? res.error.slice(0, 42) : "Waiting…";
         emptyEl.textContent = res.error || "Waiting for AuraPilot…";
       }
-
-      const elapsed = performance.now() - tStart;
-      liveTimer = setTimeout(pump, Math.max(25, delayMs - elapsed));
+      liveTimer = setTimeout(pump, Math.max(25, delayMs - (performance.now() - tStart)));
     };
     pump();
   }
@@ -457,7 +465,7 @@
         title.textContent = "AuraPilot";
         refreshHealth();
       }
-    }, 3200);
+    }, 3000);
   }
 
   async function refreshHealth() {
@@ -470,21 +478,19 @@
     if (res.ok && res.status?.ok) {
       if (res.status.paused) {
         dot.className = "ap-dot err";
-        title.textContent = "AuraPilot · PAUSED";
+        title.textContent = "AuraPilot · Paused";
         if (stopBtn) { stopBtn.dataset.paused = "1"; stopBtn.textContent = "Resume"; stopBtn.className = "ap-auto-on"; }
       } else {
         dot.className = "ap-dot on";
         if (stopBtn) { stopBtn.dataset.paused = "0"; stopBtn.textContent = "Stop"; stopBtn.className = "ap-stop"; }
-        if (title.textContent.includes("PAUSED") || title.textContent.includes("Paste token") || title.textContent.includes("Offline")) {
-          title.textContent = "AuraPilot";
-        }
+        if (["Paused", "Pair token", "Offline"].some((k) => title.textContent.includes(k))) title.textContent = "AuraPilot";
       }
     } else if (res.ok && !res.hasToken) {
       dot.className = "ap-dot err";
-      title.textContent = "AuraPilot · Paste token";
+      title.textContent = "AuraPilot · Pair token";
     } else {
       dot.className = "ap-dot err";
-      title.textContent = contextDead ? "AuraPilot · Refresh tab (⌘R)" : "AuraPilot · Offline";
+      title.textContent = contextDead ? "AuraPilot · Refresh (⌘R)" : "AuraPilot · Offline";
     }
   }
 
@@ -492,19 +498,15 @@
     const cls = (el.className || "").toString().toLowerCase();
     const raw = (el.textContent || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
     if (!raw.startsWith("{") || !raw.endsWith("}")) return null;
-
     const looksTagged = cls.includes("aurapilot") ||
       (el.closest("pre")?.previousElementSibling?.textContent || "").toLowerCase().includes("aurapilot") ||
       (el.parentElement?.parentElement?.textContent || "").toLowerCase().slice(0, 80).includes("aurapilot") ||
       raw.includes('"tool"');
     if (!looksTagged) return null;
-
     try {
       const obj = JSON.parse(raw);
       if (obj && typeof obj.tool === "string") return obj;
-    } catch (_) {
-      return null;
-    }
+    } catch (_) {}
     return null;
   }
 
@@ -515,10 +517,10 @@
       if (!cfg.autoSendResult || !batchResults.length) return;
       const items = batchResults.splice(0, batchResults.length);
       const shot = items.find((i) => i.imageBase64);
-      if (shot) attachImageToChat(shot.imageBase64);
+      if (shot) attachImageToChat(shot.imageBase64, shot.fileName || "aurapilot-grid.jpg");
       const summary = items.map((i) => {
         const copy = { ...i };
-        delete copy.imageBase64;
+        delete copy.imageBase64; delete copy.fileName;
         return copy;
       });
       insertTextIntoChat(`AuraPilot results: ${JSON.stringify(summary)}`, true);
@@ -540,19 +542,23 @@
           tool: cmdObj.tool,
           ok: true,
           latencyMs: res.latencyMs,
-          detail: res.result?.detail || res.result?.name || res.result?.action || "ok"
+          displayID: res.result?.displayID,
+          x: res.result?.x,
+          y: res.result?.y,
+          detail: res.result?.detail || res.result?.name || "ok"
         };
         if (cmdObj.tool === "screenshot" && res.result?.imageBase64) {
           entry.imageBase64 = res.result.imageBase64;
+          entry.fileName = "aurapilot-grid.jpg";
           entry.imageSize = `${res.result.imageWidth}x${res.result.imageHeight}`;
-          entry.diffPct = res.result.frameDiffPct;
         }
-        if (cmdObj.tool === "apps" && Array.isArray(res.result?.apps)) {
-          entry.apps = res.result.apps.map((a) => a.name);
+        if (cmdObj.tool === "zoom_crop" && res.result?.imageBase64) {
+          entry.imageBase64 = res.result.imageBase64;
+          entry.fileName = "aurapilot-zoom.jpg";
+          entry.cropBoundsNx = res.result.cropBoundsNx;
         }
-        if (cmdObj.tool === "windows" && Array.isArray(res.result?.windows)) {
-          entry.windows = res.result.windows.slice(0, 10).map((w) => `${w.ownerName}: ${w.title}`);
-        }
+        if (cmdObj.tool === "apps" && Array.isArray(res.result?.apps)) entry.apps = res.result.apps.map((a) => a.name);
+        if (cmdObj.tool === "windows" && Array.isArray(res.result?.windows)) entry.windows = res.result.windows.slice(0, 10).map((w) => `${w.ownerName}: ${w.title}`);
         batchResults.push(entry);
         scheduleBatchReply();
       }
@@ -562,10 +568,7 @@
       runBtn.className = "ap-fail";
       const errMsg = String(res.error || "failed").replace(/^Error:\s*/i, "");
       card.querySelector(".ap-action-code").textContent = `Error: ${errMsg}`;
-      const shortErr = errMsg.toLowerCase().includes("paused")
-        ? "PAUSED — click Resume"
-        : (errMsg.toLowerCase().includes("token") ? "Paste token" : errMsg.slice(0, 26));
-      updateDockStatus(contextDead ? "Refresh tab (⌘R)" : shortErr, false, true);
+      updateDockStatus(errMsg.toLowerCase().includes("paused") ? "Paused — Resume" : errMsg.slice(0, 24), false, true);
     }
   }
 
@@ -573,40 +576,32 @@
     processed.add(el);
     const container = el.closest("pre") || el;
     const anchor = container.parentElement?.classList?.contains("code-block") ? container.parentElement : container;
-
     const card = document.createElement("div");
     card.className = "ap-action-card";
     card.innerHTML = `
       <div class="ap-action-meta">
-        <span class="ap-action-label">AuraPilot Action · ${cmdObj.tool}</span>
+        <span class="ap-action-label">AuraPilot · ${cmdObj.tool}</span>
         <span class="ap-action-code"></span>
       </div>
       <div class="ap-action-btns">
-        <button class="ap-run-btn">${isInitialLoad ? "▶ Replay" : "▶ Run"}</button>
-        <button class="ap-skip-btn" style="opacity:0.75;">Skip</button>
+        <button class="ap-run-btn">${isInitialLoad ? "Replay" : "Run"}</button>
+        <button class="ap-skip-btn">Skip</button>
       </div>
     `;
     card.querySelector(".ap-action-code").textContent = JSON.stringify(cmdObj);
     anchor.insertAdjacentElement("afterend", card);
-
     const runBtn = card.querySelector(".ap-run-btn");
     card.querySelector(".ap-skip-btn").onclick = () => card.remove();
     runBtn.onclick = () => runCommandCard(cmdObj, runBtn, card);
-
-    if (!isInitialLoad && cfg.autoRun) {
-      runCommandCard(cmdObj, runBtn, card);
-    }
+    if (!isInitialLoad && cfg.autoRun) runCommandCard(cmdObj, runBtn, card);
   }
 
   function scanCodeBlocks(isInitialLoad = false) {
-    const blocks = document.querySelectorAll("pre code, pre");
-    for (const el of blocks) {
+    for (const el of document.querySelectorAll("pre code, pre")) {
       if (el.tagName === "PRE" && el.querySelector("code")) continue;
       if (processed.has(el)) continue;
-
       const cmdObj = tryParseAuraBlock(el);
       if (!cmdObj) continue;
-
       if (isInitialLoad) {
         attachCard(el, cmdObj, true);
       } else {
@@ -634,31 +629,17 @@
           ctx.drawImage(img, 0, 0, w, h);
           const data = ctx.getImageData(0, 0, w, h).data;
           const luma = new Uint8Array(w * h);
-          for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
-            luma[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
-          }
-          if (!prevWatchLuma || prevWatchLuma.length !== luma.length) {
-            prevWatchLuma = luma;
-            resolve(0);
-            return;
-          }
+          for (let i = 0, p = 0; i < luma.length; i++, p += 4) luma[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+          if (!prevWatchLuma || prevWatchLuma.length !== luma.length) { prevWatchLuma = luma; resolve(0); return; }
           let sum = 0;
           for (let i = 0; i < luma.length; i++) sum += Math.abs(luma[i] - prevWatchLuma[i]);
           prevWatchLuma = luma;
           resolve(Math.round(((sum / luma.length) / 255) * 1000) / 10);
-        } catch (_) {
-          resolve(0);
-        }
+        } catch (_) { resolve(0); }
       };
       img.onerror = () => resolve(0);
       img.src = `data:image/jpeg;base64,${base64Jpeg}`;
     });
-  }
-
-  function getChatDraftText() {
-    const el = findChatInput();
-    if (!el) return "";
-    return (el.tagName === "TEXTAREA" || el.tagName === "INPUT" ? el.value : el.textContent || "").trim();
   }
 
   function syncWatchLoop() {
@@ -668,74 +649,52 @@
     watchTimer = setInterval(async () => {
       if (!cfg.watchLive || watchBusy || contextDead) return;
       const now = Date.now();
-      if (now - lastWatchSentAt < 6000) return; // avoid flooding chat
+      if (now - lastWatchSentAt < 6000) return;
       watchBusy = true;
-      const res = await send({ type: "LIVE_FRAME", maxWidth: 1024, quality: 0.65 });
+      const useGrid = cfg.precisionGrid !== false;
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 1024, quality: 0.65, grid: useGrid });
       watchBusy = false;
       if (!res.ok || !res.result?.imageBase64) return;
-      const diff = await computeWatchDiffPct(res.result.imageBase64);
-      const thr = Number(cfg.watchThreshold || 8);
-      if (diff >= thr) {
-        if (getChatDraftText().length > 0) {
-          updateDockStatus(`Motion Δ${diff}% (draft kept)`, true);
-          return;
-        }
+      const diff = Number(res.frameDiffPct || 0) || await computeWatchDiffPct(res.result.imageBase64);
+      if (diff >= Number(cfg.watchThreshold || 8)) {
+        if (getChatDraftText().length > 0) { updateDockStatus(`Motion Δ${diff}% (draft kept)`, true); return; }
         lastWatchSentAt = now;
-        attachImageToChat(res.result.imageBase64);
-        insertTextIntoChat(`AuraPilot Watch Live frame (motion Δ${diff}%). What changed or what should we do next?`, false);
-        updateDockStatus(`Motion Δ${diff}% → queued`, true);
+        attachImageToChat(res.result.imageBase64, useGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
+        insertTextIntoChat(`AuraPilot Watch frame (motion Δ${diff}%, grid=${useGrid ? "10x10 A-J/1-10" : "off"}). What changed or what should we do next?`, false);
+        updateDockStatus(`Motion Δ${diff}% queued`, true);
       }
     }, 2200);
   }
 
   async function init() {
     const res = await send({ type: "GET_CONFIG" });
-    if (res.ok) {
-      cfg = res.config;
-      toolPrompt = res.prompt || "";
-    }
+    if (res.ok) { cfg = res.config; toolPrompt = res.prompt || ""; }
     if (cfg.enabledSites && cfg.enabledSites[HOST] === false) return;
-
     createDock();
     syncWatchLoop();
     scanCodeBlocks(true);
-
     let scanTimer = null;
-    const observer = new MutationObserver(() => {
+    new MutationObserver(() => {
       if (scanTimer || contextDead) return;
-      scanTimer = setTimeout(() => {
-        scanTimer = null;
-        scanCodeBlocks(false);
-      }, 130);
-    });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      scanTimer = setTimeout(() => { scanTimer = null; scanCodeBlocks(false); }, 130);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
     setInterval(refreshHealth, 4500);
   }
 
   window.addEventListener("keydown", (e) => {
-    if (e.altKey && e.key.toLowerCase() === "a") {
-      e.preventDefault();
-      if (toolPrompt) insertTextIntoChat(toolPrompt, false);
-    }
-    if (e.altKey && e.key.toLowerCase() === "l") {
-      e.preventDefault();
-      toggleLivePanel();
-    }
+    if (e.altKey && e.key.toLowerCase() === "a") { e.preventDefault(); if (toolPrompt) insertTextIntoChat(toolPrompt, false); }
+    if (e.altKey && e.key.toLowerCase() === "l") { e.preventDefault(); toggleLivePanel(); }
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.aurapilotConfig?.newValue) {
       cfg = changes.aurapilotConfig.newValue;
-      const autoBtn = dockEl?.querySelector("#ap-auto");
-      if (autoBtn) {
-        autoBtn.textContent = cfg.autoRun ? "Auto ON" : "Ask";
-        autoBtn.className = cfg.autoRun ? "ap-auto-on" : "";
-      }
-      const watchBtn = dockEl?.querySelector("#ap-watch");
-      if (watchBtn) {
-        watchBtn.textContent = cfg.watchLive ? "Watch ON" : "Watch";
-        watchBtn.className = cfg.watchLive ? "ap-auto-on" : "";
-      }
+      const g = dockEl?.querySelector("#ap-grid");
+      if (g) { g.textContent = cfg.precisionGrid !== false ? "Grid ON" : "Grid"; g.className = cfg.precisionGrid !== false ? "ap-auto-on" : ""; }
+      const a = dockEl?.querySelector("#ap-auto");
+      if (a) { a.textContent = cfg.autoRun ? "Auto ON" : "Ask"; a.className = cfg.autoRun ? "ap-auto-on" : ""; }
+      const w = dockEl?.querySelector("#ap-watch");
+      if (w) { w.textContent = cfg.watchLive ? "Watch ON" : "Watch"; w.className = cfg.watchLive ? "ap-auto-on" : ""; }
       syncWatchLoop();
       refreshHealth();
     }

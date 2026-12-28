@@ -1,35 +1,31 @@
-# AuraPilot 3.0 — Turbo Reflex Edition
+# AuraPilot 4.0 — Liquid Glass Edition (macOS & Windows)
 
-A native macOS **AI computer-use, gaming, instant-voice, audio, and automation engine** with a full **SwiftUI Studio UI**, **zero-FPS-drop electric-blue border aura**, **sub-10ms on-device Voice & Keyboard Reflex Engine**, `ScreenCaptureKit` vision + motion diffing, **Game Mode** raw input, **App/Window Management**, web live HUD, CLI, and a **26-tool MCP server**.
+Zero-API, cross-platform desktop control engine with an Apple **Liquid Glass** UI, **curved-corner perimeter ring**, **10×10 Precision Grid clicking**, **3× Zoom-Verify reticle crops**, **local Workflow Macro Recorder**, **26 MCP tools**, and universal browser AI support (**macOS & Windows 10/11**).
 
-## What's New in 3.0 (Turbo Reflex Edition)
+## One-File Setup (Mac & Windows)
 
-- **Zero-FPS-Drop Border Aura (`GlowOverlay.swift`):** Replaced the heavy rotating 2600px conic layer, offscreen `CAShapeLayer` mask, animated Gaussian `shadowRadius` blur, and `NSVisualEffectView` backdrop blur with **4 GPU-cached edge gradient strips + 4 crisp neon rim bars + a flat translucent `CALayer` pill** (`turboOverlay: true` by default). Keeps Minecraft and fullscreen games smooth while the blue border stays visibly glowing! (Classic rotating conic mode remains toggleable in Aura Studio.)
-- **Sub-10ms On-Device Reflex Engine (`ReflexEngine.swift`):** Zero cloud LLM delay — speak or run commands directly on your Mac in **< 10ms** via partial speech results (`shouldReportPartialResults = true`) or `POST /api/reflex` / `aurapilot_reflex`:
-  - **Game reflexes:** `walk`, `sprint`, `step forward`, `walk back`, `strafe left/right`, `jump`, `crouch`, `look left/right/up/down`, `turn around`, `mine`, `place`, `hit`, `inventory`, `pause menu`, `stop walking`
-  - **Keyboard & work reflexes:** `copy`, `paste`, `cut`, `undo`, `redo`, `save`, `select all`, `new tab`, `close tab`, `spotlight`, `screenshot`, `scroll up/down`, `type <text>`, `open/focus/hide/quit <app>`
-  - **Minecraft & Aura reflexes:** `make it day`, `make it night`, `clear weather`, `creative mode`, `aura on/off`, `game mode on/off`, `blue/cyan/purple/green/gold/red theme`
-- **3 Voice Modes (`AudioAndVoiceEngine.swift`):**
-  - **Reflex (`<10ms`):** instant local command execution from partial speech
-  - **Live Dictation:** streams spoken words directly into the focused app as keystrokes
-  - **Hybrid:** fires local reflexes instantly and queues complex requests for your AI agent
-- **26 MCP Tools (`mcp/aurapilot_mcp.py`):** Adds `aurapilot_reflex` and `aurapilot_voice_mode` alongside vision, mouse, keyboard, Game Mode, voice/TTS, windows, apps, clipboard, and live UI config.
-- **Universal Browser AI Chrome Extension ([chrome-extension/](./chrome-extension/), v1.6.0):** Manifest V3 extension (**AuraPilot Bridge**) connecting **Gemini**, **AI Studio**, **ChatGPT**, **Claude**, **Grok**, **DeepSeek**, and **Perplexity** — now featuring a **True Real-Time Gemini Live 1 Stream Console (`live.html`)** (continuous live video WebSocket stream + 2-way voice + direct AuraPilot tool calling, fixing web-chat "screenshot only"), binary `/frame.jpg` zero-flicker **Live Viewport** (popup + resizable draggable `Alt + L` panel with click ripples), client-side motion-diffed **`Watch Live`** (won't overwrite drafts), **10-mode Vision Hub Switcher**, **`AI Studio Live + Mic`** launcher, dynamic running-app picker, inline Run/Skip cards, FIFO sequential queue, auto-retry on transient errors, and smart `PAUSED` / `Resume` controls.
-- **Multi-Backend Vision Hub ([vision_hub/](./vision_hub/)):** Zero-dependency standalone Python switcher supporting **10 modes** across `live.html` (`gemini-live-1` WebSocket), `browser_watch`, `aistudio_live`, `reflex` (`<10ms` local), `ollama` (offline), `lmstudio` (offline), `gemini` (free tier REST), `groq`, `openrouter`, `openai`, and `hybrid` auto-router.
-- **Persistent Signing Option (`build.sh`):** Pass `AURAPILOT_SIGN_IDENTITY="Your Cert"` to keep macOS TCC permissions intact across future rebuilds.
+- **Universal (any OS):** download [`install.py`](./install.py) and run `python3 install.py` (Mac) or `python install.py` (Windows).
+- **macOS 1-click:** double-click [`Setup-AuraPilot.command`](./Setup-AuraPilot.command).
+- **Windows 1-click:** double-click [`Setup-AuraPilot.bat`](./Setup-AuraPilot.bat).
+- **Chrome Extension zip:** [`downloads/aurapilot-bridge-v2.0.zip`](./downloads/aurapilot-bridge-v2.0.zip).
+- **Website:** [`index.html`](./index.html) (ready for GitHub Pages from `main /` root).
 
-## Quick Start
+## What’s New in 4.0
 
-```bash
-./build.sh
-open ./AuraPilot.app
-python3 ./scripts/connect_antigravity.py
-```
+- **Zero-API Default:** Chrome Extension **AuraPilot Bridge v2.0.0** no longer pushes API keys — use instant `<10ms` local reflexes, **local Macro Recorder** (`● Record` / `Play`), **free browser AI chats** (Gemini, Claude, ChatGPT, Grok, DeepSeek, Perplexity), and **AI Studio Live Share**. Real-time WebSocket streaming (`live.html`) remains neatly available under **Optional → API Stream (Opt.)**.
+- **Precision Clicking Overhaul (Fixes Mis-Clicking):**
+  - Fixed multi-display `nx/ny` bug in `InputController.swift` (now locks to explicit `displayId` or exact last-captured display bounds instead of always clicking Main!).
+  - Added **25ms hover settle** before `mouseDown` and disabled random curve drift in precision mode.
+  - Added **Per-Monitor DPI Awareness V2** on Windows (`windows/aurapilot_win.py`).
+  - Added **`10×10` labeled Precision Grid (`?grid=1`, `A–J / 1–10`)** and **`3×` Zoom-Verify reticle crop (`POST /api/zoom_crop`)** across macOS, Windows, Browser AI chats, and Optional API Stream mode!
+- **Curved-Corner Liquid Glass Aura (`GlowOverlay.swift`):** Replaced sharp straight neon bars with a single **GPU-rasterized rounded-rectangle ring** (`cornerRadius: 26pt`), soft translucent **Liquid Blue + ice-white specular inner hairline**, and calm frosted Liquid Glass status pill — zero neon glare, zero FPS drop.
+- **Calm Liquid Glass UI Everywhere:** Restyled macOS Studio UI, `/live` Web HUD, Chrome Extension popup/dock/live-panel/optional stream console, and root website `index.html`.
+- **Fixed `permissions both` Bug:** Now opens **both** Accessibility and Screen Recording panes; fixed `/health` version string (`4.0.0`); added `X-AuraPilot-Display-Id` / `Bounds` / `Diff` response headers on `/frame.jpg`.
 
 ## Safety
 
-- Localhost-only API (`127.0.0.1:47921`) protected by a random `0600` Bearer token (`~/.aurapilot/token`).
-- Global kill switch: **`Control + Option + Command + Escape`** (or **`Control + Option + Command + S`**) immediately stops control and releases all held Game Mode keys.
+- Localhost-only API (`127.0.0.1:47921`) protected by a `0600` random Bearer token (`~/.aurapilot/token`).
+- Global Emergency Stop: **`Control + Option + Command + Escape`** (macOS) / **`Ctrl + Alt + Shift + Esc`** (Windows).
 
 ## License
 

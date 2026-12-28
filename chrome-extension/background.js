@@ -1,6 +1,7 @@
-// AuraPilot Bridge v1.6.0 — Background Service Worker (Manifest V3)
-// Universal, reliable AI-to-macOS bridge: strict FIFO sequential queue, auto-retry on
-// transient loopback errors, dynamic app support, token-safe storage, and Vision Hub routing.
+// AuraPilot Bridge v2.0.0 — Background Service Worker (Zero-API Default + Precision Grounding)
+// Works identically on macOS AuraPilot.app and Windows aurapilot_win.py at 127.0.0.1:47921.
+// Features: strict FIFO queue, displayId-locked clicks, 10x10 Precision Grid, 3x Zoom-Verify,
+// local Workflow Macro Recorder, auto-retry on transient errors, and zero API key requirement.
 
 const DEFAULT_CONFIG = {
   port: 47921,
@@ -8,12 +9,12 @@ const DEFAULT_CONFIG = {
   autoRun: true,
   autoSendResult: true,
   showDock: true,
-  visionMode: "browser_watch",
+  precisionGrid: true,
   watchLive: false,
   watchThreshold: 8,
-  liveOpen: false,
   liveFPS: 2,
   selectedDisplayId: null,
+  lastDisplayId: null,
   enabledSites: {
     "gemini.google.com": true,
     "aistudio.google.com": true,
@@ -25,50 +26,55 @@ const DEFAULT_CONFIG = {
     "chat.deepseek.com": true,
     "www.perplexity.ai": true
   },
+  macros: [],
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my Mac via **AuraPilot Bridge**.
-Whenever I ask you to see my screen, move my mouse, click, type, play a game, open apps, or control my desktop, respond with one or more fenced \`\`\`aurapilot JSON blocks. Multi-step blocks execute strictly in order.
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **AuraPilot Bridge v2.0** (works on macOS & Windows — zero API keys needed!).
+Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`aurapilot JSON blocks. Multi-step blocks run strictly in order!
 
-Example (Open an app & verify visually):
+PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
+1. Screenshots include a **10x10 labeled grid** (columns **A–J** = \`0.05..0.95\`, rows **1–10** = \`0.05..0.95\`).
+2. You can click using **exact normalized coords** (\`"nx":0.45,"ny":0.32\`), **percentage** (\`"gridX":45,"gridY":32\`), or **grid cell** (\`"gridCell":"E3"\`).
+3. For small buttons/icons, call \`zoom_crop\` first to receive a **3× magnified reticle crop** centered on \`(nx, ny)\`, check the crosshair, adjust slightly if needed, then click!
+4. Always preserve the exact \`displayId\` returned in screenshots when clicking across multi-monitor setups.
+
+Example (Grid screenshot → Zoom-verify → Click):
 \`\`\`aurapilot
-{"tool":"open_app","name":"Notes","waitMs":600}
+{"tool":"screenshot","grid":true,"maxWidth":1280,"quality":0.72}
 \`\`\`
 \`\`\`aurapilot
-{"tool":"screenshot","maxWidth":1280,"quality":0.75}
+{"tool":"zoom_crop","nx":0.52,"ny":0.48}
+\`\`\`
+\`\`\`aurapilot
+{"tool":"click","nx":0.52,"ny":0.48,"button":"left","clicks":1}
 \`\`\`
 
 Available tools:
-- {"tool":"reflex","command":"<instant action>"}  // <10ms local router: walk, stop walking, sprint, jump, turn left, turn right, look up, look down, mine, place, click, double click, inventory, escape, copy, paste, undo, save, new tab, close tab, scroll down, scroll up, open Safari, focus Notes, aura on, aura off, purple theme, blue theme, type hello
-- {"tool":"wait","ms":400}
-- {"tool":"screenshot","maxWidth":1280,"quality":0.75}
-- {"tool":"status"}
-- {"tool":"active_app"}
-- {"tool":"apps"}
-- {"tool":"windows"}
-- {"tool":"clipboard_get"} / {"tool":"clipboard_set","text":"..."}
-- {"tool":"move","x":960,"y":540,"duration":0.3}  // or nx,ny (0..1) or imgX,imgY
-- {"tool":"click","nx":0.5,"ny":0.5,"button":"left","clicks":1}
-- {"tool":"drag","from":{"nx":0.2,"ny":0.5},"to":{"nx":0.8,"ny":0.5},"duration":0.4}
+- {"tool":"reflex","command":"<instant local action>"} // <10ms: copy, paste, undo, redo, save, new tab, close tab, scroll up/down, jump, escape, open Safari, aura on/off, liquid blue theme, type hello
+- {"tool":"screenshot","grid":true,"maxWidth":1280,"quality":0.72}
+- {"tool":"zoom_crop","nx":0.5,"ny":0.5,"cropFraction":0.22}
+- {"tool":"wait","ms":350}
+- {"tool":"click","nx":0.5,"ny":0.5,"button":"left","clicks":1} // or gridCell:"E5" or gridX:50,gridY:50
+- {"tool":"move","nx":0.5,"ny":0.5,"duration":0.22}
+- {"tool":"drag","from":{"nx":0.2,"ny":0.5},"to":{"nx":0.8,"ny":0.5},"duration":0.35}
 - {"tool":"scroll","dx":0,"dy":-240}
-- {"tool":"type","text":"Hello!","delayMs":16}
-- {"tool":"key","key":"return","modifiers":[]}  // modifiers: cmd, shift, opt, ctrl
-- {"tool":"open_app","name":"Safari"}
-- {"tool":"app_action","action":"focus","target":"Notes"}  // launch, focus, hide, quit, open_url
+- {"tool":"type","text":"Hello!","delayMs":14}
+- {"tool":"key","key":"return","modifiers":[]} // cmd/ctrl, shift, alt/opt
+- {"tool":"open_app","name":"Notes"}
+- {"tool":"app_action","action":"focus","target":"Notes"}
+- {"tool":"status"} / {"tool":"active_app"} / {"tool":"apps"} / {"tool":"windows"}
+- {"tool":"clipboard_get"} / {"tool":"clipboard_set","text":"..."}
 - {"tool":"game_key_hold","key":"w","durationMs":600}
 - {"tool":"game_combo","keys":["w","shift"],"durationMs":500}
 - {"tool":"game_mouse_rel","dx":200,"dy":0,"steps":8,"durationMs":120}
 - {"tool":"game_rapid_click","count":5,"intervalMs":55}
-- {"tool":"game_sequence","steps":[...]}
 - {"tool":"game_release_all"}
-- {"tool":"speak","text":"Done!"}
-- {"tool":"voice_listen","on":true}
-- {"tool":"glow","on":true,"themeID":"electric_blue"}
-- {"tool":"session","active":true,"durationSeconds":60,"label":"Browser AI Active"}
+- {"tool":"glow","on":true,"themeID":"liquid_blue"}
+- {"tool":"session","active":true,"durationSeconds":60,"label":"AI Active"}
 - {"tool":"pause"} / {"tool":"resume"}
 
-Reply briefly confirming you are connected to AuraPilot.`;
+Reply briefly confirming AuraPilot v2.0 precision mode is ready.`;
 
 let queueChain = Promise.resolve();
 let pendingCount = 0;
@@ -113,7 +119,7 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000, retri
   const cfg = await getConfig();
   const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
   if (path !== "/health" && !cfg.token) {
-    throw new Error("Token missing — open AuraPilot Bridge popup, paste ~/.aurapilot/token, and click Save.");
+    throw new Error("Token missing — open AuraPilot popup, paste token, and click Save.");
   }
   const headers = {};
   if (cfg.token) headers["Authorization"] = `Bearer ${cfg.token.trim()}`;
@@ -135,10 +141,9 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000, retri
     } catch (err) {
       lastErr = err;
       const msg = String(err?.message || err).toLowerCase();
-      // Only retry transient connection/abort glitches, never auth/paused/400 errors
       const retryable = msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("aborted");
       if (!retryable || attempt === retries) break;
-      await sleep(200);
+      await sleep(180);
     } finally {
       clearTimeout(timer);
     }
@@ -146,8 +151,18 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000, retri
   throw lastErr;
 }
 
+function withDisplayId(args, cfg) {
+  const out = { ...args };
+  if (!out.displayId && !out.displayID) {
+    const did = cfg.lastDisplayId || cfg.selectedDisplayId;
+    if (did) out.displayId = Number(did);
+  }
+  return out;
+}
+
 async function dispatchTool(cmdObj, skipLog = false) {
   const t0 = performance.now();
+  const cfg = await getConfig();
   const tool = String(cmdObj.tool || cmdObj.action || "").toLowerCase().trim();
   const waitMs = Number(cmdObj.waitMs || 0);
   const args = { ...cmdObj };
@@ -167,18 +182,35 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "clipboard_get": result = await callAuraPilot("GET", "/api/clipboard"); break;
     case "clipboard_set": result = await callAuraPilot("POST", "/api/clipboard", { text: String(args.text || "") }); break;
     case "screenshot": {
-      const mw = Number(args.maxWidth || 960);
-      const q = Number(args.quality || 0.68);
+      const mw = Number(args.maxWidth || 1280);
+      const q = Number(args.quality || 0.72);
       const inc = args.includeOverlay === true ? "true" : "false";
-      const did = args.displayId ? `&displayId=${Number(args.displayId)}` : "";
-      result = await callAuraPilot("GET", `/api/screenshot?format=jpeg&maxWidth=${mw}&quality=${q}&includeOverlay=${inc}${did}`, null, 9000);
+      const grid = (args.grid !== undefined ? args.grid : cfg.precisionGrid) ? "1" : "0";
+      const did = args.displayId || cfg.selectedDisplayId;
+      const qs = `/api/screenshot?format=jpeg&maxWidth=${mw}&quality=${q}&includeOverlay=${inc}&grid=${grid}${did ? `&displayId=${Number(did)}` : ""}`;
+      result = await callAuraPilot("GET", qs, null, 10000);
+      if (result.displayID) await saveConfig({ lastDisplayId: Number(result.displayID) });
+      break;
+    }
+    case "zoom_crop": {
+      const payload = withDisplayId(args, cfg);
+      result = await callAuraPilot("POST", "/api/zoom_crop", payload, 10000);
+      if (result.displayID) await saveConfig({ lastDisplayId: Number(result.displayID) });
       break;
     }
     case "reflex": result = await callAuraPilot("POST", "/api/reflex", { command: String(args.command || args.text || "") }); break;
-    case "move": result = await callAuraPilot("POST", "/api/move", args); break;
-    case "click": result = await callAuraPilot("POST", "/api/click", args); break;
-    case "drag": result = await callAuraPilot("POST", "/api/drag", args); break;
-    case "scroll": result = await callAuraPilot("POST", "/api/scroll", args); break;
+    case "move": result = await callAuraPilot("POST", "/api/move", withDisplayId(args, cfg)); break;
+    case "click": result = await callAuraPilot("POST", "/api/click", withDisplayId(args, cfg)); break;
+    case "drag": {
+      const payload = {
+        ...args,
+        from: args.from ? withDisplayId(args.from, cfg) : args.from,
+        to: args.to ? withDisplayId(args.to, cfg) : args.to
+      };
+      result = await callAuraPilot("POST", "/api/drag", payload);
+      break;
+    }
+    case "scroll": result = await callAuraPilot("POST", "/api/scroll", withDisplayId(args, cfg)); break;
     case "type": result = await callAuraPilot("POST", "/api/type", args); break;
     case "key": result = await callAuraPilot("POST", "/api/key", args); break;
     case "open_app": result = await callAuraPilot("POST", "/api/open_app", { name: String(args.name || args.target || "") }); break;
@@ -188,7 +220,7 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "game_key_up": result = await callAuraPilot("POST", "/api/game/key_up", args); break;
     case "game_combo": result = await callAuraPilot("POST", "/api/game/combo", args); break;
     case "game_mouse_rel": result = await callAuraPilot("POST", "/api/game/mouse_rel", args); break;
-    case "game_rapid_click": result = await callAuraPilot("POST", "/api/game/rapid_click", args); break;
+    case "game_rapid_click": result = await callAuraPilot("POST", "/api/game/rapid_click", withDisplayId(args, cfg)); break;
     case "game_sequence": result = await callAuraPilot("POST", "/api/game/sequence", args); break;
     case "game_release_all": result = await callAuraPilot("POST", "/api/game/release_all", {}); break;
     case "speak": result = await callAuraPilot("POST", "/api/voice/speak", args); break;
@@ -212,18 +244,16 @@ async function dispatchTool(cmdObj, skipLog = false) {
   }
 
   if (!skipLog) {
-    const defaultSettle = (tool === "key" && args.key === "space" && (args.modifiers || []).includes("cmd"))
-      ? 350
-      : (tool === "open_app" ? 500 : (tool === "type" ? 150 : 80));
+    const defaultSettle = tool === "open_app" ? 450 : (tool === "type" ? 130 : (tool === "click" ? 90 : 60));
     const settle = waitMs > 0 ? waitMs : defaultSettle;
-    if (settle > 0 && tool !== "wait" && tool !== "screenshot") await sleep(settle);
+    if (settle > 0 && tool !== "wait" && tool !== "screenshot" && tool !== "zoom_crop") await sleep(settle);
   }
 
   const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
   if (!skipLog) {
     await appendLog({
       tool,
-      summary: tool === "reflex" ? String(args.command || "") : (args.name || args.text || args.key || tool),
+      summary: tool === "reflex" ? String(args.command || "") : (args.gridCell || args.name || args.text || args.key || tool),
       ok: true,
       latencyMs
     });
@@ -254,6 +284,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true });
           break;
         }
+        case "SAVE_MACRO": {
+          const cfg = await getConfig();
+          const macros = Array.isArray(cfg.macros) ? cfg.macros.slice(0, 29) : [];
+          const m = msg.macro;
+          if (!m || !m.name || !Array.isArray(m.steps) || !m.steps.length) {
+            throw new Error("Macro needs a name and at least 1 step.");
+          }
+          macros.unshift({ id: Date.now().toString(36), name: String(m.name).slice(0, 40), steps: m.steps });
+          await saveConfig({ macros });
+          sendResponse({ ok: true, macros });
+          break;
+        }
+        case "DELETE_MACRO": {
+          const cfg = await getConfig();
+          const macros = (cfg.macros || []).filter((m) => m.id !== msg.id);
+          await saveConfig({ macros });
+          sendResponse({ ok: true, macros });
+          break;
+        }
+        case "RUN_MACRO": {
+          const cfg = await getConfig();
+          const macro = (cfg.macros || []).find((m) => m.id === msg.id);
+          if (!macro) throw new Error("Macro not found.");
+          for (const step of macro.steps) {
+            await enqueue(() => dispatchTool(step, false));
+          }
+          sendResponse({ ok: true, stepsRun: macro.steps.length });
+          break;
+        }
         case "HEALTH": {
           const cfg = await getConfig();
           const health = await callAuraPilot("GET", "/health", null, 4000, 0);
@@ -267,19 +326,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         }
         case "LIVE_FRAME": {
-          // Ultra-fast binary /frame.jpg fetch (45ms, ~24KB — no JSON wrapping on AuraPilot side!)
           const cfg = await getConfig();
           const mw = Number(msg.maxWidth || 720);
           const q = Number(msg.quality || 0.60);
           const did = msg.displayId || cfg.selectedDisplayId;
           const inc = msg.includeOverlay === false ? "false" : "true";
+          const grid = msg.grid ? "1" : "0";
           const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
           if (!cfg.token) {
-            sendResponse({ ok: false, error: "Token missing — open popup and paste ~/.aurapilot/token" });
+            sendResponse({ ok: false, error: "Token missing — open popup and paste token" });
             break;
           }
           const t0 = performance.now();
-          const qs = `/frame.jpg?maxWidth=${mw}&quality=${q}&includeOverlay=${inc}${did ? `&displayId=${Number(did)}` : ""}`;
+          const qs = `/frame.jpg?maxWidth=${mw}&quality=${q}&includeOverlay=${inc}&grid=${grid}${did ? `&displayId=${Number(did)}` : ""}`;
           const ctrl = new AbortController();
           const timer = setTimeout(() => ctrl.abort(), 5000);
           try {
@@ -291,6 +350,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               const errTxt = await resp.text().catch(() => `HTTP ${resp.status}`);
               throw new Error(errTxt.slice(0, 80) || `HTTP ${resp.status}`);
             }
+            const displayId = resp.headers.get("X-AuraPilot-Display-Id");
+            const diffPct = Number(resp.headers.get("X-AuraPilot-Diff") || 0);
             const buf = await resp.arrayBuffer();
             const bytes = new Uint8Array(buf);
             let bin = "";
@@ -299,8 +360,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
             }
             const b64 = btoa(bin);
-            const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
-            sendResponse({ ok: true, latencyMs, bytes: bytes.length, result: { imageBase64: b64 } });
+            if (displayId) await saveConfig({ lastDisplayId: Number(displayId) });
+            sendResponse({
+              ok: true,
+              latencyMs: Math.round((performance.now() - t0) * 10) / 10,
+              bytes: bytes.length,
+              displayId: displayId ? Number(displayId) : null,
+              frameDiffPct: diffPct,
+              result: { imageBase64: b64, displayID: displayId ? Number(displayId) : null, frameDiffPct: diffPct }
+            });
           } finally {
             clearTimeout(timer);
           }

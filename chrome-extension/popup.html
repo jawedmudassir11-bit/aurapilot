@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>AuraPilot Bridge</title>
+  <title>AuraPilot</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -10,113 +10,106 @@
     <div class="brand">
       <div id="orb" class="orb"></div>
       <div>
-        <h1>AuraPilot Bridge</h1>
-        <div id="connText" class="sub">Checking local daemon…</div>
+        <h1>AuraPilot 4.0</h1>
+        <div id="connText" class="sub">Checking local engine…</div>
       </div>
     </div>
     <button id="stopBtn" class="danger">Stop</button>
   </header>
 
   <section class="card">
-    <h2>Real-Time Stream &amp; Vision Hub</h2>
-    <button id="openLiveStreamBtn" class="primary" style="width:100%;padding:8px 10px;">⚡ Open Gemini Live 1 Stream (Video + Voice + Tools)</button>
-    <div class="hint">True continuous WebSocket video stream — fixes "screenshot only" on gemini.google.com web chat.</div>
-    <div class="row">
-      <select id="visionModeSelect" style="flex:1;background:rgba(3,8,20,0.95);border:1px solid var(--border);border-radius:7px;padding:6px;color:var(--text);font-size:11px;">
-        <option value="gemini_live">0. Gemini Live 1 Real-Time Video Stream</option>
-        <option value="browser_watch">1. Browser AI + Watch Live (Motion)</option>
-        <option value="aistudio_live">2. AI Studio Live Screen Share + Mic</option>
-        <option value="reflex">3. Instant Reflex (&lt;10ms Local Only)</option>
-        <option value="gemini">4. Standalone Gemini Vision Loop</option>
-        <option value="groq">5. Ultra-Fast Groq Vision Loop</option>
-        <option value="openrouter">6. OpenRouter Multi-Model Loop</option>
-        <option value="ollama">7. Ollama Offline Local Vision</option>
-        <option value="lmstudio">8. LM Studio Offline Local Vision</option>
-        <option value="hybrid">9. Hybrid Smart Auto-Router</option>
-      </select>
-      <button id="launchModeBtn" class="primary">Use</button>
+    <div class="card-head">
+      <h2>Live Viewport · Zero API Needed</h2>
+      <div class="row">
+        <button id="gridToggleBtn" class="active-pill" style="padding:3px 8px;font-size:10px;" title="Show 10x10 Precision Grid (A1..J10)">Grid</button>
+        <select id="displaySelect" style="width:108px;padding:3px 6px;font-size:10px;">
+          <option value="">Main</option>
+        </select>
+      </div>
     </div>
-    <div id="modeHint" class="hint">Switch seamlessly between browser AIs, free live share, offline models, and cloud loops.</div>
-    <label class="toggle">
-      <span>Watch Live — chat auto-snap (motion ≥ <span id="watchThrVal">8</span>%)</span>
-      <input id="watchLiveChk" type="checkbox" />
-    </label>
-    <input id="watchThrRange" type="range" min="2" max="35" value="8" style="width:100%;" />
-    <div class="grid">
-      <button id="openAiStudioBtn">AI Studio Live + Mic</button>
-      <button id="voiceMicBtn">Toggle Voice Mic</button>
+    <div class="viewport-box">
+      <div id="liveEmpty" class="hint" style="padding:52px 10px;text-align:center;">Connecting to desktop feed…</div>
+      <img id="livePreview" alt="" />
+      <div id="liveBadge" class="viewport-badge">Starting…</div>
     </div>
-  </section>
-
-  <section class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
-      <h2>Live Viewport (Click / Drag / Right-Click / Scroll)</h2>
-      <select id="displaySelect" style="width:120px;background:rgba(3,8,20,0.95);border:1px solid var(--border);border-radius:6px;padding:2px 4px;color:var(--text);font-size:10px;">
-        <option value="">Main</option>
-      </select>
-    </div>
-    <div id="popupScreenBox" style="position:relative;background:#02050c;border-radius:8px;overflow:hidden;border:1px solid rgba(0,217,255,0.3);min-height:156px;display:flex;align-items:center;justify-content:center;">
-      <div id="liveEmpty" class="hint" style="padding:52px 10px;text-align:center;">Connecting to live feed…</div>
-      <img id="livePreview" alt="" style="width:100%;height:auto;display:none;cursor:crosshair;" />
-      <div id="liveBadge" style="position:absolute;left:6px;top:6px;padding:2px 6px;border-radius:999px;background:rgba(4,10,24,0.86);border:1px solid rgba(0,217,255,0.45);font-size:9px;font-family:monospace;">Starting…</div>
-    </div>
-    <div class="row">
-      <button id="openStudioBtn" class="primary">Open Studio UI</button>
+    <div class="grid-3">
+      <button id="copyPromptBtn" class="primary">Copy Prompt</button>
+      <button id="glowToggleBtn">Glass Ring</button>
       <button id="pauseLiveBtn">Pause Feed</button>
     </div>
+    <label class="toggle">
+      <span>Precision 10×10 Grid on AI screenshots</span>
+      <input id="precisionGridChk" type="checkbox" />
+    </label>
   </section>
 
   <section class="card">
-    <h2>Instant Reflex (&lt; 10ms)</h2>
+    <div class="card-head">
+      <h2>Instant Reflex · Local &lt;10ms</h2>
+      <span class="hint">No AI · No API</span>
+    </div>
     <div class="row">
-      <input id="reflexInput" type="text" placeholder="walk · open Safari · purple theme · copy" />
+      <input id="reflexInput" type="text" placeholder="copy · paste · open Safari · scroll down" />
       <button id="reflexBtn" class="primary">Run</button>
     </div>
-    <div id="reflexOut" class="hint">Zero AI delay — runs locally on your Mac.</div>
+    <div id="reflexOut" class="hint">Runs instantly on your Mac or Windows PC.</div>
   </section>
 
   <section class="card">
-    <h2>Quick Actions</h2>
+    <div class="card-head">
+      <h2>Free AI Control &amp; Local Macros</h2>
+      <button id="recordBtn" style="padding:3px 9px;font-size:10px;">● Record</button>
+    </div>
     <div class="grid">
-      <button id="copyPromptBtn">Copy Tool Prompt</button>
-      <button id="glowToggleBtn">Toggle Blue Aura</button>
-      <button id="copyMcpBtn">Copy MCP JSON</button>
-      <button id="openHudBtn">Open Live HUD</button>
+      <button id="openAiStudioBtn">AI Studio Share</button>
+      <button id="voiceMicBtn">Voice Mic</button>
     </div>
     <label class="toggle">
-      <span>Auto-Run AI tool blocks (Armed)</span>
+      <span>Watch Live (auto-snap on motion ≥ <span id="watchThrVal">8</span>%)</span>
+      <input id="watchLiveChk" type="checkbox" />
+    </label>
+    <input id="watchThrRange" type="range" min="2" max="35" value="8" />
+    <label class="toggle">
+      <span>Auto-run AI action blocks</span>
       <input id="autoRunChk" type="checkbox" />
     </label>
     <label class="toggle">
-      <span>Auto-Send results back into AI chat</span>
+      <span>Auto-return results to chat</span>
       <input id="autoSendChk" type="checkbox" />
     </label>
     <label class="toggle">
-      <span>Show floating dock on AI sites</span>
+      <span>Show floating Liquid Glass dock</span>
       <input id="showDockChk" type="checkbox" />
     </label>
+    <div id="macroList" class="macro-list"></div>
   </section>
 
   <section class="card">
-    <h2>Local Connection</h2>
-    <div class="row">
-      <input id="portInput" type="number" value="47921" style="width:76px;" />
-      <input id="tokenInput" type="password" placeholder="Paste ~/.aurapilot/token" />
-      <button id="saveConnBtn" class="primary">Save</button>
-    </div>
-    <button id="pasteConnectBtn" style="display:none;" class="primary">⚡ Paste Token &amp; Connect Now</button>
-    <div class="hint">Run in Terminal: <code>cat ~/.aurapilot/token | pbcopy</code></div>
+    <details>
+      <summary>Local Connection, Sites &amp; Optional Tools ▾</summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+        <div class="row">
+          <input id="portInput" type="number" value="47921" style="width:74px;" />
+          <input id="tokenInput" type="password" placeholder="Paste ~/.aurapilot/token" />
+          <button id="saveConnBtn" class="primary">Save</button>
+        </div>
+        <button id="pasteConnectBtn" style="display:none;" class="primary">Paste Token &amp; Connect</button>
+        <div class="hint">Mac: <code>cat ~/.aurapilot/token | pbcopy</code> &nbsp;·&nbsp; Win: <code>%USERPROFILE%\.aurapilot\token</code></div>
+        <div class="grid">
+          <button id="openHudBtn">Web Live HUD</button>
+          <button id="openStudioBtn">Studio UI</button>
+          <button id="copyMcpBtn">Copy MCP JSON</button>
+          <button id="openLiveStreamBtn" class="subtle">API Stream (Opt.)</button>
+        </div>
+        <div class="chips" id="siteChips"></div>
+      </div>
+    </details>
   </section>
 
   <section class="card">
-    <h2>Supported Browser AIs</h2>
-    <div class="chips" id="siteChips"></div>
-  </section>
-
-  <section class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div class="card-head">
       <h2>Recent Actions</h2>
-      <button id="clearLogBtn" style="padding:2px 7px;font-size:10px;">Clear</button>
+      <button id="clearLogBtn" class="subtle" style="padding:2px 8px;">Clear</button>
     </div>
     <div id="logList" class="log"></div>
   </section>

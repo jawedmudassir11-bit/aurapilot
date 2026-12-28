@@ -202,9 +202,8 @@ struct StudioRootView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(vm.paused ? Color.red : (vm.glowActive ? colorFromHex(cfg.primaryHex) : Color.gray))
-                            .frame(width: 9, height: 9)
-                            .shadow(color: vm.glowActive ? colorFromHex(cfg.primaryHex) : .clear, radius: 6)
+                            .fill(vm.paused ? Color.red : (vm.glowActive ? colorFromHex(cfg.primaryHex) : Color.secondary.opacity(0.5)))
+                            .frame(width: 8, height: 8)
                         Text(vm.paused ? "STOPPED" : (vm.glowActive ? vm.mode.uppercased() : "READY"))
                             .font(.caption.bold())
                             .foregroundStyle(.secondary)
@@ -225,8 +224,8 @@ struct StudioRootView: View {
             ZStack {
                 LinearGradient(
                     colors: [
-                        colorFromHex(cfg.accentHex).opacity(0.14),
-                        Color(nsColor: NSColor(srgbRed: 0.03, green: 0.05, blue: 0.11, alpha: 1.0))
+                        Color(nsColor: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.17, alpha: 1.0)),
+                        Color(nsColor: NSColor(srgbRed: 0.05, green: 0.07, blue: 0.12, alpha: 1.0))
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -267,10 +266,10 @@ private struct CardBox<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .foregroundStyle(.cyan)
-                    .font(.subheadline.bold())
+                    .foregroundStyle(Color(nsColor: NSColor(srgbRed: 0.30, green: 0.64, blue: 1.0, alpha: 1.0)))
+                    .font(.subheadline.weight(.semibold))
                 Text(title)
-                    .font(.subheadline.bold())
+                    .font(.caption.weight(.semibold))
                     .textCase(.uppercase)
                     .tracking(0.6)
                     .foregroundStyle(.secondary)
@@ -279,8 +278,8 @@ private struct CardBox<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.10), lineWidth: 1))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.85))
     }
 }
 
@@ -301,8 +300,8 @@ private struct OverviewView: View {
                     .foregroundStyle(vm.paused ? .red : primary)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("AuraPilot Studio 3.0 Turbo")
-                    .font(.title2.bold())
+                Text("AuraPilot 4.0 · Liquid Glass")
+                    .font(.title2.weight(.semibold))
                 Text(vm.paused ? "Paused — press ⌃⌥⌘⎋ or click Resume" : "\(vm.mode.capitalized) · \(vm.statusText)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

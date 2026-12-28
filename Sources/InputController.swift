@@ -57,20 +57,68 @@ final class InputController {
     }
 
     func resolvePoint(from dict: [String: Any]) throws -> CGPoint {
-        let mainBounds = CGDisplayBounds(CGMainDisplayID())
+        // Resolve target display accurately:
+        // 1) Explicit displayId if supplied
+        // 2) Otherwise the exact display from the most recent capture (fixes multi-display mis-clicks!)
+        // 3) Fallback to main display
+        let explicitID: CGDirectDisplayID? = {
+            if let u = dict["displayId"] as? UInt32 { return u }
+            if let u = dict["displayID"] as? UInt32 { return u }
+            if let i = dict["displayId"] as? Int, i > 0 { return CGDirectDisplayID(i) }
+            if let i = dict["displayID"] as? Int, i > 0 { return CGDirectDisplayID(i) }
+            if let s = dict["displayId"] as? String, let u = UInt32(s) { return u }
+            if let n = dict["displayId"] as? NSNumber, n.uint32Value > 0 { return n.uint32Value }
+            return nil
+        }()
+
+        let targetBounds: CGRect = {
+            if let id = explicitID {
+                let b = CGDisplayBounds(id)
+                if b.width > 0 && b.height > 0 { return b }
+            }
+            if let meta = ScreenCapturer.shared.lastMeta(), meta.bounds.width > 0, meta.bounds.height > 0 {
+                return meta.bounds
+            }
+            return CGDisplayBounds(CGMainDisplayID())
+        }()
+
+        // Grid cell support (e.g., "E5" or 10x10 grid labels A1..J10)
+        if let cell = (dict["gridCell"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+           cell.count >= 2,
+           let colScalar = cell.unicodeScalars.first,
+           colScalar.value >= 65 && colScalar.value <= 74,
+           let rowNum = Int(cell.dropFirst()), rowNum >= 1 && rowNum <= 10 {
+            let colIdx = Double(colScalar.value - 65) + 0.5
+            let rowIdx = Double(rowNum - 1) + 0.5
+            return CGPoint(
+                x: targetBounds.origin.x + (colIdx / 10.0) * targetBounds.width,
+                y: targetBounds.origin.y + (rowIdx / 10.0) * targetBounds.height
+            )
+        }
+
+        // Percentage 0..100 gridX/gridY support
+        if let gx = numeric(dict["gridX"]), let gy = numeric(dict["gridY"]) {
+            let cx = max(0, min(1, gx / 100.0))
+            let cy = max(0, min(1, gy / 100.0))
+            return CGPoint(
+                x: targetBounds.origin.x + cx * targetBounds.width,
+                y: targetBounds.origin.y + cy * targetBounds.height
+            )
+        }
 
         if let nx = numeric(dict["nx"]), let ny = numeric(dict["ny"]) {
             return CGPoint(
-                x: mainBounds.origin.x + max(0, min(1, nx)) * mainBounds.width,
-                y: mainBounds.origin.y + max(0, min(1, ny)) * mainBounds.height
+                x: targetBounds.origin.x + max(0, min(1, nx)) * targetBounds.width,
+                y: targetBounds.origin.y + max(0, min(1, ny)) * targetBounds.height
             )
         }
 
         if let imgX = numeric(dict["imgX"]), let imgY = numeric(dict["imgY"]) {
             if let meta = ScreenCapturer.shared.lastMeta(), meta.imageWidth > 0, meta.imageHeight > 0 {
+                let bounds = explicitID.map { CGDisplayBounds($0) } ?? meta.bounds
                 return CGPoint(
-                    x: meta.bounds.origin.x + (imgX / Double(meta.imageWidth)) * meta.bounds.width,
-                    y: meta.bounds.origin.y + (imgY / Double(meta.imageHeight)) * meta.bounds.height
+                    x: bounds.origin.x + (imgX / Double(meta.imageWidth)) * bounds.width,
+                    y: bounds.origin.y + (imgY / Double(meta.imageHeight)) * bounds.height
                 )
             }
             throw InputError.invalidParameter("No screenshot metadata available yet for imgX/imgY mapping.")
@@ -80,7 +128,7 @@ final class InputController {
             return CGPoint(x: x, y: y)
         }
 
-        throw InputError.invalidParameter("Provide (x, y), (nx, ny), or (imgX, imgY).")
+        throw InputError.invalidParameter("Provide (nx, ny), (gridX, gridY), gridCell ('E5'), (imgX, imgY), or (x, y).")
     }
 
     private func numeric(_ value: Any?) -> Double? {
@@ -148,17 +196,23 @@ final class InputController {
         if trail { GlowOverlayManager.shared.showCursorTrail(at: target) }
     }
 
-    func click(at point: CGPoint?, button: String = "left", clicks: Int = 1, moveDuration: Double = 0.28) throws {
+    func click(at point: CGPoint?, button: String = "left", clicks: Int = 1, moveDuration: Double = 0.22, precision: Bool = true) throws {
         let target: CGPoint
         if let p = point {
-            target = p
-            try moveMouse(to: p, duration: moveDuration, label: "Moving to click (\(Int(p.x)), \(Int(p.y)))")
+            target = CGPoint(x: p.x.rounded(), y: p.y.rounded())
+            try moveMouse(to: target, duration: moveDuration, curve: precision ? 0.0 : 0.14, label: "Moving to (\(Int(target.x)), \(Int(target.y)))")
+            // Settle cursor briefly so macOS menus, docks, and web buttons register hover before click!
+            usleep(28_000)
         } else {
             target = currentCursor()
         }
 
         controlLock.lock(); defer { controlLock.unlock() }
         try preflight()
+
+        // Ensure pointer position matches target right before firing mouseDown
+        postMouseEvent(type: .mouseMoved, point: target)
+        usleep(12_000)
 
         let clickCount = max(1, min(3, clicks))
         let btnName = button.lowercased()

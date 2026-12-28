@@ -1,96 +1,116 @@
-/* AuraPilot Bridge v1.2.0 — Floating Glass Dock, Interactive Live Viewport & Inline Action Cards */
+/* AuraPilot Bridge v2.0 — Liquid Glass In-Page Dock, Viewport & Cards (Zero Neon) */
 
 #aurapilot-dock {
   position: fixed;
   right: 18px;
   bottom: 18px;
-  z-index: 2147483640;
+  z-index: 2147483646;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
   border-radius: 999px;
-  background: rgba(5, 11, 24, 0.94);
-  border: 1px solid rgba(0, 217, 255, 0.6);
-  box-shadow: 0 6px 24px rgba(0, 140, 255, 0.30);
-  color: #eaf4ff;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  font-size: 12px;
+  background: rgba(18, 22, 32, 0.68);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 0.75px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 11.5px;
   user-select: none;
 }
 
-#aurapilot-dock .ap-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; flex-shrink: 0; }
-#aurapilot-dock .ap-dot.on { background: #00d9ff; box-shadow: 0 0 8px #00d9ff; }
+#aurapilot-dock .ap-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  transition: background 0.2s ease;
+}
+#aurapilot-dock .ap-dot.on { background: #4da3ff; }
 #aurapilot-dock .ap-dot.err { background: #ff453a; }
-#aurapilot-dock .ap-title { font-weight: 700; margin-right: 4px; letter-spacing: 0.2px; }
 
-#aurapilot-dock button, #aurapilot-live-panel button {
-  border: 1px solid rgba(56, 189, 248, 0.38);
-  background: rgba(14, 30, 58, 0.92);
-  color: #e6f4ff;
-  border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 11px;
+#aurapilot-dock .ap-title {
   font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: -0.1px;
+  margin-right: 2px;
+}
+
+#aurapilot-dock button {
+  background: rgba(255, 255, 255, 0.08);
+  border: 0.75px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 500;
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
-#aurapilot-dock button:hover, #aurapilot-live-panel button:hover { background: rgba(10, 132, 255, 0.38); border-color: #00d9ff; }
-#aurapilot-dock button.ap-auto-on, #aurapilot-live-panel button.ap-btn-primary {
-  background: linear-gradient(135deg, #00a8ff, #2563eb);
-  border-color: #7dd3fc;
-  color: #ffffff;
+#aurapilot-dock button:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
 }
-#aurapilot-dock button.ap-stop, #aurapilot-live-panel button.ap-stop {
-  background: rgba(255, 69, 58, 0.22);
-  border-color: rgba(255, 69, 58, 0.6);
-  color: #ffb4ae;
+#aurapilot-dock button.ap-auto-on {
+  background: rgba(10, 132, 255, 0.30);
+  border-color: rgba(77, 163, 255, 0.60);
+  color: #e2f1ff;
+}
+#aurapilot-dock button.ap-stop {
+  background: rgba(255, 69, 58, 0.20);
+  border-color: rgba(255, 69, 58, 0.44);
+  color: #ffd4d1;
 }
 
-/* Floating Interactive Live Viewport Panel */
+/* Liquid Glass Floating Live Viewport Panel */
 #aurapilot-live-panel {
   position: fixed;
   right: 18px;
-  bottom: 64px;
-  width: 440px;
-  z-index: 2147483641;
-  background: rgba(5, 11, 24, 0.96);
-  border: 1px solid rgba(0, 217, 255, 0.65);
-  border-radius: 14px;
-  box-shadow: 0 12px 42px rgba(0, 100, 255, 0.34);
-  color: #eaf4ff;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  font-size: 11px;
+  bottom: 66px;
+  width: 480px;
+  max-width: 94vw;
+  z-index: 2147483645;
+  border-radius: 22px;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  background: rgba(16, 20, 30, 0.76);
+  backdrop-filter: blur(32px) saturate(190%);
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  border: 0.75px solid rgba(255, 255, 255, 0.20);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.94);
 }
 
 .ap-lp-header {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding: 7px 10px;
-  background: rgba(10, 22, 46, 0.96);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  align-items: center;
+  padding: 9px 13px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 0.75px solid rgba(255, 255, 255, 0.12);
   cursor: move;
-  user-select: none;
 }
-
-.ap-lp-meta { display: flex; align-items: center; gap: 6px; font-weight: 700; color: #7dd3fc; }
-.ap-lp-hdr-btns { display: flex; align-items: center; gap: 4px; }
+.ap-lp-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ap-lp-hdr-btns { display: flex; gap: 5px; align-items: center; }
 
 .ap-lp-screen {
   position: relative;
-  background: #02050c;
   width: 100%;
-  min-height: 180px;
+  background: rgba(0, 0, 0, 0.50);
+  min-height: 220px;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
-
 .ap-lp-screen img {
   width: 100%;
   height: auto;
@@ -100,106 +120,144 @@
   opacity: 0;
   transition: opacity 0.12s ease;
 }
-
-.ap-lp-screen img.ready {
-  opacity: 1;
-}
-
+.ap-lp-screen img.ready { opacity: 1; }
 .ap-lp-placeholder {
-  color: #8ea6c8;
+  color: rgba(235, 240, 250, 0.62);
   font-size: 11px;
-  padding: 46px 12px;
+  padding: 52px 12px;
   text-align: center;
 }
-
 .ap-lp-ripple {
   position: absolute;
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  margin-top: -10px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  margin-top: -9px;
   border-radius: 50%;
-  border: 2px solid #00d9ff;
-  box-shadow: 0 0 10px #00d9ff;
+  border: 1.6px solid rgba(77, 163, 255, 0.90);
   pointer-events: none;
-  animation: apRipple 0.42s ease-out forwards;
+  animation: apGlassRipple 0.38s ease-out forwards;
 }
-
-@keyframes apRipple {
-  0% { transform: scale(0.4); opacity: 1; }
+@keyframes apGlassRipple {
+  0% { transform: scale(0.45); opacity: 0.95; }
   100% { transform: scale(2.4); opacity: 0; }
 }
 
 .ap-lp-badge {
   position: absolute;
-  left: 8px;
-  top: 8px;
-  padding: 2px 7px;
+  left: 9px;
+  top: 9px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(4, 10, 24, 0.82);
-  border: 1px solid rgba(0, 217, 255, 0.45);
-  color: #e0f7ff;
-  font-size: 10px;
+  background: rgba(14, 18, 28, 0.70);
+  backdrop-filter: blur(12px);
+  border: 0.5px solid rgba(255, 255, 255, 0.20);
+  font-size: 9.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  pointer-events: none;
 }
 
 .ap-lp-controls {
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  border-top: 1px solid rgba(56, 189, 248, 0.2);
+  gap: 7px;
 }
-
-.ap-lp-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.ap-lp-row input, .ap-lp-row select {
+.ap-lp-row { display: flex; gap: 6px; align-items: center; }
+.ap-lp-controls input[type="text"],
+.ap-lp-controls select {
   flex: 1;
-  min-width: 90px;
-  background: rgba(3, 8, 20, 0.96);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  border-radius: 7px;
-  padding: 4px 8px;
-  color: #eaf4ff;
+  background: rgba(0, 0, 0, 0.30);
+  border: 0.75px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 5px 9px;
+  color: rgba(255, 255, 255, 0.94);
   font-size: 11px;
+  outline: none;
+}
+.ap-lp-controls button,
+.ap-lp-header button {
+  background: rgba(255, 255, 255, 0.08);
+  border: 0.75px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.92);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ap-lp-controls button:hover,
+.ap-lp-header button:hover { background: rgba(255, 255, 255, 0.16); }
+.ap-lp-controls button.ap-btn-primary,
+.ap-lp-header button.ap-btn-primary {
+  background: rgba(10, 132, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+.ap-lp-controls button.ap-stop {
+  background: rgba(255, 69, 58, 0.20);
+  border-color: rgba(255, 69, 58, 0.45);
+  color: #ffd4d1;
 }
 
+/* Inline AI Action Cards */
 .ap-action-card {
-  margin: 6px 0 10px 0;
-  padding: 8px 11px;
-  border-radius: 10px;
-  background: rgba(6, 16, 36, 0.94);
-  border: 1px solid rgba(0, 217, 255, 0.45);
-  color: #e6f4ff;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  font-size: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  margin: 7px 0 11px 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(18, 22, 32, 0.72);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 0.75px solid rgba(255, 255, 255, 0.16);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11.5px;
 }
-
-.ap-action-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ap-action-label { font-weight: 700; color: #38bdf8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+.ap-action-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.ap-action-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #82bfff;
+}
 .ap-action-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  color: #cbd5e1;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.78);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 440px;
 }
-.ap-action-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.ap-action-btns button {
-  border-radius: 7px;
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  background: rgba(10, 132, 255, 0.25);
-  color: #eaf4ff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 10px;
+.ap-action-btns { display: flex; gap: 6px; }
+.ap-action-card button {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 0.75px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 132, 255, 0.85);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 500;
   cursor: pointer;
 }
-.ap-action-btns button.ap-done { background: rgba(48, 209, 88, 0.22); border-color: rgba(48, 209, 88, 0.6); color: #8ff0a4; }
-.ap-action-btns button.ap-fail { background: rgba(255, 69, 58, 0.22); border-color: rgba(255, 69, 58, 0.6); color: #ffb4ae; }
+.ap-action-card button.ap-done {
+  background: rgba(48, 209, 88, 0.22);
+  border-color: rgba(48, 209, 88, 0.45);
+  color: #aef4bf;
+}
+.ap-action-card button.ap-fail {
+  background: rgba(255, 69, 58, 0.22);
+  border-color: rgba(255, 69, 58, 0.45);
+  color: #ffd4d1;
+}
+.ap-action-card button.ap-skip-btn {
+  background: rgba(255, 255, 255, 0.08);
+}

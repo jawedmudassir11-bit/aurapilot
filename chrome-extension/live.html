@@ -11,8 +11,8 @@
     <div class="brand">
       <div id="statusOrb" class="orb"></div>
       <div>
-        <h1>AuraPilot Live <span class="badge">Gemini Live 1 · Real-Time Stream</span></h1>
-        <div id="statusText" class="sub">Ready — paste your Google AI Studio API key and click Start Live Stream</div>
+        <h1>AuraPilot Live <span class="badge">Optional API Stream · Precision Grid</span></h1>
+        <div id="statusText" class="sub">Optional mode — normal AuraPilot works free without any API key</div>
       </div>
     </div>
     <div class="top-actions">
@@ -52,8 +52,11 @@
             <option value="768,0.62" selected>768px · Balanced</option>
             <option value="1024,0.68">1024px · Crisp</option>
           </select>
-          <label class="inline-chk" title="Include macOS blue border aura in frames">
-            <input id="overlayChk" type="checkbox" checked /> Aura
+          <label class="inline-chk" title="Overlay labeled 10x10 coordinate grid so clicks land dead-center">
+            <input id="gridChk" type="checkbox" checked /> 10×10 Grid
+          </label>
+          <label class="inline-chk" title="Include curved Liquid Glass ring in frames">
+            <input id="overlayChk" type="checkbox" checked /> Glass Ring
           </label>
         </div>
       </div>

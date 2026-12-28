@@ -1,0 +1,935 @@
+#!/usr/bin/env python3
+"""AuraPilot 4.0 — Windows Companion Engine (Liquid Glass + Precision Grounding).
+
+Implements the exact same localhost HTTP API contract as macOS AuraPilot.app
+on http://127.0.0.1:47921 with %USERPROFILE%\\.aurapilot\\token so the same
+Chrome Extension (AuraPilot Bridge v2.0) and MCP server work identically on Windows 10/11.
+
+Features:
+  - Per-Monitor DPI Awareness V2 (fixes 125% / 150% / 200% scaling click offsets!)
+  - Multi-display capture via mss + Pillow (with PIL.ImageGrab fallback)
+  - Precision 10x10 Coordinate Grid overlay (?grid=1) & 3x Zoom-Crop (/api/zoom_crop)
+  - Supports nx/ny, gridCell (A1..J10), gridX/gridY (0..100), imgX/imgY, and x/y
+  - Unicode typing & key combinations via Win32 SendInput
+  - Curved-corner translucent Liquid Blue overlay (click-through layered window)
+  - <10ms local Reflex router + Game Mode holds/combos/rapid clicks
+  - Global emergency kill switch: Ctrl + Alt + Shift + Esc
+"""
+from __future__ import annotations
+
+import base64
+import ctypes
+import ctypes.wintypes as wt
+import io
+import json
+import math
+import os
+import pathlib
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Optional, Tuple
+
+IS_WIN = sys.platform == "win32"
+
+try:
+    import mss  # type: ignore
+except Exception:
+    mss = None
+
+try:
+    from PIL import Image, ImageDraw, ImageFont, ImageGrab  # type: ignore
+except Exception:
+    Image = ImageDraw = ImageFont = ImageGrab = None
+
+PORT = int(os.environ.get("AURAPILOT_PORT", "47921"))
+CONFIG_DIR = pathlib.Path.home() / ".aurapilot"
+TOKEN_PATH = CONFIG_DIR / "token"
+SERVER_INFO_PATH = CONFIG_DIR / "server.json"
+
+
+def load_or_create_token() -> str:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    if TOKEN_PATH.exists():
+        tok = TOKEN_PATH.read_text(encoding="utf-8").strip()
+        if len(tok) >= 24:
+            return tok
+    tok = secrets.token_hex(24)
+    TOKEN_PATH.write_text(tok, encoding="utf-8")
+    try:
+        os.chmod(TOKEN_PATH, 0o600)
+    except Exception:
+        pass
+    return tok
+
+
+TOKEN = load_or_create_token()
+
+# Enable Per-Monitor DPI Awareness V2 on Windows so coordinates are ALWAYS exact 1:1
+if IS_WIN:
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+
+
+# ---------------- State & Config ----------------
+
+class AuraState:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.paused = False
+        self.manual_glow = False
+        self.session_active = False
+        self.session_until = 0.0
+        self.mode = "idle"
+        self.status_text = "Ready"
+        self.last_action_time = 0.0
+        self.hold_seconds = 2.0
+        self.recent_actions: List[Dict[str, Any]] = []
+        self.held_keys: set[str] = set()
+        self.last_meta: Dict[str, Any] = {}
+        self.last_thumb: Optional[bytes] = None
+        self.last_diff_pct = 0.0
+        self.theme_id = "liquid_blue"
+        self.primary_hex = "#4DA3FF"
+        self.corner_radius = 26
+
+    def log(self, action: str, detail: str, mode: str = "active") -> None:
+        with self.lock:
+            self.last_action_time = time.time()
+            self.mode = mode
+            self.status_text = detail
+            self.recent_actions.append({
+                "id": len(self.recent_actions) + 1,
+                "timestamp": time.strftime("%H:%M:%S"),
+                "action": action,
+                "detail": detail,
+                "mode": mode,
+            })
+            if len(self.recent_actions) > 120:
+                self.recent_actions = self.recent_actions[-120:]
+
+    def glow_visible(self) -> bool:
+        with self.lock:
+            if self.paused:
+                return False
+            if self.manual_glow:
+                return True
+            if self.session_active:
+                if self.session_until and time.time() > self.session_until:
+                    self.session_active = False
+                    return False
+                return True
+            return (time.time() - self.last_action_time) <= self.hold_seconds
+
+
+STATE = AuraState()
+
+
+# ---------------- Win32 Input Primitives ----------------
+
+VK_MAP: Dict[str, int] = {
+    "backspace": 0x08, "delete": 0x08, "tab": 0x09, "return": 0x0D, "enter": 0x0D,
+    "shift": 0x10, "ctrl": 0x11, "control": 0x11, "alt": 0x12, "opt": 0x12, "option": 0x12,
+    "esc": 0x1B, "escape": 0x1B, "space": 0x20, " ": 0x20,
+    "pageup": 0x21, "pagedown": 0x22, "end": 0x23, "home": 0x24,
+    "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    "forwarddelete": 0x2E, "cmd": 0x5B, "command": 0x5B, "meta": 0x5B, "super": 0x5B, "win": 0x5B,
+    "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73, "f5": 0x74, "f6": 0x75,
+    "f7": 0x76, "f8": 0x77, "f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B,
+    ";": 0xBA, "=": 0xBB, ",": 0xBC, "-": 0xBD, ".": 0xBE, "/": 0xBF, "`": 0xC0,
+    "[": 0xDB, "\\": 0xDC, "]": 0xDD, "'": 0xDE,
+}
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    VK_MAP[_c] = ord(_c.upper())
+for _d in "0123456789":
+    VK_MAP[_d] = ord(_d)
+
+INPUT_MOUSE = 0
+INPUT_KEYBOARD = 1
+KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
+MOUSEEVENTF_MOVE = 0x0001
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_MIDDLEDOWN = 0x0020
+MOUSEEVENTF_MIDDLEUP = 0x0040
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x01000
+MOUSEEVENTF_ABSOLUTE = 0x8000
+MOUSEEVENTF_VIRTUALDESK = 0x4000
+
+if IS_WIN:
+    ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wt.LONG), ("dy", wt.LONG), ("mouseData", wt.DWORD),
+                    ("dwFlags", wt.DWORD), ("time", wt.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD), ("dwFlags", wt.DWORD),
+                    ("time", wt.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class _INPUT_UNION(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wt.DWORD), ("u", _INPUT_UNION)]
+
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+else:
+    user32 = gdi32 = None
+
+
+def send_vk(vk: int, up: bool = False) -> None:
+    if not IS_WIN:
+        return
+    inp = INPUT(type=INPUT_KEYBOARD)
+    inp.u.ki = KEYBDINPUT(wVk=vk, wScan=0, dwFlags=KEYEVENTF_KEYUP if up else 0, time=0, dwExtraInfo=0)
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def send_unicode_char(ch: str) -> None:
+    if not IS_WIN:
+        return
+    code = ord(ch)
+    for flags in (KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP):
+        inp = INPUT(type=INPUT_KEYBOARD)
+        inp.u.ki = KEYBDINPUT(wVk=0, wScan=code, dwFlags=flags, time=0, dwExtraInfo=0)
+        user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def get_cursor() -> Tuple[int, int]:
+    if not IS_WIN:
+        return (0, 0)
+    pt = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return (int(pt.x), int(pt.y))
+
+
+def list_displays() -> List[Dict[str, Any]]:
+    if mss is not None:
+        with mss.mss() as sct:
+            out = []
+            for idx, mon in enumerate(sct.monitors[1:], start=1):
+                out.append({
+                    "id": idx,
+                    "isMain": mon["left"] == 0 and mon["top"] == 0 or idx == 1,
+                    "x": mon["left"], "y": mon["top"],
+                    "width": mon["width"], "height": mon["height"],
+                    "pixelsWide": mon["width"], "pixelsHigh": mon["height"],
+                })
+            if out:
+                return out
+    if IS_WIN:
+        w = int(user32.GetSystemMetrics(0))
+        h = int(user32.GetSystemMetrics(1))
+        return [{"id": 1, "isMain": True, "x": 0, "y": 0, "width": w, "height": h, "pixelsWide": w, "pixelsHigh": h}]
+    return [{"id": 1, "isMain": True, "x": 0, "y": 0, "width": 1920, "height": 1080, "pixelsWide": 1920, "pixelsHigh": 1080}]
+
+
+def set_cursor_abs(x: float, y: float) -> None:
+    if not IS_WIN:
+        return
+    user32.SetCursorPos(int(round(x)), int(round(y)))
+
+
+def mouse_button_event(button: str, down: bool) -> None:
+    if not IS_WIN:
+        return
+    b = button.lower()
+    if b == "right":
+        flag = MOUSEEVENTF_RIGHTDOWN if down else MOUSEEVENTF_RIGHTUP
+    elif b in ("middle", "center"):
+        flag = MOUSEEVENTF_MIDDLEDOWN if down else MOUSEEVENTF_MIDDLEUP
+    else:
+        flag = MOUSEEVENTF_LEFTDOWN if down else MOUSEEVENTF_LEFTUP
+    inp = INPUT(type=INPUT_MOUSE)
+    inp.u.mi = MOUSEINPUT(dx=0, dy=0, mouseData=0, dwFlags=flag, time=0, dwExtraInfo=0)
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def mouse_move_rel(dx: float, dy: float) -> None:
+    if not IS_WIN:
+        return
+    inp = INPUT(type=INPUT_MOUSE)
+    inp.u.mi = MOUSEINPUT(dx=int(round(dx)), dy=int(round(dy)), mouseData=0, dwFlags=MOUSEEVENTF_MOVE, time=0, dwExtraInfo=0)
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def mouse_scroll(dx: int, dy: int, steps: int = 3) -> None:
+    if not IS_WIN:
+        return
+    n = max(1, min(20, steps))
+    for _ in range(n):
+        if dy:
+            inp = INPUT(type=INPUT_MOUSE)
+            inp.u.mi = MOUSEINPUT(dx=0, dy=0, mouseData=int(dy / n), dwFlags=MOUSEEVENTF_WHEEL, time=0, dwExtraInfo=0)
+            user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+        if dx:
+            inp = INPUT(type=INPUT_MOUSE)
+            inp.u.mi = MOUSEINPUT(dx=0, dy=0, mouseData=int(dx / n), dwFlags=MOUSEEVENTF_HWHEEL, time=0, dwExtraInfo=0)
+            user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+        time.sleep(0.015)
+
+
+# ---------------- Precision Coordinate Resolver ----------------
+
+def resolve_point(data: Dict[str, Any]) -> Tuple[int, int, int]:
+    displays = list_displays()
+    explicit_id = data.get("displayId") or data.get("displayID")
+    target = None
+    if explicit_id is not None:
+        try:
+            tid = int(explicit_id)
+            target = next((d for d in displays if int(d["id"]) == tid), None)
+        except Exception:
+            target = None
+    if target is None and STATE.last_meta.get("bounds"):
+        b = STATE.last_meta["bounds"]
+        target = {"id": STATE.last_meta.get("displayID", 1), "x": b["x"], "y": b["y"], "width": b["width"], "height": b["height"]}
+    if target is None:
+        target = displays[0]
+
+    # Grid cell A1..J10
+    cell = str(data.get("gridCell") or "").strip().upper()
+    if len(cell) >= 2 and "A" <= cell[0] <= "J" and cell[1:].isdigit():
+        row = int(cell[1:])
+        if 1 <= row <= 10:
+            col_i = (ord(cell[0]) - 65) + 0.5
+            row_i = (row - 1) + 0.5
+            return (int(round(target["x"] + col_i / 10.0 * target["width"])),
+                    int(round(target["y"] + row_i / 10.0 * target["height"])),
+                    int(target["id"]))
+
+    if "gridX" in data and "gridY" in data:
+        cx = max(0.0, min(1.0, float(data["gridX"]) / 100.0))
+        cy = max(0.0, min(1.0, float(data["gridY"]) / 100.0))
+        return (int(round(target["x"] + cx * target["width"])),
+                int(round(target["y"] + cy * target["height"])),
+                int(target["id"]))
+
+    if "nx" in data and "ny" in data:
+        nx = max(0.0, min(1.0, float(data["nx"])))
+        ny = max(0.0, min(1.0, float(data["ny"])))
+        return (int(round(target["x"] + nx * target["width"])),
+                int(round(target["y"] + ny * target["height"])),
+                int(target["id"]))
+
+    if "imgX" in data and "imgY" in data and STATE.last_meta:
+        iw = max(1, int(STATE.last_meta.get("imageWidth", 1)))
+        ih = max(1, int(STATE.last_meta.get("imageHeight", 1)))
+        return (int(round(target["x"] + float(data["imgX"]) / iw * target["width"])),
+                int(round(target["y"] + float(data["imgY"]) / ih * target["height"])),
+                int(target["id"]))
+
+    if "x" in data and "y" in data:
+        return (int(round(float(data["x"]))), int(round(float(data["y"]))), int(target["id"]))
+
+    raise ValueError("Provide (nx, ny), gridCell ('E5'), (gridX, gridY), (imgX, imgY), or (x, y).")
+
+
+def smooth_move(tx: int, ty: int, duration: float = 0.18) -> None:
+    sx, sy = get_cursor()
+    dist = math.hypot(tx - sx, ty - sy)
+    if duration <= 0.01 or dist < 4:
+        set_cursor_abs(tx, ty)
+        return
+    steps = max(8, min(50, int(duration * 65)))
+    for i in range(1, steps + 1):
+        if STATE.paused:
+            raise RuntimeError("AuraPilot is paused.")
+        t = i / steps
+        e = t * t * (3 - 2 * t)
+        set_cursor_abs(sx + (tx - sx) * e, sy + (ty - sy) * e)
+        time.sleep(duration / steps)
+    set_cursor_abs(tx, ty)
+
+
+# ---------------- Screen Capture + Precision Grid + Zoom Crop ----------------
+
+def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id: int) -> "Image.Image":
+    rgba = img.convert("RGBA")
+    overlay = Image.new("RGBA", rgba.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    w, h = rgba.size
+    for i in range(1, 10):
+        alpha = 110 if i == 5 else 58
+        x = int(i * w / 10)
+        y = int(i * h / 10)
+        draw.line([(x, 0), (x, h)], fill=(77, 163, 255, alpha), width=1)
+        draw.line([(0, y), (w, y)], fill=(77, 163, 255, alpha), width=1)
+
+    cols = "ABCDEFGHIJ"
+    for i in range(10):
+        cx = int((i + 0.5) * w / 10)
+        lbl = f"{cols[i]}·{(i+0.5)/10:.1f}"
+        draw.rounded_rectangle([cx - 20, 3, cx + 20, 17], radius=3, fill=(10, 22, 46, 170))
+        draw.text((cx - 16, 4), lbl, fill=(255, 255, 255, 240))
+        cy = int((i + 0.5) * h / 10)
+        rlbl = f"{i+1}·{(i+0.5)/10:.1f}"
+        draw.rounded_rectangle([3, cy - 7, 42, cy + 7], radius=3, fill=(10, 22, 46, 170))
+        draw.text((6, cy - 6), rlbl, fill=(255, 255, 255, 240))
+
+    info = f"D:{display_id} {bounds['width']}x{bounds['height']}"
+    draw.rounded_rectangle([w - 118, h - 22, w - 6, h - 6], radius=4, fill=(10, 22, 46, 175))
+    draw.text((w - 112, h - 20), info, fill=(255, 255, 255, 240))
+    return Image.alpha_composite(rgba, overlay).convert("RGB")
+
+
+def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False) -> Tuple[bytes, Dict[str, Any]]:
+    if Image is None:
+        raise RuntimeError("Pillow is required for screen capture on Windows. Run Setup-AuraPilot.bat or: pip install mss pillow")
+
+    displays = list_displays()
+    mon = next((d for d in displays if int(d["id"]) == int(display_id)), displays[0]) if display_id else displays[0]
+
+    if mss is not None:
+        with mss.mss() as sct:
+            idx = max(1, min(len(sct.monitors) - 1, int(mon["id"])))
+            raw = sct.grab(sct.monitors[idx])
+            img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+            mon_bounds = {"x": sct.monitors[idx]["left"], "y": sct.monitors[idx]["top"],
+                          "width": sct.monitors[idx]["width"], "height": sct.monitors[idx]["height"]}
+    else:
+        img = ImageGrab.grab(all_screens=False).convert("RGB")
+        mon_bounds = {"x": 0, "y": 0, "width": img.width, "height": img.height}
+
+    if max_w > 0 and img.width > max_w:
+        nh = max(1, int(round(img.height * max_w / img.width)))
+        img = img.resize((max_w, nh), Image.LANCZOS)
+
+    # Tiny 32x18 motion diff
+    thumb = img.resize((32, 18)).convert("L").tobytes()
+    diff_pct = 0.0
+    if STATE.last_thumb and len(STATE.last_thumb) == len(thumb):
+        diff_pct = round(sum(abs(a - b) for a, b in zip(thumb, STATE.last_thumb)) / (len(thumb) * 255) * 100.0, 2)
+    STATE.last_thumb = thumb
+    STATE.last_diff_pct = diff_pct
+
+    if grid:
+        img = _draw_precision_grid(img, mon_bounds, int(mon["id"]))
+
+    buf = io.BytesIO()
+    if fmt.lower() == "png":
+        img.save(buf, format="PNG")
+    else:
+        img.save(buf, format="JPEG", quality=int(max(10, min(95, quality * 100))))
+
+    meta = {
+        "displayID": int(mon["id"]),
+        "bounds": mon_bounds,
+        "imageWidth": img.width,
+        "imageHeight": img.height,
+        "frameDiffPct": diff_pct,
+    }
+    STATE.last_meta = meta
+    return buf.getvalue(), meta
+
+
+def capture_zoom_crop(nx: float, ny: float, display_id: Optional[int] = None, crop_fraction: float = 0.22, out_size: int = 360) -> Tuple[bytes, Dict[str, Any]]:
+    raw_png, meta = capture_frame("png", max_w=0, quality=0.95, display_id=display_id, grid=False)
+    full = Image.open(io.BytesIO(raw_png)).convert("RGB")
+    fw, fh = full.size
+    cnx, cny = max(0.0, min(1.0, nx)), max(0.0, min(1.0, ny))
+    half = max(60, int(fw * max(0.08, min(0.5, crop_fraction)) * 0.5))
+    cx, cy = int(cnx * fw), int(cny * fh)
+    left = max(0, min(fw - half * 2, cx - half))
+    top = max(0, min(fh - half * 2, cy - half))
+    crop = full.crop((left, top, min(fw, left + half * 2), min(fh, top + half * 2))).resize((out_size, out_size), Image.LANCZOS)
+    draw = ImageDraw.Draw(crop)
+    rx = int((cx - left) / max(1, min(fw, half * 2)) * out_size)
+    ry = int((cy - top) / max(1, min(fh, half * 2)) * out_size)
+    draw.ellipse([rx - 16, ry - 16, rx + 16, ry + 16], outline=(77, 163, 255), width=2)
+    draw.line([(rx - 28, ry), (rx - 6, ry)], fill=(77, 163, 255), width=2)
+    draw.line([(rx + 6, ry), (rx + 28, ry)], fill=(77, 163, 255), width=2)
+    draw.line([(rx, ry - 28), (rx, ry - 6)], fill=(77, 163, 255), width=2)
+    draw.line([(rx, ry + 6), (rx, ry + 28)], fill=(77, 163, 255), width=2)
+    draw.ellipse([rx - 2, ry - 2, rx + 2, ry + 2], fill=(255, 255, 255))
+    buf = io.BytesIO()
+    crop.save(buf, format="JPEG", quality=85)
+    b = meta["bounds"]
+    return buf.getvalue(), {
+        "ok": True,
+        "displayID": meta["displayID"],
+        "nx": cnx, "ny": cny,
+        "x": round(b["x"] + cnx * b["width"]),
+        "y": round(b["y"] + cny * b["height"]),
+        "format": "jpeg",
+        "imageBase64": base64.b64encode(buf.getvalue()).decode("ascii"),
+    }
+
+
+# ---------------- App / Window / Clipboard / Reflex ----------------
+
+def active_window_title() -> str:
+    if not IS_WIN:
+        return "Simulated"
+    hwnd = user32.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(hwnd, buf, 256)
+    return buf.value or "Desktop"
+
+
+def read_clipboard() -> str:
+    if not IS_WIN:
+        return ""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True, text=True, timeout=3)
+        return r.stdout
+    except Exception:
+        return ""
+
+
+def write_clipboard(text: str) -> None:
+    if not IS_WIN:
+        return
+    subprocess.run(["clip"], input=text.encode("utf-16le"), timeout=3, check=False)
+
+
+def press_key_combo(key: str, mods: List[str], repeat: int = 1) -> None:
+    vk = VK_MAP.get(key.lower().strip())
+    if vk is None:
+        raise ValueError(f"Unknown key: {key}")
+    mod_vks = [VK_MAP[m.lower()] for m in mods if m.lower() in VK_MAP]
+    for _ in range(max(1, min(30, repeat))):
+        for mv in mod_vks:
+            send_vk(mv, False)
+        send_vk(vk, False)
+        time.sleep(0.018)
+        send_vk(vk, True)
+        for mv in reversed(mod_vks):
+            send_vk(mv, True)
+        time.sleep(0.025)
+
+
+def run_reflex(command: str) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    c = command.lower().strip()
+    executed = True
+    action = "none"
+    detail = ""
+    if c in ("copy",):
+        press_key_combo("c", ["ctrl"]); action, detail = "key", "Copied (Ctrl+C)"
+    elif c in ("paste",):
+        press_key_combo("v", ["ctrl"]); action, detail = "key", "Pasted (Ctrl+V)"
+    elif c in ("undo",):
+        press_key_combo("z", ["ctrl"]); action, detail = "key", "Undo (Ctrl+Z)"
+    elif c in ("redo",):
+        press_key_combo("y", ["ctrl"]); action, detail = "key", "Redo (Ctrl+Y)"
+    elif c in ("save",):
+        press_key_combo("s", ["ctrl"]); action, detail = "key", "Save (Ctrl+S)"
+    elif c in ("new tab",):
+        press_key_combo("t", ["ctrl"]); action, detail = "key", "New Tab"
+    elif c in ("close tab",):
+        press_key_combo("w", ["ctrl"]); action, detail = "key", "Close Tab"
+    elif c in ("escape", "esc", "pause menu"):
+        press_key_combo("escape", []); action, detail = "key", "Escape"
+    elif c in ("jump",):
+        press_key_combo("space", []); action, detail = "key", "Jump"
+    elif c in ("scroll down",):
+        mouse_scroll(0, -360); action, detail = "scroll", "Scrolled down"
+    elif c in ("scroll up",):
+        mouse_scroll(0, 360); action, detail = "scroll", "Scrolled up"
+    elif c in ("click",):
+        mouse_button_event("left", True); time.sleep(0.03); mouse_button_event("left", False); action, detail = "click", "Clicked"
+    elif c in ("aura on",):
+        STATE.manual_glow = True; action, detail = "glow", "Liquid Blue Aura ON"
+    elif c in ("aura off",):
+        STATE.manual_glow = False; action, detail = "glow", "Aura OFF"
+    elif c.startswith("type "):
+        txt = command[5:]
+        for ch in txt:
+            send_unicode_char(ch)
+            time.sleep(0.012)
+        action, detail = "type", f"Typed {len(txt)} chars"
+    elif c.startswith("open "):
+        app = command[5:].strip()
+        if IS_WIN:
+            subprocess.Popen(["cmd", "/c", "start", "", app], shell=False)
+        action, detail = "open_app", f"Opening {app}"
+    else:
+        executed = False
+        detail = f"No local reflex for: {command}"
+    ms = round((time.perf_counter() - t0) * 1000, 2)
+    if executed:
+        STATE.log("reflex", detail, "active")
+    return {"ok": True, "executed": executed, "action": action, "detail": detail, "latencyMs": ms}
+
+
+# ---------------- Curved Liquid Glass Overlay (Windows) ----------------
+
+def start_overlay_thread() -> None:
+    if not IS_WIN:
+        return
+    try:
+        import tkinter as tk
+    except Exception:
+        return
+
+    def _run() -> None:
+        root = tk.Tk()
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.attributes("-transparentcolor", "#010203")
+        root.configure(bg="#010203")
+        sw = user32.GetSystemMetrics(0)
+        sh = user32.GetSystemMetrics(1)
+        root.geometry(f"{sw}x{sh}+0+0")
+        canvas = tk.Canvas(root, width=sw, height=sh, bg="#010203", highlightthickness=0)
+        canvas.pack()
+
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
+        GWL_EXSTYLE = -20
+        WS_EX_LAYERED = 0x80000
+        WS_EX_TRANSPARENT = 0x20
+        WS_EX_TOOLWINDOW = 0x80
+        cur = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, cur | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW)
+
+        def draw_rounded_ring(on: bool) -> None:
+            canvas.delete("all")
+            if not on:
+                return
+            r = 26
+            pad = 3
+            col = STATE.primary_hex
+            # Smooth rounded-rect perimeter using arc + line segments
+            canvas.create_arc(pad, pad, pad + 2*r, pad + 2*r, start=90, extent=90, style="arc", outline=col, width=3)
+            canvas.create_arc(sw - pad - 2*r, pad, sw - pad, pad + 2*r, start=0, extent=90, style="arc", outline=col, width=3)
+            canvas.create_arc(sw - pad - 2*r, sh - pad - 2*r, sw - pad, sh - pad, start=270, extent=90, style="arc", outline=col, width=3)
+            canvas.create_arc(pad, sh - pad - 2*r, pad + 2*r, sh - pad, start=180, extent=90, style="arc", outline=col, width=3)
+            canvas.create_line(pad + r, pad, sw - pad - r, pad, fill=col, width=3)
+            canvas.create_line(pad + r, sh - pad, sw - pad - r, sh - pad, fill=col, width=3)
+            canvas.create_line(pad, pad + r, pad, sh - pad - r, fill=col, width=3)
+            canvas.create_line(sw - pad, pad + r, sw - pad, sh - pad - r, fill=col, width=3)
+
+        last_on = False
+
+        def tick() -> None:
+            nonlocal last_on
+            on = STATE.glow_visible()
+            if on != last_on:
+                draw_rounded_ring(on)
+                last_on = on
+            root.after(140, tick)
+
+        tick()
+        root.mainloop()
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def start_kill_switch_thread() -> None:
+    if not IS_WIN:
+        return
+
+    def _watch() -> None:
+        while True:
+            # Ctrl + Alt + Shift + Esc
+            if (user32.GetAsyncKeyState(0x11) & 0x8000) and (user32.GetAsyncKeyState(0x12) & 0x8000) and (user32.GetAsyncKeyState(0x10) & 0x8000) and (user32.GetAsyncKeyState(0x1B) & 0x8000):
+                STATE.paused = True
+                for k in list(STATE.held_keys):
+                    vk = VK_MAP.get(k)
+                    if vk:
+                        send_vk(vk, True)
+                STATE.held_keys.clear()
+                STATE.log("pause", "Emergency Stop (Ctrl+Alt+Shift+Esc)", "paused")
+                time.sleep(0.5)
+            time.sleep(0.06)
+
+    threading.Thread(target=_watch, daemon=True).start()
+
+
+# ---------------- HTTP Server ----------------
+
+class AuraHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _send_json(self, obj: Dict[str, Any], code: int = 200) -> None:
+        body = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _auth_ok(self, query: Dict[str, List[str]]) -> bool:
+        auth = self.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            if secrets.compare_digest(auth[7:].strip(), TOKEN):
+                return True
+        qtok = (query.get("token") or [""])[0]
+        if qtok and secrets.compare_digest(qtok, TOKEN):
+            return True
+        return False
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        if path == "/health":
+            self._send_json({"ok": True, "name": "AuraPilot", "version": "4.0.0", "platform": "windows", "port": PORT})
+            return
+        if not self._auth_ok(qs):
+            self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.aurapilot/token."}, 401)
+            return
+
+        if path in ("/", "/live"):
+            html = f"<html><body style='background:#0c1018;color:#fff;font-family:Segoe UI,sans-serif;padding:24px'><h2>AuraPilot 4.0 Windows</h2><p>Running on 127.0.0.1:{PORT}. Open the Chrome Extension (AuraPilot Bridge) for the full Liquid Glass Live Viewport.</p><img src='/frame.jpg?grid=1&token={urllib.parse.quote(TOKEN)}' style='max-width:95%;border-radius:14px;border:1px solid rgba(255,255,255,0.2)'/></body></html>".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+
+        if path in ("/frame.jpg", "/frame.png"):
+            fmt = "png" if path.endswith(".png") else "jpeg"
+            mw = int((qs.get("maxWidth") or ["1280"])[0])
+            q = float((qs.get("quality") or ["0.70"])[0])
+            did = int(qs["displayId"][0]) if qs.get("displayId") and qs["displayId"][0].isdigit() else None
+            grid = (qs.get("grid") or ["0"])[0] in ("1", "true")
+            try:
+                data, meta = capture_frame(fmt, mw, q, did, grid=grid)
+                b = meta["bounds"]
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png" if fmt == "png" else "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-AuraPilot-Display-Id", str(meta["displayID"]))
+                self.send_header("X-AuraPilot-Bounds", f"{b['x']},{b['y']},{b['width']},{b['height']}")
+                self.send_header("X-AuraPilot-Width", str(meta["imageWidth"]))
+                self.send_header("X-AuraPilot-Height", str(meta["imageHeight"]))
+                self.send_header("X-AuraPilot-Diff", str(meta["frameDiffPct"]))
+                self.end_headers()
+                self.wfile.write(data)
+            except Exception as e:
+                self._send_json({"ok": False, "error": str(e)}, 500)
+            return
+
+        if path == "/api/screenshot":
+            fmt = (qs.get("format") or ["jpeg"])[0]
+            mw = int((qs.get("maxWidth") or ["1280"])[0])
+            q = float((qs.get("quality") or ["0.70"])[0])
+            did = int(qs["displayId"][0]) if qs.get("displayId") and qs["displayId"][0].isdigit() else None
+            grid = (qs.get("grid") or ["0"])[0] in ("1", "true")
+            try:
+                data, meta = capture_frame(fmt, mw, q, did, grid=grid)
+                cx, cy = get_cursor()
+                self._send_json({
+                    "ok": True,
+                    "format": fmt,
+                    "imageBase64": base64.b64encode(data).decode("ascii"),
+                    **meta,
+                    "cursor": {"x": cx, "y": cy},
+                })
+            except Exception as e:
+                self._send_json({"ok": False, "error": str(e)}, 500)
+            return
+
+        if path == "/api/status":
+            cx, cy = get_cursor()
+            self._send_json({
+                "ok": True,
+                "name": "AuraPilot",
+                "version": "4.0.0",
+                "platform": "windows",
+                "port": PORT,
+                "mode": STATE.mode,
+                "statusText": STATE.status_text,
+                "paused": STATE.paused,
+                "glowActive": STATE.glow_visible(),
+                "manualGlow": STATE.manual_glow,
+                "heldKeys": sorted(STATE.held_keys),
+                "frameDiffPct": STATE.last_diff_pct,
+                "displays": list_displays(),
+                "cursor": {"x": cx, "y": cy},
+                "frontmostApp": {"name": active_window_title(), "bundleId": ""},
+                "permissions": {"accessibility": True, "screenRecording": Image is not None, "microphone": True, "speech": True},
+                "recentActions": STATE.recent_actions[-20:],
+                "killSwitch": "Ctrl + Alt + Shift + Esc",
+            })
+            return
+
+        if path == "/api/active_app":
+            self._send_json({"ok": True, "name": active_window_title(), "bundleId": ""})
+            return
+        if path == "/api/apps":
+            self._send_json({"ok": True, "apps": [{"name": active_window_title()}]})
+            return
+        if path == "/api/windows":
+            self._send_json({"ok": True, "windows": [{"ownerName": active_window_title(), "title": active_window_title()}]})
+            return
+        if path == "/api/clipboard":
+            self._send_json({"ok": True, "text": read_clipboard()})
+            return
+
+        self._send_json({"ok": False, "error": f"Not found: GET {path}"}, 404)
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        if not self._auth_ok(qs):
+            self._send_json({"ok": False, "error": "Unauthorized"}, 401)
+            return
+        length = int(self.headers.get("Content-Length") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            self._send_json({"ok": False, "error": "Invalid JSON body"}, 400)
+            return
+
+        try:
+            if path == "/api/pause":
+                STATE.paused = True
+                STATE.log("pause", "Paused", "paused")
+                self._send_json({"ok": True, "paused": True}); return
+            if path == "/api/resume":
+                STATE.paused = False
+                STATE.log("resume", "Ready", "idle")
+                self._send_json({"ok": True, "paused": False}); return
+            if path == "/api/glow":
+                if "on" in body:
+                    STATE.manual_glow = bool(body["on"])
+                self._send_json({"ok": True, "glowActive": STATE.glow_visible(), "manualGlow": STATE.manual_glow}); return
+            if path == "/api/session":
+                STATE.session_active = bool(body.get("active", True))
+                dur = body.get("durationSeconds")
+                STATE.session_until = time.time() + float(dur) if dur else 0.0
+                self._send_json({"ok": True, "sessionActive": STATE.session_active}); return
+            if path == "/api/clipboard":
+                write_clipboard(str(body.get("text", "")))
+                self._send_json({"ok": True}); return
+            if path == "/api/zoom_crop":
+                did = int(body["displayId"]) if body.get("displayId") else None
+                _, info = capture_zoom_crop(float(body["nx"]), float(body["ny"]), did, float(body.get("cropFraction", 0.22)))
+                self._send_json(info); return
+
+            if STATE.paused:
+                self._send_json({"ok": False, "error": "AuraPilot is paused. Resume first."}, 400); return
+
+            if path == "/api/move":
+                tx, ty, did = resolve_point(body)
+                smooth_move(tx, ty, float(body.get("duration", 0.20)))
+                STATE.log("move", f"Move -> ({tx}, {ty})", "moving")
+                self._send_json({"ok": True, "x": tx, "y": ty, "displayID": did}); return
+            if path == "/api/click":
+                if any(k in body for k in ("x", "nx", "imgX", "gridX", "gridCell")):
+                    tx, ty, did = resolve_point(body)
+                    smooth_move(tx, ty, float(body.get("moveDuration", 0.16)))
+                    time.sleep(0.028)
+                    set_cursor_abs(tx, ty)
+                    time.sleep(0.012)
+                else:
+                    tx, ty = get_cursor()
+                    did = 1
+                btn = str(body.get("button", "left"))
+                clicks = max(1, min(3, int(body.get("clicks", 1))))
+                for i in range(clicks):
+                    mouse_button_event(btn, True); time.sleep(0.032); mouse_button_event(btn, False)
+                    if i + 1 < clicks:
+                        time.sleep(0.055)
+                STATE.log("click", f"Click ({btn}) at ({tx}, {ty})", "clicking")
+                self._send_json({"ok": True, "x": tx, "y": ty, "displayID": did, "button": btn, "clicks": clicks}); return
+            if path == "/api/drag":
+                sx, sy, _ = resolve_point(body["from"])
+                ex, ey, _ = resolve_point(body["to"])
+                smooth_move(sx, sy, 0.15)
+                mouse_button_event("left", True); time.sleep(0.03)
+                smooth_move(ex, ey, float(body.get("duration", 0.4)))
+                mouse_button_event("left", False)
+                STATE.log("drag", f"Drag -> ({ex}, {ey})", "clicking")
+                self._send_json({"ok": True}); return
+            if path == "/api/scroll":
+                mouse_scroll(int(body.get("dx", 0)), int(body.get("dy", -240)), int(body.get("steps", 3)))
+                STATE.log("scroll", "Scrolled", "moving")
+                self._send_json({"ok": True}); return
+            if path == "/api/type":
+                txt = str(body.get("text", ""))
+                delay = max(0.0, float(body.get("delayMs", 14)) / 1000.0)
+                for ch in txt:
+                    if ch == "\n":
+                        press_key_combo("return", [])
+                    else:
+                        send_unicode_char(ch)
+                    if delay:
+                        time.sleep(delay)
+                STATE.log("type", f"Typed {len(txt)} chars", "typing")
+                self._send_json({"ok": True, "length": len(txt)}); return
+            if path == "/api/key":
+                press_key_combo(str(body["key"]), list(body.get("modifiers") or []), int(body.get("repeat", 1)))
+                STATE.log("key", f"Key {body['key']}", "typing")
+                self._send_json({"ok": True}); return
+            if path == "/api/open_app":
+                name = str(body.get("name", ""))
+                if IS_WIN and name:
+                    subprocess.Popen(["cmd", "/c", "start", "", name], shell=False)
+                STATE.log("open_app", f"Opening {name}", "active")
+                self._send_json({"ok": True, "name": name}); return
+            if path == "/api/reflex":
+                self._send_json(run_reflex(str(body.get("command", "")))); return
+            if path == "/api/game/key_hold":
+                vk = VK_MAP.get(str(body["key"]).lower())
+                if vk is None:
+                    raise ValueError("Unknown key")
+                send_vk(vk, False); time.sleep(float(body.get("durationMs", 300)) / 1000.0); send_vk(vk, True)
+                self._send_json({"ok": True}); return
+            if path == "/api/game/mouse_rel":
+                dx, dy = float(body.get("dx", 0)), float(body.get("dy", 0))
+                steps = max(1, int(body.get("steps", 6)))
+                dur = float(body.get("durationMs", 80)) / 1000.0
+                for _ in range(steps):
+                    mouse_move_rel(dx / steps, dy / steps); time.sleep(dur / steps)
+                self._send_json({"ok": True}); return
+            if path == "/api/game/rapid_click":
+                cnt = max(1, min(30, int(body.get("count", 5))))
+                iv = float(body.get("intervalMs", 55)) / 1000.0
+                for _ in range(cnt):
+                    mouse_button_event(str(body.get("button", "left")), True); time.sleep(0.02)
+                    mouse_button_event(str(body.get("button", "left")), False); time.sleep(iv)
+                self._send_json({"ok": True}); return
+            if path == "/api/game/release_all":
+                for k in list(STATE.held_keys):
+                    vk = VK_MAP.get(k)
+                    if vk:
+                        send_vk(vk, True)
+                STATE.held_keys.clear()
+                self._send_json({"ok": True, "heldKeys": []}); return
+
+            self._send_json({"ok": False, "error": f"Unknown endpoint: {path}"}, 404)
+        except Exception as e:
+            self._send_json({"ok": False, "error": str(e)}, 400)
+
+
+def main() -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
+    start_overlay_thread()
+    start_kill_switch_thread()
+    print(f"AuraPilot 4.0 Windows running at http://127.0.0.1:{PORT}")
+    print(f"Token stored at: {TOKEN_PATH}")
+    print("Emergency Kill Switch: Ctrl + Alt + Shift + Esc")
+    ThreadingHTTPServer(("127.0.0.1", PORT), AuraHandler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

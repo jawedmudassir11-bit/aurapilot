@@ -405,7 +405,7 @@ final class AppState {
         return [
             "ok": true,
             "name": "AuraPilot",
-            "version": "3.0.0",
+            "version": "4.0.0",
             "port": Int(port),
             "mode": mode,
             "statusText": statusText,

@@ -65,6 +65,7 @@ final class ScreenCapturer {
         quality: Double = 0.78,
         includeOverlay: Bool = false,
         displayID: CGDirectDisplayID? = nil,
+        drawGrid: Bool = false,
         completion: @escaping (Result<(Data, ScreenshotMeta), Error>) -> Void
     ) {
         if !Permissions.status().screenRecording {
@@ -129,16 +130,19 @@ final class ScreenCapturer {
                 }
 
                 let diffPct = self.computeDiff(for: image)
+                let outputImage = drawGrid
+                    ? (Self.renderPrecisionGrid(on: image, bounds: displayBounds, displayID: display.displayID) ?? image)
+                    : image
                 let meta = ScreenshotMeta(
                     displayID: display.displayID,
                     bounds: displayBounds,
-                    imageWidth: image.width,
-                    imageHeight: image.height,
+                    imageWidth: outputImage.width,
+                    imageHeight: outputImage.height,
                     frameDiffPct: diffPct,
                     timestamp: Date()
                 )
 
-                guard let encoded = Self.encode(image: image, format: format, quality: quality) else {
+                guard let encoded = Self.encode(image: outputImage, format: format, quality: quality) else {
                     completion(.failure(CaptureError.encodeFailed))
                     return
                 }
@@ -240,6 +244,171 @@ final class ScreenCapturer {
             self._streamTimer = timer
             timer.resume()
         }
+    }
+
+    /// Captures a tight 3x magnified reticle crop centered around (nx, ny) on the target display
+    /// so AI models can verify and micro-adjust before clicking (Look-Verify-Click!).
+    func captureZoomCrop(
+        nx: Double,
+        ny: Double,
+        displayID: CGDirectDisplayID? = nil,
+        cropFraction: Double = 0.22,
+        outSize: Int = 360,
+        completion: @escaping (Result<(Data, [String: Any]), Error>) -> Void
+    ) {
+        captureFrame(format: "png", maxWidth: 0, quality: 0.92, includeOverlay: false, displayID: displayID, drawGrid: false) { res in
+            switch res {
+            case .failure(let err):
+                completion(.failure(err))
+            case .success(let (rawData, meta)):
+                guard let src = CGImageSourceCreateWithData(rawData as CFData, nil),
+                      let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                    completion(.failure(CaptureError.encodeFailed))
+                    return
+                }
+                let fw = Double(full.width), fh = Double(full.height)
+                let cnx = max(0, min(1, nx)), cny = max(0, min(1, ny))
+                let halfW = max(60.0, (fw * max(0.08, min(0.5, cropFraction))) * 0.5)
+                let halfH = halfW * (Double(outSize) / Double(max(1, outSize)))
+                let cx = cnx * fw, cy = cny * fh
+                let cropRect = CGRect(
+                    x: max(0, min(fw - halfW * 2, cx - halfW)),
+                    y: max(0, min(fh - halfH * 2, cy - halfH)),
+                    width: min(fw, halfW * 2),
+                    height: min(fh, halfH * 2)
+                ).integral
+
+                guard let cropped = full.cropping(to: cropRect),
+                      let ctx = CGContext(
+                        data: nil,
+                        width: outSize,
+                        height: outSize,
+                        bitsPerComponent: 8,
+                        bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                      ) else {
+                    completion(.failure(CaptureError.encodeFailed))
+                    return
+                }
+                ctx.interpolationQuality = .high
+                ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: outSize, height: outSize))
+
+                // Map actual (nx, ny) point into crop space (CGContext origin is bottom-left!)
+                let relX = CGFloat((cx - cropRect.origin.x) / max(1, cropRect.width)) * CGFloat(outSize)
+                let relY = CGFloat(1.0 - ((cy - cropRect.origin.y) / max(1, cropRect.height))) * CGFloat(outSize)
+
+                ctx.setStrokeColor(NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 0.92).cgColor)
+                ctx.setLineWidth(2.0)
+                ctx.strokeEllipse(in: CGRect(x: relX - 16, y: relY - 16, width: 32, height: 32))
+                ctx.move(to: CGPoint(x: relX - 28, y: relY)); ctx.addLine(to: CGPoint(x: relX - 6, y: relY))
+                ctx.move(to: CGPoint(x: relX + 6, y: relY)); ctx.addLine(to: CGPoint(x: relX + 28, y: relY))
+                ctx.move(to: CGPoint(x: relX, y: relY - 28)); ctx.addLine(to: CGPoint(x: relX, y: relY - 6))
+                ctx.move(to: CGPoint(x: relX, y: relY + 6)); ctx.addLine(to: CGPoint(x: relX, y: relY + 28))
+                ctx.strokePath()
+
+                // Small white center dot
+                ctx.setFillColor(NSColor.white.cgColor)
+                ctx.fillEllipse(in: CGRect(x: relX - 2.5, y: relY - 2.5, width: 5, height: 5))
+
+                guard let outImg = ctx.makeImage(),
+                      let jpeg = Self.encode(image: outImg, format: "jpeg", quality: 0.85) else {
+                    completion(.failure(CaptureError.encodeFailed))
+                    return
+                }
+                let ptX = meta.bounds.origin.x + cnx * meta.bounds.width
+                let ptY = meta.bounds.origin.y + cny * meta.bounds.height
+                let info: [String: Any] = [
+                    "displayID": meta.displayID,
+                    "nx": cnx,
+                    "ny": cny,
+                    "x": ptX.rounded(),
+                    "y": ptY.rounded(),
+                    "cropBoundsNx": [
+                        "left": cropRect.origin.x / fw,
+                        "top": cropRect.origin.y / fh,
+                        "right": (cropRect.origin.x + cropRect.width) / fw,
+                        "bottom": (cropRect.origin.y + cropRect.height) / fh
+                    ]
+                ]
+                completion(.success((jpeg, info)))
+            }
+        }
+    }
+
+    /// Renders a clean, subtle Liquid Glass 10x10 coordinate ruler (0.1..0.9 & A..J / 1..10)
+    /// directly onto the frame sent to AI models for dead-accurate click grounding!
+    private static func renderPrecisionGrid(on image: CGImage, bounds: CGRect, displayID: CGDirectDisplayID) -> CGImage? {
+        let w = image.width, h = image.height
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        // Draw subtle hairline 10% grid lines
+        ctx.setLineWidth(1.0)
+        for i in 1..<10 {
+            let fx = CGFloat(i) / 10.0
+            let isMid = (i == 5)
+            ctx.setStrokeColor(NSColor(srgbRed: 0.30, green: 0.64, blue: 1.0, alpha: isMid ? 0.42 : 0.22).cgColor)
+            ctx.move(to: CGPoint(x: fx * CGFloat(w), y: 0))
+            ctx.addLine(to: CGPoint(x: fx * CGFloat(w), y: CGFloat(h)))
+            ctx.move(to: CGPoint(x: 0, y: fx * CGFloat(h)))
+            ctx.addLine(to: CGPoint(x: CGFloat(w), y: fx * CGFloat(h)))
+            ctx.strokePath()
+        }
+
+        // Flip into AppKit drawing coords (top-left origin!) for crisp text labels
+        let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: true)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = nsCtx
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
+
+        let fontSize = max(9.0, CGFloat(w) / 115.0)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.95)
+        ]
+        let bg = NSColor(srgbRed: 0.04, green: 0.10, blue: 0.22, alpha: 0.65)
+        let cols = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
+
+        for i in 0..<10 {
+            // Top numeric / column label
+            let cx = (CGFloat(i) + 0.5) / 10.0 * CGFloat(w)
+            let lbl = "\(cols[i])·\(String(format: "%.1f", (Double(i) + 0.5) / 10.0))"
+            let ns = lbl as NSString
+            let sz = ns.size(withAttributes: attrs)
+            let rect = CGRect(x: cx - sz.width / 2 - 3, y: 3, width: sz.width + 6, height: sz.height + 2)
+            bg.setFill(); NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
+            ns.draw(at: CGPoint(x: rect.origin.x + 3, y: rect.origin.y + 1), withAttributes: attrs)
+
+            // Left row label
+            let cy = (CGFloat(i) + 0.5) / 10.0 * CGFloat(h)
+            let rlbl = "\(i + 1)·\(String(format: "%.1f", (Double(i) + 0.5) / 10.0))"
+            let rns = rlbl as NSString
+            let rsz = rns.size(withAttributes: attrs)
+            let rrect = CGRect(x: 3, y: cy - rsz.height / 2 - 1, width: rsz.width + 6, height: rsz.height + 2)
+            bg.setFill(); NSBezierPath(roundedRect: rrect, xRadius: 3, yRadius: 3).fill()
+            rns.draw(at: CGPoint(x: rrect.origin.x + 3, y: rrect.origin.y + 1), withAttributes: attrs)
+        }
+
+        // Bottom-right display metadata pill
+        let info = "D:\(displayID) \(Int(bounds.width))×\(Int(bounds.height)) @(\(Int(bounds.origin.x)),\(Int(bounds.origin.y)))" as NSString
+        let isz = info.size(withAttributes: attrs)
+        let irect = CGRect(x: CGFloat(w) - isz.width - 12, y: CGFloat(h) - isz.height - 8, width: isz.width + 8, height: isz.height + 4)
+        bg.setFill(); NSBezierPath(roundedRect: irect, xRadius: 4, yRadius: 4).fill()
+        info.draw(at: CGPoint(x: irect.origin.x + 4, y: irect.origin.y + 2), withAttributes: attrs)
+
+        NSGraphicsContext.restoreGraphicsState()
+        return ctx.makeImage()
     }
 
     private static func encode(image: CGImage, format: String, quality: Double) -> Data? {
