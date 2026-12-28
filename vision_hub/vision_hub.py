@@ -37,7 +37,7 @@ Return ONLY a single strict JSON object representing the next action (no markdow
   "tool": "reflex|click|move|drag|scroll|type|key|open_app|game_key_hold|game_combo|game_mouse_rel|game_rapid_click|done",
   "args": { ... }
 }
-Important: Minecraft launcher on this Mac is called "FastClient" (use open_app name="FastClient").
+Return next JSON action.
 Use normalized coords (nx, ny in 0..1) for click/move/drag when possible.
 Emit {"tool":"done","args":{"summary":"..."}} when the goal is visibly complete."""
 

@@ -18,7 +18,7 @@ Connect **Gemini**, **Google AI Studio**, **ChatGPT**, **Claude**, **Grok**, **D
 
 1. Open **Gemini**, **ChatGPT**, **Claude**, **Grok**, **DeepSeek**, **Perplexity**, or **AI Studio**.
 2. Click **Tools** on the floating **AuraPilot** glass dock (or press **`Alt + A`**) and hit Send — this teaches the AI your ```` ```aurapilot ```` tool format.
-3. Ask the AI anything (e.g., *"open FastClient"*, *"take a screenshot"*, *"walk forward and jump"*, *"open Journal and write a note"*).
+3. Ask the AI anything (e.g., *"open Safari"*, *"take a screenshot"*, *"walk forward and jump"*, *"open Notes and write a quick reminder"*).
 4. Every ```` ```aurapilot ```` block renders an inline **▶ Run / Skip** card right below it (or executes automatically when **Auto ON** is toggled).
 5. Click **Snap** anytime to attach a live screen capture straight into the AI chat.
 

@@ -221,8 +221,13 @@ document.getElementById("openHudBtn").onclick = () => {
   chrome.tabs.create({ url: `http://127.0.0.1:${port}/live?token=${encodeURIComponent(currentCfg.token)}` });
 };
 
-document.getElementById("openFastClientBtn").onclick = async () => {
-  await send({ type: "EXECUTE", command: { tool: "open_app", name: "FastClient" } });
+document.getElementById("openStudioBtn").onclick = async () => {
+  await send({ type: "EXECUTE", command: { tool: "config", openStudio: true } });
+  refresh();
+};
+
+document.getElementById("clearLogBtn").onclick = async () => {
+  await send({ type: "CLEAR_LOG" });
   refresh();
 };
 

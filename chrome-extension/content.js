@@ -242,14 +242,14 @@
         </div>
         <div class="ap-lp-row">
           <select id="ap-lp-app">
-            <option value="FastClient">FastClient (Minecraft)</option>
-            <option value="Journal">Journal</option>
             <option value="Safari">Safari</option>
             <option value="Notes">Notes</option>
+            <option value="Journal">Journal</option>
             <option value="Terminal">Terminal</option>
             <option value="Activity Monitor">Activity Monitor</option>
+            <option value="Finder">Finder</option>
           </select>
-          <button id="ap-lp-open-app">Open App</button>
+          <button id="ap-lp-open-app">Focus / Open</button>
           <button id="ap-lp-glow">Aura</button>
           <button id="ap-lp-stop" class="ap-stop">Stop</button>
         </div>
@@ -353,6 +353,14 @@
         badge.textContent = res.error ? res.error.slice(0, 38) : "Waiting…";
       }
     };
+
+    // Dynamically populate running macOS apps into the selector!
+    send({ type: "EXECUTE", command: { tool: "apps" } }).then((res) => {
+      if (!livePanelEl || !res.ok || !Array.isArray(res.result?.apps)) return;
+      const sel = livePanelEl.querySelector("#ap-lp-app");
+      const names = [...new Set([...res.result.apps.map((a) => a.name), "Safari", "Notes", "Journal", "Terminal", "Finder"])].sort();
+      sel.innerHTML = names.map((n) => `<option value="${n.replace(/"/g, "&quot;")}">${n}</option>`).join("");
+    });
 
     pullFrame();
     liveTimer = setInterval(pullFrame, Math.max(300, Math.round(1000 / (Number(cfg.liveFPS) || 2))));
