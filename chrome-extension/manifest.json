@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "4.1.5",
-  "description": "Zero-API macOS & Windows desktop control bridge with LumenDesk Liquid Glass UI, 10x10 Precision Grid clicking, 3x Zoom-Verify, local Macro Recorder, and uncluttered live stream mode.",
+  "version": "4.2.0",
+  "description": "Zero-API macOS & Windows desktop control bridge with 60 FPS SCStream viewport, exact 10x10 Grid + 3x Zoom-Verify + Post-Click verify, active ring glow, Minecraft Pro Mode, and AudioWorklet streaming.",
   "permissions": [
     "storage",
     "activeTab",

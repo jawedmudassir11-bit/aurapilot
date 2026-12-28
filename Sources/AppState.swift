@@ -35,6 +35,7 @@ final class AppState {
     private var _sessionUntil: Date? = nil
     private var _manualGlow: Bool = false
     private var _lastActionTime: Date = .distantPast
+    private var _lastCaptureTime: Date = .distantPast
     private var _mode: ControlMode = .idle
     private var _statusText: String = "Idle"
     private var _actionCounter: Int = 0
@@ -145,7 +146,8 @@ final class AppState {
             }
         }
         let hold = AuraConfig.shared.holdSeconds
-        return _mode != .idle && Date().timeIntervalSince(_lastActionTime) <= hold
+        let captureActive = Date().timeIntervalSince(_lastCaptureTime) <= max(2.2, min(4.0, hold))
+        return captureActive || (_mode != .idle && Date().timeIntervalSince(_lastActionTime) <= hold)
     }
 
     func setPaused(_ paused: Bool, reason: String? = nil) {
@@ -266,6 +268,28 @@ final class AppState {
         }
     }
 
+    /// Keeps the curved LumenDesk perimeter ring gently glowing whenever AI, Stream,
+    /// Live Viewport, or MCP is actively viewing the screen, fading out smoothly when idle.
+    func touchCaptureActivity(label: String = "Viewing Screen") {
+        lock.lock()
+        if _paused {
+            lock.unlock()
+            return
+        }
+        let now = Date()
+        let wasCapturing = Date().timeIntervalSince(_lastCaptureTime) <= 2.4
+        _lastCaptureTime = now
+        let shouldNotify = !wasCapturing || _mode == .idle
+        if _mode == .idle {
+            _mode = .capturing
+            _statusText = label
+        }
+        let hold = max(2.2, min(4.0, AuraConfig.shared.holdSeconds))
+        lock.unlock()
+        if shouldNotify { notifyOverlay() }
+        scheduleIdleCheck(after: hold + 0.2)
+    }
+
     func updateCursorPoint(_ point: CGPoint) {
         lock.lock()
         _cursorPoint = point
@@ -315,13 +339,23 @@ final class AppState {
                     nextDelay = max(0.15, hold - Date().timeIntervalSince(_lastActionTime) + 0.05)
                 }
             } else {
-                let elapsed = Date().timeIntervalSince(_lastActionTime)
-                if elapsed >= hold && _mode != .idle {
+                let capHold = max(2.2, min(4.0, hold))
+                let actionElapsed = Date().timeIntervalSince(_lastActionTime)
+                let captureElapsed = Date().timeIntervalSince(_lastCaptureTime)
+                if captureElapsed < capHold && actionElapsed >= hold {
+                    if _mode != .capturing {
+                        _mode = .capturing
+                        _statusText = "Viewing Screen"
+                        shouldNotify = true
+                    }
+                    nextDelay = max(0.2, capHold - captureElapsed + 0.05)
+                } else if actionElapsed >= hold && captureElapsed >= capHold && _mode != .idle {
                     _mode = .idle
                     _statusText = "Idle"
                     shouldNotify = true
                 } else if _mode != .idle {
-                    nextDelay = max(0.15, hold - elapsed + 0.05)
+                    let rem = max(hold - actionElapsed, capHold - captureElapsed)
+                    nextDelay = max(0.15, rem + 0.05)
                 }
             }
         }
@@ -337,6 +371,7 @@ final class AppState {
         let text = _statusText
         let hold = AuraConfig.shared.holdSeconds
         let glow: Bool
+        let capHold = max(2.2, min(4.0, hold))
         if _paused {
             glow = false
         } else if _manualGlow {
@@ -345,12 +380,12 @@ final class AppState {
             if let until = _sessionUntil, Date() > until {
                 _sessionActive = false
                 _sessionUntil = nil
-                glow = mode != .idle && Date().timeIntervalSince(_lastActionTime) <= hold
+                glow = Date().timeIntervalSince(_lastCaptureTime) <= capHold || (mode != .idle && Date().timeIntervalSince(_lastActionTime) <= hold)
             } else {
                 glow = true
             }
         } else {
-            glow = mode != .idle && Date().timeIntervalSince(_lastActionTime) <= hold
+            glow = Date().timeIntervalSince(_lastCaptureTime) <= capHold || (mode != .idle && Date().timeIntervalSince(_lastActionTime) <= hold)
         }
         lock.unlock()
 
@@ -372,6 +407,7 @@ final class AppState {
         let sessionActive = _sessionActive
         let manualGlow = _manualGlow
         let lastMs = _lastActionTime == .distantPast ? -1 : Int(Date().timeIntervalSince(_lastActionTime) * 1000)
+        let lastCapMs = _lastCaptureTime == .distantPast ? -1 : Int(Date().timeIntervalSince(_lastCaptureTime) * 1000)
         let actions = _recentActions.suffix(30).map { entry -> [String: Any] in
             [
                 "id": entry.id,
@@ -383,7 +419,9 @@ final class AppState {
         }
         lock.unlock()
 
-        let glowActive = !paused && (manualGlow || sessionActive || (mode != "idle" && lastMs >= 0 && Double(lastMs) / 1000.0 <= cfg.holdSeconds))
+        let capHold = max(2.2, min(4.0, cfg.holdSeconds))
+        let captureActive = !paused && lastCapMs >= 0 && Double(lastCapMs) / 1000.0 <= capHold
+        let glowActive = !paused && (manualGlow || sessionActive || captureActive || (mode != "idle" && lastMs >= 0 && Double(lastMs) / 1000.0 <= cfg.holdSeconds))
 
         let mainID = CGMainDisplayID()
         let mainBounds = CGDisplayBounds(mainID)
@@ -411,12 +449,13 @@ final class AppState {
         return [
             "ok": true,
             "name": "LumenDesk",
-            "version": "4.1.0",
+            "version": "4.2.0",
             "port": Int(port),
             "mode": mode,
             "statusText": statusText,
             "paused": paused,
             "glowActive": glowActive,
+            "captureActive": captureActive,
             "sessionActive": sessionActive,
             "manualGlow": manualGlow,
             "gameMode": cfg.gameMode,

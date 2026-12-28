@@ -1,5 +1,5 @@
-// AuraPilot Bridge v2.0.0 — Background Service Worker (Zero-API Default + Precision Grounding)
-// Works identically on macOS AuraPilot.app and Windows aurapilot_win.py at 127.0.0.1:47921.
+// LumenDesk Bridge v4.2.0 — Background Service Worker (Zero-API Default + Precision Grounding)
+// Works identically on macOS LumenDesk.app and Windows lumendesk_win.py at 127.0.0.1:47921.
 // Features: strict FIFO queue, displayId-locked clicks, 10x10 Precision Grid, 3x Zoom-Verify,
 // local Workflow Macro Recorder, auto-retry on transient errors, and zero API key requirement.
 
@@ -30,16 +30,16 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge** (works on macOS & Windows — zero API keys needed!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 4.2** (works on macOS & Windows — zero API keys needed!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
-1. Screenshots include a **10x10 labeled grid** (columns **A–J** = \`0.05..0.95\`, rows **1–10** = \`0.05..0.95\`).
-2. You can click using **exact normalized coords** (\`"nx":0.45,"ny":0.32\`), **percentage** (\`"gridX":45,"gridY":32\`), or **grid cell** (\`"gridCell":"E3"\`).
-3. For small buttons/icons, call \`zoom_crop\` first to receive a **3× magnified reticle crop** centered on \`(nx, ny)\`, check the crosshair, adjust slightly if needed, then click!
+1. Screenshots include an **exact 10×10 labeled grid**: divider lines are **0.1..0.9** (cyan ticks on right/bottom) and cell centers are exact 2-decimal coords **A·0.05..J·0.95** (cols) and **1·0.05..10·0.95** (rows).
+2. Click using **exact normalized coords** (\`"nx":0.452,"ny":0.318\`), **percentage** (\`"gridX":45,"gridY":32\`), or **grid cell** (\`"gridCell":"E3"\`).
+3. For small buttons/icons, call \`zoom_crop\` first to receive a **3× magnified reticle crop** centered on \`(nx, ny)\`, check the crosshair, adjust slightly if needed, then click with \`"verify":true\` to inspect the post-click marker!
 4. Always preserve the exact \`displayId\` returned in screenshots when clicking across multi-monitor setups.
 
-Example (Grid screenshot → Zoom-verify → Click):
+Example (Grid screenshot → Zoom-verify → Verified Click):
 \`\`\`lumendesk
 {"tool":"screenshot","grid":true,"maxWidth":1280,"quality":0.72}
 \`\`\`
@@ -47,7 +47,7 @@ Example (Grid screenshot → Zoom-verify → Click):
 {"tool":"zoom_crop","nx":0.52,"ny":0.48}
 \`\`\`
 \`\`\`lumendesk
-{"tool":"click","nx":0.52,"ny":0.48,"button":"left","clicks":1}
+{"tool":"click","nx":0.52,"ny":0.48,"button":"left","clicks":1,"verify":true}
 \`\`\`
 
 Available tools:
@@ -93,8 +93,8 @@ function sleep(ms) {
 }
 
 async function getConfig() {
-  const data = await chrome.storage.local.get("aurapilotConfig");
-  return { ...DEFAULT_CONFIG, ...(data.aurapilotConfig || {}) };
+  const data = await chrome.storage.local.get(["lumendeskConfig", "aurapilotConfig"]);
+  return { ...DEFAULT_CONFIG, ...(data.aurapilotConfig || {}), ...(data.lumendeskConfig || {}) };
 }
 
 async function saveConfig(partial) {
@@ -104,7 +104,7 @@ async function saveConfig(partial) {
     ...partial,
     enabledSites: { ...cur.enabledSites, ...(partial.enabledSites || {}) }
   };
-  await chrome.storage.local.set({ aurapilotConfig: next });
+  await chrome.storage.local.set({ lumendeskConfig: next, aurapilotConfig: next });
   return next;
 }
 
@@ -352,6 +352,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             }
             const displayId = resp.headers.get("X-LumenDesk-Display-Id") || resp.headers.get("X-AuraPilot-Display-Id");
             const diffPct = Number(resp.headers.get("X-LumenDesk-Diff") || resp.headers.get("X-AuraPilot-Diff") || 0);
+            const source = resp.headers.get("X-LumenDesk-Source") || "snap";
             const buf = await resp.arrayBuffer();
             const bytes = new Uint8Array(buf);
             let bin = "";
@@ -367,7 +368,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               bytes: bytes.length,
               displayId: displayId ? Number(displayId) : null,
               frameDiffPct: diffPct,
-              result: { imageBase64: b64, displayID: displayId ? Number(displayId) : null, frameDiffPct: diffPct }
+              source,
+              result: { imageBase64: b64, displayID: displayId ? Number(displayId) : null, frameDiffPct: diffPct, source }
             });
           } finally {
             clearTimeout(timer);

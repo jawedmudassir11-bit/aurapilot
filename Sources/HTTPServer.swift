@@ -119,7 +119,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "4.1.0", "platform": "macos", "port": Int(AppState.shared.port)])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "4.2.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
             return
         }
 
@@ -146,7 +146,9 @@ final class HTTPServer {
                 let q = Double(query["quality"] ?? "0.70") ?? 0.70
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
                 let drawGrid = (query["grid"] ?? "0") == "1" || (query["grid"] ?? "false") == "true"
+                let silent = (query["silent"] ?? "0") == "1"
                 let dID = query["displayId"].flatMap { UInt32($0) }
+                if !silent { AppState.shared.touchCaptureActivity(label: "Live Viewport Active") }
                 ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid) { [weak self] res in
                     switch res {
                     case .success(let (data, meta)):
@@ -155,7 +157,8 @@ final class HTTPServer {
                             "X-LumenDesk-Bounds": "\(Int(meta.bounds.origin.x)),\(Int(meta.bounds.origin.y)),\(Int(meta.bounds.width)),\(Int(meta.bounds.height))",
                             "X-LumenDesk-Width": "\(meta.imageWidth)",
                             "X-LumenDesk-Height": "\(meta.imageHeight)",
-                            "X-LumenDesk-Diff": "\(meta.frameDiffPct)"
+                            "X-LumenDesk-Diff": "\(meta.frameDiffPct)",
+                            "X-LumenDesk-Source": meta.source
                         ]
                         self?.sendResponse(conn: conn, status: "200 OK", contentType: fmt == "png" ? "image/png" : "image/jpeg", body: data, extraHeaders: extra)
                     case .failure(let err):
@@ -196,6 +199,7 @@ final class HTTPServer {
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
                 let drawGrid = (query["grid"] ?? "0") == "1" || (query["grid"] ?? "false") == "true"
                 let dID = query["displayId"].flatMap { UInt32($0) }
+                if (query["silent"] ?? "0") != "1" { AppState.shared.touchCaptureActivity(label: "AI Viewing Screen") }
                 ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid) { [weak self] res in
                     switch res {
                     case .success(let (data, meta)):
@@ -203,6 +207,7 @@ final class HTTPServer {
                         self?.sendJSON(conn: conn, obj: [
                             "ok": true,
                             "format": fmt,
+                            "source": meta.source,
                             "imageBase64": data.base64EncodedString(),
                             "imageWidth": meta.imageWidth,
                             "imageHeight": meta.imageHeight,
@@ -245,7 +250,7 @@ final class HTTPServer {
         }
 
         workerQueue.async { [weak self] in
-            self?.handlePost(conn: conn, path: path, json: json)
+            self?.handlePost(conn: conn, path: path, json: json, query: query)
         }
     }
 
@@ -256,7 +261,7 @@ final class HTTPServer {
         return nil
     }
 
-    private func handlePost(conn: NWConnection, path: String, json: [String: Any]) {
+    private func handlePost(conn: NWConnection, path: String, json: [String: Any], query: [String: String] = [:]) {
         do {
             switch path {
             case "/api/move":
@@ -278,9 +283,44 @@ final class HTTPServer {
                 let button = (json["button"] as? String) ?? "left"
                 let clicks = (json["clicks"] as? Int) ?? 1
                 let precision = (json["precision"] as? Bool) ?? true
+                let wantVerify = (json["verify"] as? Bool) == true || (query["verify"] ?? "0") == "1"
                 try InputController.shared.click(at: pt, button: button, clicks: clicks, moveDuration: num(json["moveDuration"]) ?? 0.22, precision: precision)
                 let finalPt = pt ?? InputController.shared.currentCursor()
-                sendJSON(conn: conn, obj: ["ok": true, "x": finalPt.x, "y": finalPt.y, "button": button, "clicks": clicks, "precision": precision])
+                var payload: [String: Any] = ["ok": true, "x": finalPt.x, "y": finalPt.y, "button": button, "clicks": clicks, "precision": precision]
+                if wantVerify {
+                    // Wait briefly for UI hover/click response, then snap verified frame with crosshair at clicked point!
+                    usleep(115_000)
+                    let dID = (json["displayId"] as? Int).map { CGDirectDisplayID($0) }
+                        ?? (json["displayID"] as? Int).map { CGDirectDisplayID($0) }
+                        ?? (json["displayId"] as? String).flatMap { UInt32($0) }
+                        ?? ScreenCapturer.shared.lastMeta()?.displayID
+                        ?? CGMainDisplayID()
+                    let b = CGDisplayBounds(dID)
+                    let nx = b.width > 0 ? max(0, min(1, (finalPt.x - b.origin.x) / b.width)) : 0.5
+                    let ny = b.height > 0 ? max(0, min(1, (finalPt.y - b.origin.y) / b.height)) : 0.5
+                    AppState.shared.touchCaptureActivity(label: "Verifying Click")
+                    ScreenCapturer.shared.captureFrame(
+                        format: "jpeg",
+                        maxWidth: 960,
+                        quality: 0.68,
+                        includeOverlay: false,
+                        displayID: dID,
+                        drawGrid: true,
+                        marker: CGPoint(x: nx, y: ny)
+                    ) { [weak self] res in
+                        if case .success(let (jpeg, meta)) = res {
+                            payload["verifyImageBase64"] = jpeg.base64EncodedString()
+                            payload["verifyWidth"] = meta.imageWidth
+                            payload["verifyHeight"] = meta.imageHeight
+                            payload["verifyDisplayID"] = meta.displayID
+                            payload["verifyNx"] = nx
+                            payload["verifyNy"] = ny
+                        }
+                        self?.sendJSON(conn: conn, obj: payload)
+                    }
+                    return
+                }
+                sendJSON(conn: conn, obj: payload)
 
             case "/api/zoom_crop":
                 guard let nx = num(json["nx"]), let ny = num(json["ny"]) else {
@@ -288,6 +328,7 @@ final class HTTPServer {
                 }
                 let dID = (json["displayId"] as? Int).map { CGDirectDisplayID($0) } ?? (json["displayId"] as? String).flatMap { UInt32($0) }
                 let cropFraction = num(json["cropFraction"]) ?? 0.22
+                AppState.shared.touchCaptureActivity(label: "Zoom-Verifying Target")
                 ScreenCapturer.shared.captureZoomCrop(nx: nx, ny: ny, displayID: dID, cropFraction: cropFraction) { [weak self] res in
                     switch res {
                     case .success(let (jpeg, info)):
@@ -546,6 +587,7 @@ final class HTTPServer {
         conn.send(content: Data(header.utf8), completion: .contentProcessed { err in
             if err != nil { cleanup(); return }
             let id = ScreenCapturer.shared.subscribeStream(fps: fps) { jpeg in
+                AppState.shared.touchCaptureActivity(label: "Live Stream Active")
                 closeLock.lock()
                 if closed { closeLock.unlock(); return }
                 closeLock.unlock()

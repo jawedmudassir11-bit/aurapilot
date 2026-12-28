@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LumenDesk — Smart Desktop Control for Mac &amp; Windows</title>
-  <meta name="description" content="Zero-API desktop control for macOS and Windows with LumenDesk Liquid Glass UI, 10x10 Precision Grid clicking, 3x Zoom-Verify, local Macro Recorder, and universal browser AI bridge." />
+  <title>LumenDesk 4.2 — 60 FPS Precision AI Desktop Control (Mac &amp; Windows)</title>
+  <meta name="description" content="Precision AI desktop control for macOS and Windows with 60 FPS hardware-backed SCStream preview, 10x10 Grid + 3x Zoom-Verify clicking, Zero-API Chrome Extension, Minecraft Pro Mode, and 26 MCP tools for Antigravity, Claude Code, Codex, Gemini, and ChatGPT." />
   <link rel="icon" href="assets/lumendesk-mark.svg" type="image/svg+xml" />
   <style>
     :root {
       --bg: #171b24;
-      --bg-deep: #11151d;
+      --bg-deep: #10141c;
       --glass: rgba(255, 255, 255, 0.045);
-      --glass-hover: rgba(255, 255, 255, 0.085);
+      --glass-hover: rgba(255, 255, 255, 0.09);
       --hairline: rgba(137, 201, 248, 0.16);
-      --hairline-hi: rgba(33, 216, 247, 0.42);
+      --hairline-hi: rgba(33, 216, 247, 0.44);
       --text: #ffffff;
-      --muted: rgba(226, 236, 250, 0.62);
+      --muted: rgba(226, 236, 250, 0.64);
       --sky: #89c9f8;
       --grad: linear-gradient(135deg, #3861e8 0%, #1894f5 55%, #21d8f7 100%);
     }
@@ -40,45 +40,25 @@
       pointer-events: none;
       z-index: 0;
     }
-    .wrap {
-      position: relative;
-      z-index: 1;
-      max-width: 1060px;
-      margin: 0 auto;
-      padding: 24px 24px 80px;
-    }
+    .wrap { position: relative; z-index: 1; max-width: 1080px; margin: 0 auto; padding: 22px 24px 80px; }
     nav {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 18px;
-      border-radius: 999px;
-      background: rgba(23, 27, 36, 0.72);
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 18px; border-radius: 999px;
+      background: rgba(23, 27, 36, 0.74);
       backdrop-filter: blur(28px) saturate(185%);
       -webkit-backdrop-filter: blur(28px) saturate(185%);
       border: 0.75px solid var(--hairline);
-      position: sticky;
-      top: 16px;
-      z-index: 20;
+      position: sticky; top: 16px; z-index: 20;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 16px;
-      letter-spacing: -0.4px;
-    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.4px; }
     .brand .desk { color: var(--sky); }
     .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13px; }
-    .nav-links a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    .nav-links a { color: var(--muted); text-decoration: none; }
     .nav-links a:hover { color: var(--text); }
 
-    .hero { text-align: center; padding: 74px 0 54px; }
+    .hero { text-align: center; padding: 70px 0 48px; }
     .hero-logo {
-      width: 92px; height: 92px;
-      margin: 0 auto 22px;
-      border-radius: 24px;
+      width: 92px; height: 92px; margin: 0 auto 22px; border-radius: 24px;
       background: linear-gradient(155deg, #1d2331 0%, #131720 100%);
       border: 1px solid var(--hairline);
       display: flex; align-items: center; justify-content: center;
@@ -91,25 +71,13 @@
       background: var(--glass); border: 0.75px solid var(--hairline);
       font-size: 12px; color: var(--sky); margin-bottom: 18px;
     }
-    h1 {
-      font-size: clamp(42px, 6.5vw, 68px);
-      line-height: 1.04;
-      font-weight: 700;
-      letter-spacing: -1.8px;
-      margin-bottom: 16px;
-    }
+    h1 { font-size: clamp(42px, 6.5vw, 68px); line-height: 1.04; font-weight: 700; letter-spacing: -1.8px; margin-bottom: 16px; }
     h1 .desk { color: var(--sky); }
-    .subtitle {
-      font-size: clamp(15.5px, 2vw, 18.5px);
-      color: var(--muted);
-      max-width: 660px;
-      margin: 0 auto 32px;
-    }
+    .subtitle { font-size: clamp(15.5px, 2vw, 18.5px); color: var(--muted); max-width: 700px; margin: 0 auto 30px; }
     .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 11px; }
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 12px 22px; border-radius: 999px;
-      font-size: 14px; font-weight: 500;
+      padding: 12px 22px; border-radius: 999px; font-size: 14px; font-weight: 500;
       text-decoration: none; color: var(--text);
       background: var(--glass); border: 0.75px solid var(--hairline);
       transition: background 0.16s, border-color 0.16s, transform 0.16s;
@@ -119,22 +87,18 @@
     .btn.primary { background: var(--grad); border-color: rgba(255,255,255,0.22); color: #fff; font-weight: 600; }
     .btn.primary:hover { filter: brightness(1.07); }
 
-    .section-title {
-      font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px;
-      color: var(--muted); text-align: center; margin: 56px 0 18px;
-    }
-    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .section-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); text-align: center; margin: 54px 0 18px; }
+    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 15px; }
     .glass-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
     .card {
       background: var(--glass);
       backdrop-filter: blur(28px) saturate(180%);
       border: 0.75px solid var(--hairline);
-      border-radius: 22px;
-      padding: 24px;
+      border-radius: 22px; padding: 22px;
       display: flex; flex-direction: column; gap: 10px;
     }
-    .card h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
-    .card p { font-size: 13.5px; color: var(--muted); }
+    .card h3 { font-size: 16.5px; font-weight: 600; letter-spacing: -0.3px; }
+    .card p { font-size: 13px; color: var(--muted); }
     .tag {
       align-self: flex-start; font-size: 11px; padding: 3px 10px; border-radius: 999px;
       background: rgba(24, 148, 245, 0.14); border: 0.75px solid rgba(137, 201, 248, 0.28); color: var(--sky);
@@ -146,7 +110,7 @@
       padding: 12px 16px; border-radius: 14px;
       background: var(--bg-deep); border: 0.75px solid var(--hairline);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px; color: #d6ecff; overflow-x: auto;
+      font-size: 11.8px; color: #d6ecff; overflow-x: auto;
     }
     .copy-btn {
       padding: 5px 12px; border-radius: 999px; font-size: 11.5px;
@@ -155,13 +119,18 @@
     }
     .copy-btn:hover { border-color: var(--hairline-hi); }
 
+    .ai-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+    .ai-chip {
+      font-size: 12px; padding: 5px 12px; border-radius: 999px;
+      background: rgba(255,255,255,0.04); border: 0.75px solid var(--hairline); color: rgba(255,255,255,0.85);
+    }
     footer {
-      margin-top: 72px; text-align: center; font-size: 12.5px; color: var(--muted);
+      margin-top: 68px; text-align: center; font-size: 12.5px; color: var(--muted);
       padding-top: 22px; border-top: 0.75px solid var(--hairline);
     }
     footer a { color: var(--sky); text-decoration: none; }
     footer a:hover { text-decoration: underline; }
-    @media (max-width: 640px) { .nav-links { display: none; } .hero { padding-top: 48px; } }
+    @media (max-width: 640px) { .nav-links { display: none; } .hero { padding-top: 44px; } }
   </style>
 </head>
 <body>
@@ -179,6 +148,7 @@
       <div class="nav-links">
         <a href="#downloads">Downloads</a>
         <a href="#install">Setup</a>
+        <a href="#mcp">AI Tools &amp; MCP</a>
         <a href="#features">Features</a>
         <a href="https://github.com/jawedmudassir11-bit/aurapilot" target="_blank" rel="noopener">GitHub</a>
       </div>
@@ -192,44 +162,58 @@
           <path d="M200 14 C203 44 210 51 240 54 C210 57 203 64 200 94 C197 64 190 57 160 54 C190 51 197 44 200 14 Z" fill="url(#ldHero)"/>
         </svg>
       </div>
-      <div class="eyebrow">v4.1 &nbsp;·&nbsp; macOS &amp; Windows &nbsp;·&nbsp; Zero API Required &nbsp;·&nbsp; Precision Clicking</div>
+      <div class="eyebrow">v4.2 &nbsp;·&nbsp; 60 FPS SCStream &nbsp;·&nbsp; Mac &amp; Windows &nbsp;·&nbsp; Zero API Required</div>
       <h1>Lumen<span class="desk">Desk</span></h1>
       <p class="subtitle">
-        One download sets up everything on macOS and Windows — curved-corner blue perimeter ring,
-        10×10 Precision Grid clicking, 3× Zoom-Verify, local Macro Recorder, and a universal
-        Chrome Extension with zero API keys needed.
+        Hardware-backed 60 FPS screen preview with zero thermal throttling, exact 10×10 Precision Grid +
+        3× Zoom-Verify clicking, Minecraft Pro Mode, curved-corner Liquid Glass ring, and instant setup
+        for Antigravity, Claude Code, Codex, Gemini, ChatGPT, and your own API keys.
       </p>
       <div class="cta-row">
-        <a class="btn primary" href="https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/Setup-LumenDesk.command" download>Download for macOS</a>
-        <a class="btn" href="https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/Setup-LumenDesk.bat" download>Download for Windows</a>
-        <a class="btn" href="downloads/lumendesk-bridge-v4.1.zip" download>Chrome Extension v4.1 (.zip)</a>
-        <a class="btn" href="https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/install.py" download>Universal install.py</a>
+        <button class="btn primary" data-dl="Setup-LumenDesk.command">Download for macOS</button>
+        <button class="btn" data-dl="Setup-LumenDesk.bat">Download for Windows</button>
+        <button class="btn" data-dl="downloads/lumendesk-bridge-v4.2.zip">Chrome Extension v4.2 (.zip)</button>
+        <button class="btn" data-dl="install.py">Universal install.py</button>
+      </div>
+      <div class="ai-chips">
+        <span class="ai-chip">Antigravity MCP</span>
+        <span class="ai-chip">Claude Code</span>
+        <span class="ai-chip">Codex / Cursor</span>
+        <span class="ai-chip">Gemini &amp; Live API</span>
+        <span class="ai-chip">ChatGPT / Grok / DeepSeek</span>
+        <span class="ai-chip">Ollama Offline</span>
       </div>
     </section>
 
-    <div id="downloads" class="section-title">One-File Downloads</div>
+    <div id="downloads" class="section-title">Direct File Downloads (Instant Save — Never Opens Raw Code)</div>
     <div class="dl-grid">
       <div class="card">
         <span class="tag">macOS 14+</span>
         <h3>Setup-LumenDesk.command</h3>
-        <p>Double-click once to build/launch native LumenDesk.app, generate your local token, register MCP, and open the Chrome extension folder.</p>
-        <a class="btn primary" href="https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/Setup-LumenDesk.command" download>Download macOS Setup</a>
+        <p>Double-click once to install or launch native LumenDesk.app (60 FPS SCStream + AppIcon), generate your local token, and register MCP.</p>
+        <button class="btn primary" data-dl="Setup-LumenDesk.command">Download macOS Setup</button>
       </div>
       <div class="card">
         <span class="tag">Windows 10 / 11</span>
         <h3>Setup-LumenDesk.bat</h3>
-        <p>Double-click once to install lightweight DPI-aware capture helpers, launch the Windows curved-ring engine, register MCP, and open Chrome.</p>
-        <a class="btn primary" href="https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/Setup-LumenDesk.bat" download>Download Windows Setup</a>
+        <p>Double-click once to install DPI-aware capture helpers, launch the Windows curved-ring engine, register MCP, and open Chrome extensions.</p>
+        <button class="btn primary" data-dl="Setup-LumenDesk.bat">Download Windows Setup</button>
       </div>
       <div class="card">
         <span class="tag">Chrome · Brave · Arc · Edge</span>
-        <h3>LumenDesk Bridge v4.1</h3>
-        <p>Manifest V3 extension matching the LumenDesk look: Zero-API default workflow, uncluttered slide-over Stream Console, Precision Grid, and Macros.</p>
-        <a class="btn" href="downloads/lumendesk-bridge-v4.1.zip" download>Download Extension Zip</a>
+        <h3>LumenDesk Bridge v4.2</h3>
+        <p>Manifest V3 extension: Zero-API default workflow, uncluttered Live Stream Console, 60 FPS preview, AudioWorklet mic, and Minecraft Pro Mode.</p>
+        <button class="btn" data-dl="downloads/lumendesk-bridge-v4.2.zip">Download Extension Zip</button>
+      </div>
+      <div class="card">
+        <span class="tag">Any OS · Single File</span>
+        <h3>install.py</h3>
+        <p>Universal cross-platform installer for macOS &amp; Windows — clones, configures MCP, starts the engine, and copies your pairing token.</p>
+        <button class="btn" data-dl="install.py">Download install.py</button>
       </div>
     </div>
 
-    <div id="install" class="section-title">Or Run One Command</div>
+    <div id="install" class="section-title">Or Copy One Command</div>
     <div class="card" style="gap:14px;">
       <div>
         <p style="margin-bottom:6px;font-weight:500;color:#fff;">macOS (Terminal)</p>
@@ -247,36 +231,64 @@
       </div>
     </div>
 
-    <div id="features" class="section-title">Built for Precision &amp; Clarity</div>
+    <div id="mcp" class="section-title">Connect Antigravity, Claude Code, Codex, Cursor &amp; Any API</div>
+    <div class="dl-grid">
+      <div class="card">
+        <span class="tag">Antigravity · Claude Desktop · Cursor</span>
+        <h3>MCP Config (26 Tools)</h3>
+        <div class="cmd-box">
+          <span id="mcpCmd">{"mcpServers":{"lumendesk":{"command":"python3","args":["~/LumenDesk/mcp/lumendesk_mcp.py"]}}}</span>
+          <button class="copy-btn" onclick="copyText('mcpCmd', this)">Copy</button>
+        </div>
+      </div>
+      <div class="card">
+        <span class="tag">Claude Code CLI</span>
+        <h3>One-Line MCP Add</h3>
+        <div class="cmd-box">
+          <span id="claudeCmd">claude mcp add lumendesk python3 ~/LumenDesk/mcp/lumendesk_mcp.py</span>
+          <button class="copy-btn" onclick="copyText('claudeCmd', this)">Copy</button>
+        </div>
+      </div>
+      <div class="card">
+        <span class="tag">Custom APIs &amp; Offline Models</span>
+        <h3>Vision Hub Switcher</h3>
+        <div class="cmd-box">
+          <span id="hubCmd">python3 ~/LumenDesk/vision_hub/vision_hub.py --mode hybrid --goal "open Notes"</span>
+          <button class="copy-btn" onclick="copyText('hubCmd', this)">Copy</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="features" class="section-title">What’s New in 4.2</div>
     <div class="glass-grid">
       <div class="card">
-        <h3>Zero-API Default</h3>
-        <p>Works locally with no API key required — instant &lt;10ms reflexes, free browser AI chats, AI Studio Screen Share, and saved local macros.</p>
+        <h3>60 FPS Hardware SCStream</h3>
+        <p>Persistent capture ring buffer serves local frames in milliseconds with zero per-frame session churn — and auto-sleeps when idle so your laptop stays cool.</p>
       </div>
       <div class="card">
-        <h3>10×10 Precision Grid</h3>
-        <p>Labeled A–J / 1–10 coordinate overlay + exact <code>displayId</code> locking ensures clicks land dead-center across multi-monitor and HiDPI displays.</p>
+        <h3>Exact Precision Clicking</h3>
+        <p>Fixed grid rounding to exact <code>0.1..0.9</code> lines, added <code>displayId</code> multi-monitor locking, 28ms hover settle, <code>3× Zoom-Verify</code>, and post-click visual check.</p>
       </div>
       <div class="card">
-        <h3>3× Zoom-Verify Click</h3>
-        <p>Look-Verify-Click magnifies small icons and buttons 3× with a crosshair reticle before clicking — works in both free chat and Stream mode.</p>
+        <h3>Always-On Active Ring</h3>
+        <p>The curved LumenDesk blue perimeter ring gently lights up whenever AI, Stream, Live Viewport, or MCP is actively viewing or controlling your screen.</p>
       </div>
       <div class="card">
-        <h3>Uncluttered Stream UI</h3>
-        <p>Spacious preview stage + calm chat rail with all advanced controls neatly hidden inside a slide-over Settings drawer.</p>
+        <h3>Minecraft Pro Mode</h3>
+        <p>Dedicated Stream toggle with survival tactics, crafting/hotbar shortcuts, direct <code>/</code> slash commands, smooth camera look, and 1-call <code>move_circle</code> &amp; game holds.</p>
       </div>
       <div class="card">
-        <h3>Guided Permissions</h3>
-        <p>One-click macOS Permission Center with Reveal in Finder, Fix Stale Toggles, and Relaunch LumenDesk built right into the app.</p>
+        <h3>Zero-API + Optional Stream</h3>
+        <p>Runs free locally via reflexes, macros, AI Studio Screen Share, and browser AI chats — plus AudioWorklet-powered live streaming when you add a key.</p>
       </div>
       <div class="card">
         <h3>Mac &amp; Windows Parity</h3>
-        <p>Identical localhost API, Bearer token security, MCP tools, and Chrome extension across macOS and Windows 10/11.</p>
+        <p>Same localhost HTTP API, Bearer token security (<code>~/.lumendesk/token</code>), MCP tools, and Chrome extension across macOS and Windows 10/11.</p>
       </div>
     </div>
 
     <footer>
-      LumenDesk &nbsp;·&nbsp; Localhost-only security (<code>127.0.0.1:47921</code>) &nbsp;·&nbsp;
+      LumenDesk 4.2 &nbsp;·&nbsp; Localhost-only security (<code>127.0.0.1:47921</code>) &nbsp;·&nbsp;
       Kill Switch: <code>⌃⌥⌘⎋</code> (Mac) / <code>Ctrl+Alt+Shift+Esc</code> (Win) &nbsp;·&nbsp;
       <a href="https://github.com/jawedmudassir11-bit/aurapilot">Source on GitHub</a>
     </footer>
@@ -289,6 +301,44 @@
         btn.textContent = "Copied";
         setTimeout(() => (btn.textContent = old), 1400);
       });
+    }
+
+    // Force REAL file download on every browser (never opens raw script text in a tab!)
+    async function triggerDownload(relPath, btn) {
+      const fileName = relPath.split("/").pop();
+      const origLabel = btn.textContent;
+      btn.textContent = "Downloading…";
+      btn.disabled = true;
+      try {
+        const res = await fetch(relPath, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        btn.textContent = "Saved ✓";
+      } catch (_) {
+        // Fallback direct relative anchor download
+        const a = document.createElement("a");
+        a.href = relPath;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        btn.textContent = origLabel;
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => (btn.textContent = origLabel), 1800);
+      }
+    }
+
+    for (const el of document.querySelectorAll("[data-dl]")) {
+      el.addEventListener("click", () => triggerDownload(el.getAttribute("data-dl"), el));
     }
   </script>
 </body>

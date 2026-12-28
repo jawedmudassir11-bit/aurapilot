@@ -101,6 +101,7 @@ class AuraState:
         self.mode = "idle"
         self.status_text = "Ready"
         self.last_action_time = 0.0
+        self.last_capture_time = 0.0
         self.hold_seconds = 2.0
         self.recent_actions: List[Dict[str, Any]] = []
         self.held_keys: set[str] = set()
@@ -126,6 +127,15 @@ class AuraState:
             if len(self.recent_actions) > 120:
                 self.recent_actions = self.recent_actions[-120:]
 
+    def touch_capture(self, label: str = "Viewing Screen") -> None:
+        with self.lock:
+            if self.paused:
+                return
+            self.last_capture_time = time.time()
+            if self.mode == "idle":
+                self.mode = "capturing"
+                self.status_text = label
+
     def glow_visible(self) -> bool:
         with self.lock:
             if self.paused:
@@ -137,7 +147,8 @@ class AuraState:
                     self.session_active = False
                     return False
                 return True
-            return (time.time() - self.last_action_time) <= self.hold_seconds
+            now = time.time()
+            return (now - self.last_action_time) <= self.hold_seconds or (now - self.last_capture_time) <= max(2.2, self.hold_seconds)
 
 
 STATE = AuraState()
@@ -368,36 +379,54 @@ def smooth_move(tx: int, ty: int, duration: float = 0.18) -> None:
 
 # ---------------- Screen Capture + Precision Grid + Zoom Crop ----------------
 
-def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id: int) -> "Image.Image":
+def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id: int, draw_grid: bool = True, marker: Optional[Tuple[float, float]] = None) -> "Image.Image":
     rgba = img.convert("RGBA")
     overlay = Image.new("RGBA", rgba.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     w, h = rgba.size
-    for i in range(1, 10):
-        alpha = 110 if i == 5 else 58
-        x = int(i * w / 10)
-        y = int(i * h / 10)
-        draw.line([(x, 0), (x, h)], fill=(77, 163, 255, alpha), width=1)
-        draw.line([(0, y), (w, y)], fill=(77, 163, 255, alpha), width=1)
+    if draw_grid:
+        for i in range(1, 10):
+            alpha = 128 if i == 5 else 60
+            x = int(i * w / 10)
+            y = int(i * h / 10)
+            draw.line([(x, 0), (x, h)], fill=(56, 148, 245, alpha), width=1)
+            draw.line([(0, y), (w, y)], fill=(56, 148, 245, alpha), width=1)
+            div = f"{i/10:.1f}"
+            draw.rounded_rectangle([x - 11, h - 38, x + 11, h - 25], radius=2, fill=(23, 27, 36, 185))
+            draw.text((x - 9, h - 37), div, fill=(33, 216, 247, 245))
+            draw.rounded_rectangle([w - 26, y - 7, w - 3, y + 7], radius=2, fill=(23, 27, 36, 185))
+            draw.text((w - 24, y - 6), div, fill=(33, 216, 247, 245))
 
-    cols = "ABCDEFGHIJ"
-    for i in range(10):
-        cx = int((i + 0.5) * w / 10)
-        lbl = f"{cols[i]}·{(i+0.5)/10:.1f}"
-        draw.rounded_rectangle([cx - 20, 3, cx + 20, 17], radius=3, fill=(10, 22, 46, 170))
-        draw.text((cx - 16, 4), lbl, fill=(255, 255, 255, 240))
-        cy = int((i + 0.5) * h / 10)
-        rlbl = f"{i+1}·{(i+0.5)/10:.1f}"
-        draw.rounded_rectangle([3, cy - 7, 42, cy + 7], radius=3, fill=(10, 22, 46, 170))
-        draw.text((6, cy - 6), rlbl, fill=(255, 255, 255, 240))
+        cols = "ABCDEFGHIJ"
+        for i in range(10):
+            cv = (i + 0.5) / 10.0
+            cx = int(cv * w)
+            lbl = f"{cols[i]}·{cv:.2f}"
+            draw.rounded_rectangle([cx - 22, 3, cx + 22, 17], radius=3, fill=(23, 27, 36, 185))
+            draw.text((cx - 19, 4), lbl, fill=(255, 255, 255, 245))
+            cy = int(cv * h)
+            rlbl = f"{i+1}·{cv:.2f}"
+            draw.rounded_rectangle([3, cy - 7, 46, cy + 7], radius=3, fill=(23, 27, 36, 185))
+            draw.text((6, cy - 6), rlbl, fill=(255, 255, 255, 245))
 
-    info = f"D:{display_id} {bounds['width']}x{bounds['height']}"
-    draw.rounded_rectangle([w - 118, h - 22, w - 6, h - 6], radius=4, fill=(10, 22, 46, 175))
-    draw.text((w - 112, h - 20), info, fill=(255, 255, 255, 240))
+        info = f"D:{display_id} {bounds['width']}x{bounds['height']}"
+        draw.rounded_rectangle([w - 118, h - 22, w - 6, h - 6], radius=4, fill=(23, 27, 36, 185))
+        draw.text((w - 112, h - 20), info, fill=(255, 255, 255, 245))
+
+    if marker is not None:
+        mx = int(max(0.0, min(1.0, marker[0])) * w)
+        my = int(max(0.0, min(1.0, marker[1])) * h)
+        col = (255, 62, 115, 245)
+        draw.ellipse([mx - 18, my - 18, mx + 18, my + 18], outline=col, width=3)
+        draw.line([(mx - 28, my), (mx - 6, my)], fill=col, width=3)
+        draw.line([(mx + 6, my), (mx + 28, my)], fill=col, width=3)
+        draw.line([(mx, my - 28), (mx, my - 6)], fill=col, width=3)
+        draw.line([(mx, my + 6), (mx, my + 28)], fill=col, width=3)
+        draw.ellipse([mx - 3, my - 3, mx + 3, my + 3], fill=(255, 255, 255, 255))
     return Image.alpha_composite(rgba, overlay).convert("RGB")
 
 
-def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False) -> Tuple[bytes, Dict[str, Any]]:
+def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False, marker: Optional[Tuple[float, float]] = None) -> Tuple[bytes, Dict[str, Any]]:
     if Image is None:
         raise RuntimeError("Pillow is required for screen capture on Windows. Run Setup-LumenDesk.bat or: pip install mss pillow")
 
@@ -427,8 +456,8 @@ def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, d
     STATE.last_thumb = thumb
     STATE.last_diff_pct = diff_pct
 
-    if grid:
-        img = _draw_precision_grid(img, mon_bounds, int(mon["id"]))
+    if grid or marker is not None:
+        img = _draw_precision_grid(img, mon_bounds, int(mon["id"]), draw_grid=grid, marker=marker)
 
     buf = io.BytesIO()
     if fmt.lower() == "png":
@@ -691,7 +720,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "4.1.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "4.2.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -712,6 +741,8 @@ class AuraHandler(BaseHTTPRequestHandler):
             q = float((qs.get("quality") or ["0.70"])[0])
             did = int(qs["displayId"][0]) if qs.get("displayId") and qs["displayId"][0].isdigit() else None
             grid = (qs.get("grid") or ["0"])[0] in ("1", "true")
+            if (qs.get("silent") or ["0"])[0] != "1":
+                STATE.touch_capture("Live Viewport Active")
             try:
                 data, meta = capture_frame(fmt, mw, q, did, grid=grid)
                 b = meta["bounds"]
@@ -736,6 +767,8 @@ class AuraHandler(BaseHTTPRequestHandler):
             q = float((qs.get("quality") or ["0.70"])[0])
             did = int(qs["displayId"][0]) if qs.get("displayId") and qs["displayId"][0].isdigit() else None
             grid = (qs.get("grid") or ["0"])[0] in ("1", "true")
+            if (qs.get("silent") or ["0"])[0] != "1":
+                STATE.touch_capture("AI Viewing Screen")
             try:
                 data, meta = capture_frame(fmt, mw, q, did, grid=grid)
                 cx, cy = get_cursor()
@@ -755,7 +788,7 @@ class AuraHandler(BaseHTTPRequestHandler):
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "4.1.0",
+                "version": "4.2.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -827,6 +860,7 @@ class AuraHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True}); return
             if path == "/api/zoom_crop":
                 did = int(body["displayId"]) if body.get("displayId") else None
+                STATE.touch_capture("Zoom-Verifying Target")
                 _, info = capture_zoom_crop(float(body["nx"]), float(body["ny"]), did, float(body.get("cropFraction", 0.22)))
                 self._send_json(info); return
 
@@ -855,7 +889,24 @@ class AuraHandler(BaseHTTPRequestHandler):
                     if i + 1 < clicks:
                         time.sleep(0.055)
                 STATE.log("click", f"Click ({btn}) at ({tx}, {ty})", "clicking")
-                self._send_json({"ok": True, "x": tx, "y": ty, "displayID": did, "button": btn, "clicks": clicks}); return
+                resp = {"ok": True, "x": tx, "y": ty, "displayID": did, "button": btn, "clicks": clicks}
+                if body.get("verify") or (qs.get("verify") or ["0"])[0] == "1":
+                    time.sleep(0.115)
+                    displays = list_displays()
+                    mon = next((d for d in displays if int(d["id"]) == int(did)), displays[0])
+                    nx = max(0.0, min(1.0, (tx - mon["x"]) / max(1, mon["width"])))
+                    ny = max(0.0, min(1.0, (ty - mon["y"]) / max(1, mon["height"])))
+                    STATE.touch_capture("Verifying Click")
+                    vbytes, vmeta = capture_frame("jpeg", 960, 0.68, int(did), grid=True, marker=(nx, ny))
+                    resp.update({
+                        "verifyImageBase64": base64.b64encode(vbytes).decode("ascii"),
+                        "verifyWidth": vmeta["imageWidth"],
+                        "verifyHeight": vmeta["imageHeight"],
+                        "verifyDisplayID": vmeta["displayID"],
+                        "verifyNx": nx,
+                        "verifyNy": ny,
+                    })
+                self._send_json(resp); return
             if path == "/api/drag":
                 sx, sy, _ = resolve_point(body["from"])
                 ex, ey, _ = resolve_point(body["to"])
@@ -928,7 +979,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.1.0", "platform": "windows"}, indent=2), encoding="utf-8")
+    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.2.0", "platform": "windows"}, indent=2), encoding="utf-8")
     start_overlay_thread()
     start_kill_switch_thread()
     print(f"LumenDesk 4.0 Windows running at http://127.0.0.1:{PORT}")

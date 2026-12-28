@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let info: [String: Any] = [
             "pid": ProcessInfo.processInfo.processIdentifier,
             "port": Int(AppState.shared.port),
-            "version": "4.1.0",
+            "version": "4.2.0",
             "url": "http://127.0.0.1:\(AppState.shared.port)"
         ]
         if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted]) {
@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
-        let titleItem = NSMenuItem(title: "LumenDesk 4.1", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "LumenDesk 4.2", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
 

@@ -421,7 +421,7 @@ private struct OverviewView: View {
                 HStack(spacing: 0) {
                     Text("Lumen").foregroundStyle(.white)
                     Text("Desk").foregroundStyle(ldSky)
-                    Text(" 4.1 · Liquid Glass").foregroundStyle(.white)
+                    Text(" 4.2 · Liquid Glass").foregroundStyle(.white)
                 }
                 .font(.system(size: 19, weight: .bold))
                 Text(vm.paused ? "Paused — press ⌃⌥⌘⎋ or click Resume" : "\(vm.mode.capitalized) · \(vm.statusText)")
@@ -464,7 +464,7 @@ private struct OverviewView: View {
                     if voice.isListening { voice.stopListening() } else { voice.startListening() }
                 }
                 QuickTileButton(title: "Speak Greeting", icon: "waveform", highlighted: false) {
-                    AudioAndVoiceEngine.shared.speak("LumenDesk Studio 4.1 is ready.")
+                    AudioAndVoiceEngine.shared.speak("LumenDesk Studio 4.2 is ready.")
                 }
                 QuickTileButton(title: "Open Web HUD", icon: "macwindow", highlighted: false) {
                     let urlStr = "http://127.0.0.1:\(AppState.shared.port)/live?token=\(AppState.shared.token)"

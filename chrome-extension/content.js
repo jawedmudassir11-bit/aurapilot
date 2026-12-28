@@ -1,4 +1,4 @@
-// AuraPilot Bridge v2.0.0 — Liquid Glass Content Script (Zero-API Default + Precision Grid Grounding)
+// LumenDesk Bridge v4.2.0 — Liquid Glass Content Script (Zero-API Default + Precision Grid Grounding)
 // Works on Gemini, AI Studio, ChatGPT, Claude, Grok, DeepSeek, and Perplexity (macOS & Windows).
 
 (() => {
@@ -188,7 +188,7 @@
         return;
       }
       if (res.displayId) lastLiveDisplayId = res.displayId;
-      const attached = attachImageToChat(res.result.imageBase64, useGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
+      const attached = attachImageToChat(res.result.imageBase64, useGrid ? "lumendesk-grid.jpg" : "lumendesk-live.jpg");
       updateDockStatus(attached ? `Snap attached (${res.latencyMs}ms)` : "Snap ready", true);
     };
 
@@ -269,10 +269,11 @@
         </div>
         <div class="ap-lp-row">
           <select id="ap-lp-display" title="Choose display"><option value="">Main Display</option></select>
-          <select id="ap-lp-fps" title="Speed" style="max-width:96px;">
-            <option value="120">Fast ~8fps</option>
-            <option value="240" selected>Smooth ~4fps</option>
-            <option value="650">Eco ~1.5fps</option>
+          <select id="ap-lp-fps" title="Local Preview Rate (auto-sleeps when hidden)" style="max-width:118px;">
+            <option value="16" selected>60fps (SCStream)</option>
+            <option value="33">30fps (Smooth)</option>
+            <option value="120">8fps (Balanced)</option>
+            <option value="500">2fps (Eco)</option>
           </select>
         </div>
         <div class="ap-lp-row">
@@ -322,7 +323,7 @@
     livePanelEl.querySelector("#ap-lp-send-snap").onclick = async () => {
       const res = await send({ type: "LIVE_FRAME", maxWidth: 1280, quality: 0.72, grid: panelGrid, displayId: lastLiveDisplayId });
       if (res.ok && res.result?.imageBase64) {
-        attachImageToChat(res.result.imageBase64, panelGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
+        attachImageToChat(res.result.imageBase64, panelGrid ? "lumendesk-grid.jpg" : "lumendesk-live.jpg");
         updateDockStatus("Frame attached", true);
       }
     };
@@ -437,7 +438,7 @@
         return;
       }
       const did = livePanelEl.querySelector("#ap-lp-display")?.value || undefined;
-      const delayMs = Number(livePanelEl.querySelector("#ap-lp-fps")?.value || 240);
+      const delayMs = document.hidden ? 800 : Number(livePanelEl.querySelector("#ap-lp-fps")?.value || 33);
       const tStart = performance.now();
       const res = await send({ type: "LIVE_FRAME", maxWidth: 720, quality: 0.60, displayId: did, grid: panelGrid });
       if (loopStopped || !livePanelEl) return;
@@ -455,7 +456,8 @@
           const now = performance.now();
           fpsSamples.push(now);
           fpsSamples = fpsSamples.filter((t) => now - t < 2000);
-          badge.textContent = `${(fpsSamples.length / 2.0).toFixed(1)} fps · D:${lastLiveDisplayId || 1} · ${res.latencyMs}ms`;
+          const srcTag = res.source === "stream" ? "SC" : "SN";
+          badge.textContent = `${srcTag} · ${(fpsSamples.length / 2.0).toFixed(1)} fps · D:${lastLiveDisplayId || 1} · ${res.latencyMs}ms`;
         };
         pre.src = src;
       } else {
@@ -463,7 +465,7 @@
         emptyEl.style.display = "block";
         emptyEl.textContent = res.error || "Waiting for LumenDesk…";
       }
-      liveTimer = setTimeout(pump, Math.max(25, delayMs - (performance.now() - tStart)));
+      liveTimer = setTimeout(pump, Math.max(8, delayMs - (performance.now() - tStart)));
     };
     pump();
   }
@@ -533,7 +535,7 @@
       if (!cfg.autoSendResult || !batchResults.length) return;
       const items = batchResults.splice(0, batchResults.length);
       const shot = items.find((i) => i.imageBase64);
-      if (shot) attachImageToChat(shot.imageBase64, shot.fileName || "aurapilot-grid.jpg");
+      if (shot) attachImageToChat(shot.imageBase64, shot.fileName || "lumendesk-grid.jpg");
       const summary = items.map((i) => {
         const copy = { ...i };
         delete copy.imageBase64; delete copy.fileName;
@@ -565,12 +567,16 @@
         };
         if (cmdObj.tool === "screenshot" && res.result?.imageBase64) {
           entry.imageBase64 = res.result.imageBase64;
-          entry.fileName = "aurapilot-grid.jpg";
+          entry.fileName = "lumendesk-grid.jpg";
           entry.imageSize = `${res.result.imageWidth}x${res.result.imageHeight}`;
+        }
+        if (cmdObj.tool === "click" && res.result?.verifyImageBase64) {
+          entry.imageBase64 = res.result.verifyImageBase64;
+          entry.fileName = "lumendesk-click-verify.jpg";
         }
         if (cmdObj.tool === "zoom_crop" && res.result?.imageBase64) {
           entry.imageBase64 = res.result.imageBase64;
-          entry.fileName = "aurapilot-zoom.jpg";
+          entry.fileName = "lumendesk-zoom.jpg";
           entry.cropBoundsNx = res.result.cropBoundsNx;
         }
         if (cmdObj.tool === "apps" && Array.isArray(res.result?.apps)) entry.apps = res.result.apps.map((a) => a.name);
@@ -675,7 +681,7 @@
       if (diff >= Number(cfg.watchThreshold || 8)) {
         if (getChatDraftText().length > 0) { updateDockStatus(`Motion Δ${diff}% (draft kept)`, true); return; }
         lastWatchSentAt = now;
-        attachImageToChat(res.result.imageBase64, useGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
+        attachImageToChat(res.result.imageBase64, useGrid ? "lumendesk-grid.jpg" : "lumendesk-live.jpg");
         insertTextIntoChat(`LumenDesk Watch frame (motion Δ${diff}%, grid=${useGrid ? "10x10 A-J/1-10" : "off"}). What changed or what should we do next?`, false);
         updateDockStatus(`Motion Δ${diff}% queued`, true);
       }
@@ -703,8 +709,9 @@
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.aurapilotConfig?.newValue) {
-      cfg = changes.aurapilotConfig.newValue;
+    const nextVal = changes.lumendeskConfig?.newValue || changes.aurapilotConfig?.newValue;
+    if (area === "local" && nextVal) {
+      cfg = nextVal;
       const g = dockEl?.querySelector("#ap-grid");
       if (g) { g.textContent = cfg.precisionGrid !== false ? "Grid ON" : "Grid"; g.className = cfg.precisionGrid !== false ? "ap-auto-on" : ""; }
       const a = dockEl?.querySelector("#ap-auto");

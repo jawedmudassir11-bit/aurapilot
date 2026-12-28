@@ -215,7 +215,7 @@ document.getElementById("voiceMicBtn").onclick = async (e) => {
 document.getElementById("copyPromptBtn").onclick = async (e) => {
   await navigator.clipboard.writeText(promptText);
   e.target.textContent = "Copied!";
-  setTimeout(() => (e.target.textContent = "Copy Prompt"), 1300);
+  setTimeout(() => (e.target.textContent = "Prompt"), 1300);
 };
 document.getElementById("glowToggleBtn").onclick = async () => {
   await send({ type: "EXECUTE", command: { tool: "glow", on: !glowOn } });
@@ -288,6 +288,7 @@ async function pullPopupFrame() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const hdrDid = res.headers.get("X-LumenDesk-Display-Id") || res.headers.get("X-AuraPilot-Display-Id");
+    const hdrSrc = res.headers.get("X-LumenDesk-Source") || "snap";
     if (hdrDid) activeDisplayId = Number(hdrDid);
     const blob = await res.blob();
     const nextUrl = URL.createObjectURL(blob);
@@ -302,7 +303,7 @@ async function pullPopupFrame() {
       popupFpsSamples.push(now);
       popupFpsSamples = popupFpsSamples.filter((t) => now - t < 2000);
       const fps = (popupFpsSamples.length / 2.0).toFixed(1);
-      badge.textContent = `${fps} fps · ${Math.round(blob.size / 1024)} KB · ${Math.round(now - t0)}ms`;
+      badge.textContent = `${hdrSrc === "stream" ? "SCStream" : "Snap"} · ${fps} fps · ${Math.round(blob.size / 1024)} KB · ${Math.round(now - t0)}ms`;
     };
     pre.onerror = () => URL.revokeObjectURL(nextUrl);
     pre.src = nextUrl;
@@ -311,7 +312,7 @@ async function pullPopupFrame() {
     emptyEl.textContent = `Feed offline: ${String(err.message || err)}`;
     badge.textContent = "Retrying…";
   } finally {
-    if (popupLiveOn) popupLiveTimer = setTimeout(pullPopupFrame, 95);
+    if (popupLiveOn) popupLiveTimer = setTimeout(pullPopupFrame, document.hidden ? 600 : 28);
   }
 }
 

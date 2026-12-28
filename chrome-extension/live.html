@@ -57,6 +57,7 @@
           <span>Ring</span>
         </label>
         <span id="fpsBadge" class="stat-chip">0 fps</span>
+        <span id="mcBadge" class="stat-chip" style="display:none;color:#89c9f8;">MC PRO</span>
         <span id="toolsBadge" class="stat-chip">18 tools</span>
         <span id="frameCounter" class="stat-chip" style="display:none;">0 sent</span>
       </div>
@@ -112,17 +113,22 @@
       <span class="field-label">Display &amp; Quality</span>
       <select id="displaySel"><option value="">Main Display</option></select>
       <div class="row">
-        <select id="fpsSel">
-          <option value="0.5">0.5 FPS (Eco)</option>
-          <option value="1" selected>1 FPS (Balanced)</option>
-          <option value="2">2 FPS (Fast)</option>
+        <select id="previewFpsSel" title="Local Preview FPS (auto-sleeps when tab is hidden)">
+          <option value="16" selected>60 FPS Local</option>
+          <option value="33">30 FPS Local</option>
+          <option value="66">15 FPS Eco</option>
         </select>
-        <select id="qualSel">
-          <option value="640,0.55">640px · Lite</option>
-          <option value="768,0.62" selected>768px · Crisp</option>
-          <option value="1024,0.68">1024px · HD</option>
+        <select id="fpsSel" title="AI WebSocket Stream Rate (Gemini Live processes ~1-2 FPS)">
+          <option value="0.5">0.5 FPS AI</option>
+          <option value="1" selected>1 FPS AI</option>
+          <option value="2">2 FPS AI</option>
         </select>
       </div>
+      <select id="qualSel">
+        <option value="640,0.55">640px · Lite</option>
+        <option value="768,0.62" selected>768px · Crisp</option>
+        <option value="1024,0.68">1024px · HD</option>
+      </select>
     </div>
 
     <div class="field">
@@ -148,9 +154,19 @@
 
     <div class="field">
       <span class="field-label">Stream Options</span>
-      <label class="check-row"><input id="videoChk" type="checkbox" checked /> Stream live screen video</label>
+      <label class="check-row"><input id="videoChk" type="checkbox" checked /> Stream live screen video (motion-gated)</label>
       <label class="check-row"><input id="micChk" type="checkbox" checked /> Stream microphone audio</label>
       <label class="check-row"><input id="toolsChk" type="checkbox" checked /> Allow precision click &amp; desktop tools</label>
+      <label class="check-row"><input id="mcProChk" type="checkbox" /> Minecraft Pro Mode (survival, crafting, slash commands)</label>
+    </div>
+
+    <div class="field">
+      <span class="field-label">Zero-API Quick Share</span>
+      <div class="row">
+        <button id="copyGridFrameBtn" class="ghost" type="button" style="flex:1">Copy 10×10 Grid</button>
+        <a href="https://aistudio.google.com/live" target="_blank" rel="noopener" class="ghost" style="flex:1;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;font-size:12px;">AI Studio Share ↗</a>
+      </div>
+      <div id="shareHint" class="hint">Free chats don't allow raw WebSocket video — paste a precision grid frame or use AI Studio Live Share.</div>
     </div>
 
     <div class="field">

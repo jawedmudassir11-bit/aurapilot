@@ -5,10 +5,32 @@
 const SYSTEM_INSTRUCTION = `You are LumenDesk Live, a real-time voice and screen-control assistant with DIRECT live control over the user's Mac or Windows desktop through the attached LumenDesk function tools.
 - CRITICAL: You CAN see the user's live screen continuously AND you CAN move the mouse, trace circles, click, drag, scroll, type, press keys, and open apps using your attached tools. NEVER say "I am unable to move your mouse" or "I can't control your desktop" — ALWAYS call the matching tool immediately!
 - If the user asks to move the mouse in a circle, wave the cursor, or test mouse movement, call \`move_circle\` immediately!
-- You receive a continuous live video stream with a labeled **10x10 Precision Grid** (columns **A–J**, rows **1–10**).
-- For small buttons/icons/links, call \`zoom_crop(nx, ny)\` first to inspect a **3× magnified reticle crop**, adjust if needed, then call \`click(nx, ny)\`.
+- You receive a motion-gated live video stream with an **EXACT 10x10 Precision Grid**: cyan divider ticks mark **0.1..0.9**, and cell labels show exact 2-decimal centers (**A·0.05..J·0.95** across, **1·0.05..10·0.95** down). Read divider ticks carefully!
+- For small buttons/icons/links, call \`zoom_crop(nx, ny)\` first to inspect a **3× magnified reticle crop**, adjust if needed, then call \`click(nx, ny)\`. Every \`click\` automatically returns a **post-click crosshair verification frame** into the stream — check if the magenta crosshair hit the target and immediately adjust if it missed!
 - Keep spoken replies concise, natural, and direct.
 - Prefer \`reflex\` for instant actions (copy, paste, undo, save, new tab, close tab, scroll up/down, open Safari, aura on/off).`;
+
+const MINECRAFT_PRO_INSTRUCTION = `
+MINECRAFT PRO MODE ENABLED:
+- **Direct Slash Commands (NO Escape first!):** When in-game and commands are allowed, press \`/\` directly via \`press_key("/")\`, wait briefly via the tool turn, then \`type_text\` the exact command (WITHOUT a second leading \`/\`) and \`press_key("return")\`. Never hit \`escape\` before typing a command!
+- **Exact Verified Slash Syntax:**
+  - \`fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [hollow|outline|replace]\` (e.g. \`fill ~-4 ~ ~-4 ~4 ~4 ~4 spruce_planks hollow\`)
+  - \`setblock <x> <y> <z> <block>\` (e.g. \`setblock ~ ~ ~2 oak_door\`)
+  - \`tp @s <x> <y> <z>\` · \`time set day\` · \`weather clear\` · \`gamemode survival|creative\`
+  - \`give @s <item> <count>\` (e.g. \`give @s iron_pickaxe 1\`, \`give @s cooked_beef 32\`, \`give @s torch 64\`)
+  - \`effect give @s night_vision 600 0 true\`
+- **Survival Priorities & Tactics:**
+  - Day 1: punch oak/spruce logs → planks → crafting table → wooden pickaxe → mine 3+ cobble → stone tools + furnace → coal/charcoal for torches → build enclosed shelter with door + bed before night.
+  - Combat & defense: keep shield in offhand (\`f\` key) against skeletons/creepers; crit-hit by jumping (\`space\`) and striking while falling; carry a water bucket for MLG fall saves, lava obsidian, and extinguishing fire.
+  - Mining Y-levels (modern 1.18+): Iron \`Y=16\`, Coal \`Y=95\`, Diamonds \`Y=-59\` (avoid digging straight down!).
+  - Bridging/heights: ALWAYS hold \`shift\` to crouch/sneak on block edges so you never fall.
+- **Controls:**
+  - Hotbar slots \`1\`–\`9\`, Inventory \`e\`, Drop \`q\`, Swap offhand \`f\`, Jump \`space\`, Sneak \`shift\`, Sprint \`ctrl\`.
+  - Use \`game_key_hold\` (\`w\`,\`a\`,\`s\`,\`d\`,\`space\`,\`shift\`) for movement, \`game_mouse_rel\` for smooth 3D camera turning, \`game_rapid_click\` for combat/placing/mining bursts, and ALWAYS call \`game_release_all\` before opening menus or pause!`;
+
+function getActiveSystemInstruction() {
+  return $("mcProChk")?.checked ? (SYSTEM_INSTRUCTION + "\n" + MINECRAFT_PRO_INSTRUCTION) : SYSTEM_INSTRUCTION;
+}
 
 const TOOL_DECLARATIONS = [
   {
@@ -225,9 +247,13 @@ let isPaused = false;
 let previewTimer = null;
 let previewBlobUrl = null;
 let latestBlob = null;
+let latestSource = "snap";
 let fpsSamples = [];
 let videoTimer = null;
 let framesSent = 0;
+let lastSentLuma = null;
+let lastSentAt = 0;
+let forceSendNextFrame = false;
 
 let micStream = null;
 let micCtx = null;
@@ -315,11 +341,14 @@ async function loadInitialConfig() {
   if (gl.modality) $("modalitySel").value = gl.modality;
   if (gl.voice) $("voiceSel").value = gl.voice;
   if (gl.fps) $("fpsSel").value = String(gl.fps);
+  if (gl.previewFps && $("previewFpsSel")) $("previewFpsSel").value = String(gl.previewFps);
   if (gl.qual) $("qualSel").value = gl.qual;
   if (typeof gl.rememberKey === "boolean") $("rememberKeyChk").checked = gl.rememberKey;
   if (typeof gl.streamVideo === "boolean") $("videoChk").checked = gl.streamVideo;
   if (typeof gl.streamMic === "boolean") $("micChk").checked = gl.streamMic;
   if (typeof gl.allowTools === "boolean") $("toolsChk").checked = gl.allowTools;
+  if (typeof gl.minecraftPro === "boolean" && $("mcProChk")) $("mcProChk").checked = gl.minecraftPro;
+  if ($("mcBadge")) $("mcBadge").style.display = $("mcProChk")?.checked ? "inline" : "none";
 
   try {
     const st = await apFetch("GET", "/api/status", null, 4000);
@@ -353,13 +382,16 @@ async function saveLiveSettings() {
       modality: $("modalitySel").value,
       voice: $("voiceSel").value,
       fps: Number($("fpsSel").value || 1),
+      previewFps: Number($("previewFpsSel")?.value || 16),
       qual: $("qualSel").value,
       rememberKey: remember,
       streamVideo: $("videoChk").checked,
       streamMic: $("micChk").checked,
-      allowTools: $("toolsChk").checked
+      allowTools: $("toolsChk").checked,
+      minecraftPro: !!$("mcProChk")?.checked
     }
   });
+  if ($("mcBadge")) $("mcBadge").style.display = $("mcProChk")?.checked ? "inline" : "none";
 }
 
 function syncPauseBtn() {
@@ -397,6 +429,7 @@ async function previewPump() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const hdrDid = res.headers.get("X-LumenDesk-Display-Id") || res.headers.get("X-AuraPilot-Display-Id");
+      latestSource = res.headers.get("X-LumenDesk-Source") || "snap";
       if (hdrDid) apCfg.lastDisplayId = Number(hdrDid);
       const blob = await res.blob();
       latestBlob = blob;
@@ -414,7 +447,8 @@ async function previewPump() {
         const fps = (fpsSamples.length / 2.0).toFixed(1);
         const kb = Math.round(blob.size / 1024);
         const ms = Math.round(now - t0);
-        hud.textContent = `${isLive && setupReady ? "LIVE" : "PREVIEW"} · ${fps} fps · ${kb} KB · ${ms}ms`;
+        const srcTag = latestSource === "stream" ? "SCStream" : "Snap";
+        hud.textContent = `${isLive && setupReady ? "LIVE" : "PREVIEW"} · ${srcTag} · ${fps} fps · ${kb} KB · ${ms}ms`;
         $("fpsBadge").textContent = `${fps} fps · ${kb} KB`;
       };
       pre.onerror = () => URL.revokeObjectURL(nextUrl);
@@ -423,8 +457,9 @@ async function previewPump() {
   } catch (err) {
     hud.textContent = `Feed error: ${String(err.message || err).slice(0, 40)}`;
   } finally {
-    // Keep preview crisp: faster while live or watching, slightly lighter if unfocused
-    const delay = document.hidden ? 800 : 180;
+    // 60 FPS local SCStream preview when active, auto-sleeping when tab is hidden (zero thermal throttling!)
+    const targetMs = Number($("previewFpsSel")?.value || 16);
+    const delay = document.hidden ? 900 : Math.max(8, targetMs - (performance.now() - t0));
     previewTimer = setTimeout(previewPump, delay);
   }
 }
@@ -607,25 +642,62 @@ function stopMic() {
   if ($("micWrap")) $("micWrap").style.display = "none";
 }
 
-// Continuous video streaming loop (sends fresh live JPEG frames over WebSocket)
+// Motion-gated AI video streaming loop (sends fresh frames immediately on motion or after tool actions!)
+async function computeBlobDiffPct(blob) {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const w = 32, h = 18;
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const luma = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+      luma[i] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+    }
+    if (!lastSentLuma || lastSentLuma.length !== luma.length) {
+      lastSentLuma = luma;
+      return 100;
+    }
+    let sum = 0;
+    for (let i = 0; i < luma.length; i++) sum += Math.abs(luma[i] - lastSentLuma[i]);
+    const diff = (sum / luma.length / 255) * 100;
+    if (diff >= 1.2) lastSentLuma = luma;
+    return diff;
+  } catch (_) {
+    return 100;
+  }
+}
+
 function startVideoStream() {
   stopVideoStream();
+  lastSentLuma = null;
+  lastSentAt = 0;
+  forceSendNextFrame = true;
   const sendFrame = async () => {
     if (!isLive || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return;
     if ($("videoChk").checked && latestBlob) {
       try {
-        const buf = await latestBlob.arrayBuffer();
-        const b64 = bytesToBase64(new Uint8Array(buf));
-        ws.send(JSON.stringify({
-          realtimeInput: { video: { mimeType: "image/jpeg", data: b64 } }
-        }));
-        framesSent += 1;
-        $("frameCounter").textContent = `${framesSent} live frames streamed`;
+        const now = Date.now();
+        const heartbeatDue = (now - lastSentAt) >= 4500;
+        const diff = forceSendNextFrame || heartbeatDue || framesSent === 0 ? 100 : await computeBlobDiffPct(latestBlob);
+        if (forceSendNextFrame || heartbeatDue || framesSent === 0 || diff >= 1.2) {
+          const buf = await latestBlob.arrayBuffer();
+          const b64 = bytesToBase64(new Uint8Array(buf));
+          ws.send(JSON.stringify({
+            realtimeInput: { video: { mimeType: "image/jpeg", data: b64 } }
+          }));
+          framesSent += 1;
+          lastSentAt = now;
+          forceSendNextFrame = false;
+        }
       } catch (_) {}
     }
     const fps = Math.max(0.25, Math.min(2.5, Number($("fpsSel").value || 1)));
     const fc = $("frameCounter");
-    if (fc) { fc.style.display = "inline"; fc.textContent = `${framesSent} sent`; }
+    if (fc) { fc.style.display = "inline"; fc.textContent = `${framesSent} AI frames`; }
     videoTimer = setTimeout(sendFrame, Math.round(1000 / fps));
   };
   sendFrame();
@@ -669,7 +741,24 @@ async function executeAuraTool(name, args = {}) {
       res = { ok: true, displayID: z.displayID, x: z.x, y: z.y, cropBoundsNx: z.cropBoundsNx, note: "3x magnified reticle crop sent directly into video stream. Verify alignment and click exact nx, ny!" };
       break;
     }
-    case "click": res = await apFetch("POST", "/api/click", { nx: args.nx, ny: args.ny, gridCell: args.gridCell, button: args.button || "left", clicks: args.clicks || 1, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }); break;
+    case "click": {
+      const clickRes = await apFetch("POST", "/api/click", {
+        nx: args.nx, ny: args.ny, gridCell: args.gridCell,
+        button: args.button || "left", clicks: args.clicks || 1,
+        verify: true,
+        displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined
+      });
+      if (clickRes.verifyImageBase64 && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: "image/jpeg", data: clickRes.verifyImageBase64 } } }));
+        framesSent += 1;
+        lastSentAt = Date.now();
+        delete clickRes.verifyImageBase64;
+        clickRes.verifySentToVision = true;
+      }
+      forceSendNextFrame = true;
+      res = clickRes;
+      break;
+    }
     case "move": res = await apFetch("POST", "/api/move", { nx: args.nx, ny: args.ny, duration: args.duration ?? 0.22, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }); break;
     case "drag": res = await apFetch("POST", "/api/drag", { from: { nx: args.from_nx, ny: args.from_ny, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }, to: { nx: args.to_nx, ny: args.to_ny, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }, duration: args.duration ?? 0.35 }); break;
     case "scroll": res = await apFetch("POST", "/api/scroll", { dx: args.dx || 0, dy: args.dy || -240, steps: 2 }); break;
@@ -686,6 +775,7 @@ async function executeAuraTool(name, args = {}) {
     case "set_glow": res = await apFetch("POST", "/api/glow", args); break;
     default: throw new Error(`Unknown tool: ${name}`);
   }
+  forceSendNextFrame = true;
   const ms = Math.round(performance.now() - t0);
   return { result: res, ms };
 }
@@ -812,7 +902,7 @@ async function startLive() {
         responseModalities: [modality]
       },
       inputAudioTranscription: {},
-      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] }
+      systemInstruction: { parts: [{ text: getActiveSystemInstruction() }] }
     };
     if (modality === "AUDIO") {
       setup.generationConfig.speechConfig = {
@@ -924,8 +1014,36 @@ $("displaySel").onchange = async (e) => {
   const next = { ...(cur.aurapilotConfig || {}), ...(cur.lumendeskConfig || {}), selectedDisplayId: apCfg.selectedDisplayId };
   await chrome.storage.local.set({ lumendeskConfig: next, aurapilotConfig: next });
 };
-for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "toolsChk"]) {
-  $(id).addEventListener("change", saveLiveSettings);
+for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "previewFpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "toolsChk", "mcProChk"]) {
+  $(id)?.addEventListener("change", () => {
+    saveLiveSettings();
+    if (id === "mcProChk" && isLive) {
+      addMsg("sys", `Minecraft Pro Mode ${$("mcProChk").checked ? "ON" : "OFF"} — click End Stream & Start Stream to apply.`);
+    }
+  });
+}
+if ($("copyGridFrameBtn")) {
+  $("copyGridFrameBtn").onclick = async () => {
+    const btn = $("copyGridFrameBtn");
+    const hint = $("shareHint");
+    btn.textContent = "Capturing…";
+    try {
+      const did = $("displaySel").value;
+      const res = await fetch(apBase() + `/frame.png?maxWidth=1280&grid=1&includeOverlay=true${did ? `&displayId=${did}` : ""}`, {
+        headers: { Authorization: `Bearer ${apCfg.token.trim()}` },
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const pngBlob = await res.blob();
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+      btn.textContent = "Copied ✓";
+      if (hint) hint.textContent = "10×10 Precision Grid copied! Paste (⌘V / Ctrl+V) into any AI chat.";
+      setTimeout(() => (btn.textContent = "Copy 10×10 Grid"), 1600);
+    } catch (err) {
+      btn.textContent = "Copy 10×10 Grid";
+      if (hint) hint.textContent = `Copy failed: ${err.message || err}`;
+    }
+  };
 }
 $("auraBtn").onclick = async () => {
   glowActive = !glowActive;

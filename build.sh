@@ -35,6 +35,7 @@ swiftc \
   -framework CoreAudio \
   -framework CoreGraphics \
   -framework CoreMedia \
+  -framework CoreVideo \
   -framework Foundation \
   -framework ImageIO \
   -framework Network \
