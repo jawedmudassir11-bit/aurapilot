@@ -2,7 +2,7 @@
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
 // playback + direct real-time AuraPilot macOS function calling (zero chat screenshot spam!).
 
-const SYSTEM_INSTRUCTION = `You are AuraPilot Live, a precision real-time voice and screen-control assistant connected directly to the user's Mac or Windows desktop via live video streaming and AuraPilot tools.
+const SYSTEM_INSTRUCTION = `You are LumenDesk Live, a precision real-time voice and screen-control assistant connected directly to the user's Mac or Windows desktop via live video streaming and LumenDesk tools.
 - You ARE receiving a continuous live video stream of the user's screen right now with a labeled **10x10 Precision Grid** (columns **A–J** = 0.05..0.95, rows **1–10** = 0.05..0.95).
 - PRECISION CLICKING PROTOCOL: Before clicking small buttons, icons, links, or form inputs, call \`zoom_crop(nx, ny)\` to inspect a **3× magnified reticle crop** centered on your target coordinates! If the crosshair is slightly off, adjust \`nx/ny\` and then click with the exact verified coordinates.
 - You can pass \`nx, ny\` (0..1), \`gridCell\` ("E5"), or \`gridX, gridY\` (0..100). Always preserve the current displayId automatically.
@@ -265,7 +265,7 @@ function apBase() {
 
 async function apFetch(method, path, body = null, timeoutMs = 12000) {
   if (!apCfg.token) {
-    throw new Error("AuraPilot token missing — open the extension popup, paste ~/.aurapilot/token, and click Save.");
+    throw new Error("LumenDesk token missing — open the extension popup, paste ~/.lumendesk/token, and click Save.");
   }
   const headers = { Authorization: `Bearer ${apCfg.token.trim()}` };
   const opts = { method, headers };
@@ -289,7 +289,12 @@ async function loadInitialConfig() {
   const data = await chrome.storage.local.get(["lumendeskConfig", "aurapilotConfig", "geminiLiveSettings"]);
   apCfg = { port: 47921, token: "", selectedDisplayId: null, ...(data.aurapilotConfig || {}), ...(data.lumendeskConfig || {}) };
   const gl = data.geminiLiveSettings || {};
-  if (gl.apiKey) $("apiKeyInput").value = gl.apiKey;
+  if (gl.apiKey) {
+    $("apiKeyInput").value = gl.apiKey;
+    if ($("quickKeyBar")) $("quickKeyBar").style.display = "none";
+  } else if ($("quickKeyBar")) {
+    $("quickKeyBar").style.display = "flex";
+  }
   if (gl.model) $("modelSel").value = gl.model;
   if (gl.modality) $("modalitySel").value = gl.modality;
   if (gl.voice) $("voiceSel").value = gl.voice;
@@ -314,8 +319,8 @@ async function loadInitialConfig() {
     }
     setStatus(
       isPaused
-        ? "AuraPilot PAUSED — click Resume to allow Mac control"
-        : `AuraPilot ${st.version} connected — ready to start real-time Gemini Live 1 stream`,
+        ? "LumenDesk PAUSED — click Resume to allow desktop control"
+        : `LumenDesk ${st.version} connected — click Start Stream when ready`,
       isPaused ? "err" : "idle"
     );
   } catch (err) {
@@ -361,7 +366,7 @@ async function previewPump() {
   try {
     if (!apCfg.token) {
       empty.style.display = "block";
-      empty.textContent = "Paste ~/.aurapilot/token in the AuraPilot Bridge popup first.";
+      empty.textContent = "Paste ~/.lumendesk/token in the LumenDesk popup first.";
       img.classList.remove("ready");
       hud.textContent = "No token";
     } else {
@@ -722,13 +727,15 @@ async function handleServerMessage(rawEventData) {
 }
 
 async function startLive() {
-  const apiKey = $("apiKeyInput").value.trim();
+  const apiKey = $("apiKeyInput").value.trim() || ($("quickKeyInput")?.value.trim() || "");
   if (!apiKey) {
-    openSettings();
-    addMsg("err", "Paste your Google AI Studio API key in Settings first.");
-    $("apiKeyInput").focus();
+    if ($("quickKeyBar")) $("quickKeyBar").style.display = "flex";
+    $("quickKeyInput")?.focus();
+    addMsg("err", "Paste your Google AI Studio API key in the bar below (or Settings) and click Save & Start.");
     return;
   }
+  $("apiKeyInput").value = apiKey;
+  if ($("quickKeyBar")) $("quickKeyBar").style.display = "none";
   await saveLiveSettings();
   stopLive(false);
 
@@ -825,6 +832,23 @@ function closeSettings() {
 if ($("settingsBtn")) $("settingsBtn").onclick = openSettings;
 if ($("closeSettingsBtn")) $("closeSettingsBtn").onclick = closeSettings;
 if ($("settingsBackdrop")) $("settingsBackdrop").onclick = closeSettings;
+if ($("quickKeyStartBtn")) {
+  $("quickKeyStartBtn").onclick = () => {
+    const k = $("quickKeyInput").value.trim();
+    if (k) $("apiKeyInput").value = k;
+    startLive();
+  };
+}
+if ($("quickKeyInput")) {
+  $("quickKeyInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const k = $("quickKeyInput").value.trim();
+      if (k) $("apiKeyInput").value = k;
+      startLive();
+    }
+  });
+}
 window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
 
 // UI bindings
@@ -861,7 +885,7 @@ $("stopBtn").onclick = async () => {
     isPaused = true;
   }
   syncPauseBtn();
-  setStatus(isPaused ? "AuraPilot PAUSED" : "AuraPilot resumed", isPaused ? "err" : (isLive ? "live" : "idle"));
+  setStatus(isPaused ? "LumenDesk PAUSED" : "LumenDesk resumed", isPaused ? "err" : (isLive ? "live" : "idle"));
 };
 
 $("textForm").onsubmit = (e) => {

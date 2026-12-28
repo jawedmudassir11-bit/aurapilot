@@ -119,7 +119,7 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000, retri
   const cfg = await getConfig();
   const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
   if (path !== "/health" && !cfg.token) {
-    throw new Error("Token missing — open AuraPilot popup, paste token, and click Save.");
+    throw new Error("Token missing — open LumenDesk popup, paste token, and click Save.");
   }
   const headers = {};
   if (cfg.token) headers["Authorization"] = `Bearer ${cfg.token.trim()}`;
@@ -240,7 +240,7 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "pause": result = await callAuraPilot("POST", "/api/pause", {}, 8000, 0); break;
     case "resume": result = await callAuraPilot("POST", "/api/resume", {}, 8000, 0); break;
     default:
-      throw new Error(`Unknown AuraPilot tool: ${tool}`);
+      throw new Error(`Unknown LumenDesk tool: ${tool}`);
   }
 
   if (!skipLog) {

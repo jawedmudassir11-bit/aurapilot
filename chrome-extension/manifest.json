@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "description": "Zero-API macOS & Windows desktop control bridge with LumenDesk Liquid Glass UI, 10x10 Precision Grid clicking, 3x Zoom-Verify, local Macro Recorder, and uncluttered live stream mode.",
   "permissions": [
     "storage",

@@ -58,6 +58,13 @@
         <span id="fpsBadge" class="stat-chip">0 fps</span>
         <span id="frameCounter" class="stat-chip" style="display:none;">0 sent</span>
       </div>
+
+      <!-- Inline API Key bar (auto-hides once a key is saved; click Settings to edit anytime!) -->
+      <div id="quickKeyBar" class="quick-key-bar">
+        <input id="quickKeyInput" type="password" placeholder="Paste Google AI Studio API Key to stream live…" autocomplete="off" />
+        <button id="quickKeyStartBtn" class="primary sm" type="button">Save &amp; Start</button>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="key-link">Get Key ↗</a>
+      </div>
     </section>
 
     <!-- Calm minimal right conversation rail -->

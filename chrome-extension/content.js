@@ -124,6 +124,7 @@
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
       <span class="ap-title">Lumen<span style="color:#89c9f8">Desk</span></span>
+      <button id="ap-stream" class="ap-auto-on" title="Open LumenDesk Live Stream Console (API Key + Real-Time Video & Voice)">Stream</button>
       <button id="ap-grid" title="Toggle 10x10 Precision Grid on snaps & screenshots">Grid</button>
       <button id="ap-live" title="Toggle Liquid Glass Live Viewport (Alt+L)">Live</button>
       <button id="ap-watch" title="Motion-triggered Watch Live (draft-safe)">Watch</button>
@@ -134,6 +135,10 @@
     `;
     document.body.appendChild(dockEl);
 
+    dockEl.querySelector("#ap-stream").onclick = async () => {
+      const r = await send({ type: "OPEN_LIVE_STREAM" });
+      if (!r.ok && contextDead) updateDockStatus("Press ⌘R to reload tab", false, true);
+    };
     const gridBtn = dockEl.querySelector("#ap-grid");
     const syncGridBtn = () => {
       const on = cfg.precisionGrid !== false;
@@ -422,7 +427,15 @@
     livePanelEl.remove = () => { loopStopped = true; origRemove(); };
 
     const pump = async () => {
-      if (loopStopped || !livePanelEl || contextDead) return;
+      if (loopStopped || !livePanelEl) return;
+      if (contextDead) {
+        badge.textContent = "Reload tab (⌘R)";
+        emptyEl.style.display = "block";
+        emptyEl.innerHTML = 'Extension was reloaded.<br/><button id="ap-lp-reload" class="ap-btn-primary" style="margin-top:10px;">Reload Page Now</button>';
+        const rb = emptyEl.querySelector("#ap-lp-reload");
+        if (rb) rb.onclick = () => location.reload();
+        return;
+      }
       const did = livePanelEl.querySelector("#ap-lp-display")?.value || undefined;
       const delayMs = Number(livePanelEl.querySelector("#ap-lp-fps")?.value || 240);
       const tStart = performance.now();
@@ -447,7 +460,8 @@
         pre.src = src;
       } else {
         badge.textContent = res.error ? res.error.slice(0, 42) : "Waiting…";
-        emptyEl.textContent = res.error || "Waiting for AuraPilot…";
+        emptyEl.style.display = "block";
+        emptyEl.textContent = res.error || "Waiting for LumenDesk…";
       }
       liveTimer = setTimeout(pump, Math.max(25, delayMs - (performance.now() - tStart)));
     };
@@ -459,10 +473,10 @@
     const dot = dockEl.querySelector("#ap-dot");
     const title = dockEl.querySelector(".ap-title");
     dot.className = "ap-dot" + (isErr ? " err" : (ok ? " on" : ""));
-    title.textContent = `AuraPilot · ${text}`;
+    title.textContent = `LumenDesk · ${text}`;
     setTimeout(() => {
-      if (!contextDead && title && title.textContent === `AuraPilot · ${text}`) {
-        title.textContent = "AuraPilot";
+      if (!contextDead && title && title.textContent === `LumenDesk · ${text}`) {
+        title.innerHTML = 'Lumen<span style="color:#89c9f8">Desk</span>';
         refreshHealth();
       }
     }, 3000);
@@ -478,19 +492,19 @@
     if (res.ok && res.status?.ok) {
       if (res.status.paused) {
         dot.className = "ap-dot err";
-        title.textContent = "AuraPilot · Paused";
+        title.textContent = "LumenDesk · Paused";
         if (stopBtn) { stopBtn.dataset.paused = "1"; stopBtn.textContent = "Resume"; stopBtn.className = "ap-auto-on"; }
       } else {
         dot.className = "ap-dot on";
         if (stopBtn) { stopBtn.dataset.paused = "0"; stopBtn.textContent = "Stop"; stopBtn.className = "ap-stop"; }
-        if (["Paused", "Pair token", "Offline"].some((k) => title.textContent.includes(k))) title.textContent = "AuraPilot";
+        if (["Paused", "Pair token", "Offline"].some((k) => title.textContent.includes(k))) title.innerHTML = 'Lumen<span style="color:#89c9f8">Desk</span>';
       }
     } else if (res.ok && !res.hasToken) {
       dot.className = "ap-dot err";
-      title.textContent = "AuraPilot · Pair token";
+      title.textContent = "LumenDesk · Pair token";
     } else {
       dot.className = "ap-dot err";
-      title.textContent = contextDead ? "AuraPilot · Refresh (⌘R)" : "AuraPilot · Offline";
+      title.textContent = contextDead ? "LumenDesk · Reload (⌘R)" : "LumenDesk · Offline";
     }
   }
 
@@ -525,7 +539,7 @@
         delete copy.imageBase64; delete copy.fileName;
         return copy;
       });
-      insertTextIntoChat(`AuraPilot results: ${JSON.stringify(summary)}`, true);
+      insertTextIntoChat(`LumenDesk results: ${JSON.stringify(summary)}`, true);
     }, 380);
   }
 
@@ -662,7 +676,7 @@
         if (getChatDraftText().length > 0) { updateDockStatus(`Motion Δ${diff}% (draft kept)`, true); return; }
         lastWatchSentAt = now;
         attachImageToChat(res.result.imageBase64, useGrid ? "aurapilot-grid.jpg" : "aurapilot-live.jpg");
-        insertTextIntoChat(`AuraPilot Watch frame (motion Δ${diff}%, grid=${useGrid ? "10x10 A-J/1-10" : "off"}). What changed or what should we do next?`, false);
+        insertTextIntoChat(`LumenDesk Watch frame (motion Δ${diff}%, grid=${useGrid ? "10x10 A-J/1-10" : "off"}). What changed or what should we do next?`, false);
         updateDockStatus(`Motion Δ${diff}% queued`, true);
       }
     }, 2200);
