@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 import base64
+import importlib.machinery
+import importlib.util
 import json
 import math
 import pathlib
@@ -17,8 +19,12 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "bin"))
-import aurapilot as ap  # noqa: E402
+_cli_path = ROOT / "bin" / "aurapilot"
+_loader = importlib.machinery.SourceFileLoader("aurapilot_cli", str(_cli_path))
+_spec = importlib.util.spec_from_loader("aurapilot_cli", _loader)
+ap = importlib.util.module_from_spec(_spec)
+assert _spec.loader is not None
+_spec.loader.exec_module(ap)
 
 THOUGHTS = """AuraPilot — First Live Test Run
 

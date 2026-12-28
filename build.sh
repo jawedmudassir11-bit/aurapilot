@@ -6,7 +6,7 @@ APP_BUNDLE="$ROOT_DIR/AuraPilot.app"
 MACOS_DIR="$APP_BUNDLE/Contents/MacOS"
 RES_DIR="$APP_BUNDLE/Contents/Resources"
 
-echo "[1/4] Preparing AuraPilot.app bundle..."
+echo "[1/4] Preparing AuraPilot.app bundle (v2.0 Studio)..."
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 cp "$ROOT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
@@ -25,13 +25,20 @@ swiftc \
   -target "${ARCH}-apple-macosx14.0" \
   -framework AppKit \
   -framework ApplicationServices \
+  -framework AVFAudio \
+  -framework AVFoundation \
   -framework Carbon \
+  -framework Combine \
+  -framework CoreAudio \
   -framework CoreGraphics \
+  -framework CoreMedia \
   -framework Foundation \
   -framework ImageIO \
   -framework Network \
   -framework QuartzCore \
   -framework ScreenCaptureKit \
+  -framework Speech \
+  -framework SwiftUI \
   -framework UniformTypeIdentifiers \
   -o "$MACOS_DIR/AuraPilot" \
   "$ROOT_DIR"/Sources/*.swift

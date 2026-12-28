@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import CoreGraphics
 
 final class HTTPServer {
     static let shared = HTTPServer()
@@ -85,7 +86,7 @@ final class HTTPServer {
                 return
             }
 
-            if isComplete || acc.count > 1024 * 1024 { conn.cancel(); return }
+            if isComplete || acc.count > 2 * 1024 * 1024 { conn.cancel(); return }
             self.readRequest(conn: conn, buffer: acc)
         }
     }
@@ -96,9 +97,7 @@ final class HTTPServer {
             let provided = String(auth.dropFirst(7)).trimmingCharacters(in: .whitespaces)
             if constantTimeEqual(provided, expected) { return true }
         }
-        if let qt = query["token"], constantTimeEqual(qt, expected) {
-            return true
-        }
+        if let qt = query["token"], constantTimeEqual(qt, expected) { return true }
         return false
     }
 
@@ -120,7 +119,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "AuraPilot", "port": Int(AppState.shared.port)])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "AuraPilot", "version": "2.0.0", "port": Int(AppState.shared.port)])
             return
         }
 
@@ -132,74 +131,93 @@ final class HTTPServer {
             return
         }
 
-        if (path == "/" || path == "/live") && method == "GET" {
-            let html = DashboardHTML.render(token: AppState.shared.token)
-            sendResponse(conn: conn, status: "200 OK", contentType: "text/html; charset=utf-8", body: Data(html.utf8))
-            return
-        }
-
-        if path == "/stream.mjpg" && method == "GET" {
-            startMJPEGStream(conn: conn, fps: Double(query["fps"] ?? "4") ?? 4.0)
-            return
-        }
-
-        if (path == "/frame.jpg" || path == "/frame.png") && method == "GET" {
-            let fmt = path.hasSuffix(".png") ? "png" : "jpeg"
-            let maxW = Int(query["maxWidth"] ?? "1440") ?? 1440
-            let q = Double(query["quality"] ?? "0.78") ?? 0.78
-            let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
-            ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay) { [weak self] res in
-                switch res {
-                case .success(let (data, _)):
-                    self?.sendResponse(conn: conn, status: "200 OK", contentType: fmt == "png" ? "image/png" : "image/jpeg", body: data)
-                case .failure(let err):
-                    self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": err.localizedDescription])
+        if method == "GET" {
+            switch path {
+            case "/", "/live":
+                let html = DashboardHTML.render(token: AppState.shared.token)
+                sendResponse(conn: conn, status: "200 OK", contentType: "text/html; charset=utf-8", body: Data(html.utf8))
+                return
+            case "/stream.mjpg":
+                startMJPEGStream(conn: conn, fps: Double(query["fps"] ?? String(AuraConfig.shared.streamFPS)) ?? 6.0)
+                return
+            case "/frame.jpg", "/frame.png":
+                let fmt = path.hasSuffix(".png") ? "png" : "jpeg"
+                let maxW = Int(query["maxWidth"] ?? "1440") ?? 1440
+                let q = Double(query["quality"] ?? "0.78") ?? 0.78
+                let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
+                let dID = query["displayId"].flatMap { UInt32($0) }
+                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID) { [weak self] res in
+                    switch res {
+                    case .success(let (data, _)):
+                        self?.sendResponse(conn: conn, status: "200 OK", contentType: fmt == "png" ? "image/png" : "image/jpeg", body: data)
+                    case .failure(let err):
+                        self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": err.localizedDescription])
+                    }
                 }
-            }
-            return
-        }
-
-        if path == "/api/status" && method == "GET" {
-            sendJSON(conn: conn, obj: AppState.shared.statusDictionary())
-            return
-        }
-
-        if path == "/api/active_app" && method == "GET" {
-            sendJSON(conn: conn, obj: InputController.shared.activeAppInfo())
-            return
-        }
-
-        if path == "/api/screenshot" && method == "GET" {
-            let fmt = query["format"] ?? "jpeg"
-            let maxW = Int(query["maxWidth"] ?? "1440") ?? 1440
-            let q = Double(query["quality"] ?? "0.78") ?? 0.78
-            let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
-            ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay) { [weak self] res in
-                switch res {
-                case .success(let (data, meta)):
-                    let cursor = InputController.shared.currentCursor()
-                    self?.sendJSON(conn: conn, obj: [
-                        "ok": true,
-                        "format": fmt,
-                        "imageBase64": data.base64EncodedString(),
-                        "imageWidth": meta.imageWidth,
-                        "imageHeight": meta.imageHeight,
-                        "displayID": meta.displayID,
-                        "bounds": [
-                            "x": meta.bounds.origin.x,
-                            "y": meta.bounds.origin.y,
-                            "width": meta.bounds.size.width,
-                            "height": meta.bounds.size.height
-                        ],
-                        "scaleX": meta.bounds.size.width / Double(max(1, meta.imageWidth)),
-                        "scaleY": meta.bounds.size.height / Double(max(1, meta.imageHeight)),
-                        "cursor": ["x": Double(cursor.x), "y": Double(cursor.y)]
-                    ])
-                case .failure(let err):
-                    self?.sendJSON(conn: conn, status: "403 Forbidden", obj: ["ok": false, "error": err.localizedDescription])
+                return
+            case "/api/status":
+                sendJSON(conn: conn, obj: AppState.shared.statusDictionary())
+                return
+            case "/api/config":
+                sendJSON(conn: conn, obj: ["ok": true, "config": AuraConfig.shared.asDictionary()])
+                return
+            case "/api/active_app":
+                sendJSON(conn: conn, obj: InputController.shared.activeAppInfo())
+                return
+            case "/api/apps":
+                sendJSON(conn: conn, obj: ["ok": true, "apps": AppManager.shared.runningAppsJSON()])
+                return
+            case "/api/windows":
+                sendJSON(conn: conn, obj: ["ok": true, "windows": AppManager.shared.visibleWindowsJSON()])
+                return
+            case "/api/clipboard":
+                sendJSON(conn: conn, obj: ["ok": true, "text": AppManager.shared.readClipboard()])
+                return
+            case "/api/voice/latest":
+                let pop = (query["pop"] ?? "false") == "true"
+                var info = AudioAndVoiceEngine.shared.peekLatestVoice()
+                if pop {
+                    info["pendingCommands"] = AudioAndVoiceEngine.shared.popLatestVoiceQueue()
                 }
+                sendJSON(conn: conn, obj: info)
+                return
+            case "/api/screenshot":
+                let fmt = query["format"] ?? "jpeg"
+                let maxW = Int(query["maxWidth"] ?? "1440") ?? 1440
+                let q = Double(query["quality"] ?? "0.78") ?? 0.78
+                let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
+                let dID = query["displayId"].flatMap { UInt32($0) }
+                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID) { [weak self] res in
+                    switch res {
+                    case .success(let (data, meta)):
+                        let cursor = InputController.shared.currentCursor()
+                        self?.sendJSON(conn: conn, obj: [
+                            "ok": true,
+                            "format": fmt,
+                            "imageBase64": data.base64EncodedString(),
+                            "imageWidth": meta.imageWidth,
+                            "imageHeight": meta.imageHeight,
+                            "frameDiffPct": meta.frameDiffPct,
+                            "displayID": meta.displayID,
+                            "bounds": [
+                                "x": meta.bounds.origin.x,
+                                "y": meta.bounds.origin.y,
+                                "width": meta.bounds.size.width,
+                                "height": meta.bounds.size.height
+                            ],
+                            "scaleX": meta.bounds.size.width / Double(max(1, meta.imageWidth)),
+                            "scaleY": meta.bounds.size.height / Double(max(1, meta.imageHeight)),
+                            "cursor": ["x": Double(cursor.x), "y": Double(cursor.y)]
+                        ])
+                    case .failure(let err):
+                        self?.sendJSON(conn: conn, status: "403 Forbidden", obj: ["ok": false, "error": err.localizedDescription])
+                    }
+                }
+                return
+            default:
+                sendJSON(conn: conn, status: "404 Not Found", obj: ["ok": false, "error": "Not found: GET \(path)"])
+                return
             }
-            return
         }
 
         guard method == "POST" else {
@@ -234,11 +252,13 @@ final class HTTPServer {
             switch path {
             case "/api/move":
                 let pt = try InputController.shared.resolvePoint(from: json)
-                let duration = num(json["duration"]) ?? 0.35
-                let curve = num(json["curve"]) ?? 0.14
-                let trail = (json["trail"] as? Bool) ?? true
-                let label = json["label"] as? String
-                try InputController.shared.moveMouse(to: pt, duration: duration, curve: curve, trail: trail, label: label)
+                try InputController.shared.moveMouse(
+                    to: pt,
+                    duration: num(json["duration"]) ?? 0.35,
+                    curve: num(json["curve"]) ?? 0.14,
+                    trail: (json["trail"] as? Bool) ?? true,
+                    label: json["label"] as? String
+                )
                 sendJSON(conn: conn, obj: ["ok": true, "x": pt.x, "y": pt.y])
 
             case "/api/click":
@@ -248,8 +268,7 @@ final class HTTPServer {
                 }
                 let button = (json["button"] as? String) ?? "left"
                 let clicks = (json["clicks"] as? Int) ?? 1
-                let moveDur = num(json["moveDuration"]) ?? 0.28
-                try InputController.shared.click(at: pt, button: button, clicks: clicks, moveDuration: moveDur)
+                try InputController.shared.click(at: pt, button: button, clicks: clicks, moveDuration: num(json["moveDuration"]) ?? 0.25)
                 let finalPt = pt ?? InputController.shared.currentCursor()
                 sendJSON(conn: conn, obj: ["ok": true, "x": finalPt.x, "y": finalPt.y, "button": button, "clicks": clicks])
 
@@ -260,38 +279,33 @@ final class HTTPServer {
                 }
                 let start = try InputController.shared.resolvePoint(from: fromDict)
                 let end = try InputController.shared.resolvePoint(from: toDict)
-                let dur = num(json["duration"]) ?? 0.55
-                try InputController.shared.drag(from: start, to: end, duration: dur)
+                try InputController.shared.drag(from: start, to: end, duration: num(json["duration"]) ?? 0.55)
                 sendJSON(conn: conn, obj: ["ok": true, "from": ["x": start.x, "y": start.y], "to": ["x": end.x, "y": end.y]])
 
             case "/api/scroll":
                 let dx = Int32(num(json["dx"]) ?? 0)
                 let dy = Int32(num(json["dy"]) ?? 0)
-                let steps = (json["steps"] as? Int) ?? 5
                 var pt: CGPoint? = nil
                 if json["x"] != nil || json["nx"] != nil || json["imgX"] != nil {
                     pt = try InputController.shared.resolvePoint(from: json)
                 }
-                try InputController.shared.scroll(dx: dx, dy: dy, at: pt, steps: steps)
+                try InputController.shared.scroll(dx: dx, dy: dy, at: pt, steps: (json["steps"] as? Int) ?? 5)
                 sendJSON(conn: conn, obj: ["ok": true, "dx": dx, "dy": dy])
 
             case "/api/type":
                 guard let text = json["text"] as? String else {
                     throw InputError.invalidParameter("Provide 'text' string.")
                 }
-                let delayMs = num(json["delayMs"]) ?? 20.0
-                let humanize = (json["humanize"] as? Bool) ?? true
-                try InputController.shared.typeText(text, delayMs: delayMs, humanize: humanize)
+                try InputController.shared.typeText(text, delayMs: num(json["delayMs"]) ?? 18.0, humanize: (json["humanize"] as? Bool) ?? true)
                 sendJSON(conn: conn, obj: ["ok": true, "length": text.count])
 
             case "/api/key":
                 guard let key = json["key"] as? String else {
                     throw InputError.invalidParameter("Provide 'key' string.")
                 }
-                let modifiers = (json["modifiers"] as? [String]) ?? []
-                let repeatCount = (json["repeat"] as? Int) ?? 1
-                try InputController.shared.pressKey(key, modifiers: modifiers, repeatCount: repeatCount)
-                sendJSON(conn: conn, obj: ["ok": true, "key": key, "modifiers": modifiers])
+                let mods = (json["modifiers"] as? [String]) ?? []
+                try InputController.shared.pressKey(key, modifiers: mods, repeatCount: (json["repeat"] as? Int) ?? 1)
+                sendJSON(conn: conn, obj: ["ok": true, "key": key, "modifiers": mods])
 
             case "/api/open_app":
                 guard let name = json["name"] as? String else {
@@ -300,20 +314,108 @@ final class HTTPServer {
                 try InputController.shared.openApp(name)
                 sendJSON(conn: conn, obj: ["ok": true, "name": name])
 
+            case "/api/app_action":
+                guard let action = json["action"] as? String,
+                      let target = json["target"] as? String else {
+                    throw InputError.invalidParameter("Provide 'action' and 'target'.")
+                }
+                sendJSON(conn: conn, obj: try AppManager.shared.perform(action: action, target: target))
+
+            case "/api/clipboard":
+                guard let text = json["text"] as? String else {
+                    throw InputError.invalidParameter("Provide 'text' string.")
+                }
+                AppManager.shared.writeClipboard(text)
+                sendJSON(conn: conn, obj: ["ok": true, "length": text.count])
+
+            case "/api/config":
+                AuraConfig.shared.applyUpdates(json)
+                sendJSON(conn: conn, obj: ["ok": true, "applied": true])
+
+            case "/api/studio":
+                StudioWindowController.shared.show()
+                sendJSON(conn: conn, obj: ["ok": true, "studioOpened": true])
+
             case "/api/session":
                 let active = (json["active"] as? Bool) ?? true
                 AppState.shared.setSession(active: active, durationSeconds: num(json["durationSeconds"]), label: json["label"] as? String)
                 sendJSON(conn: conn, obj: ["ok": true, "sessionActive": active])
 
             case "/api/glow":
-                if let on = json["on"] as? Bool {
-                    AppState.shared.setManualGlow(on, label: json["label"] as? String)
-                }
-                if let badge = json["badge"] as? Bool { AppState.shared.showBadge = badge }
-                if let trail = json["trail"] as? Bool { AppState.shared.showTrail = trail }
-                if let ripples = json["ripples"] as? Bool { AppState.shared.showRipples = ripples }
-                if let intensity = num(json["intensity"]) { AppState.shared.glowIntensity = intensity }
+                if let on = json["on"] as? Bool { AppState.shared.setManualGlow(on, label: json["label"] as? String) }
+                var cfgUpdates: [String: Any] = [:]
+                if let badge = json["badge"] as? Bool { cfgUpdates["showBadge"] = badge }
+                if let trail = json["trail"] as? Bool { cfgUpdates["showTrail"] = trail }
+                if let ripples = json["ripples"] as? Bool { cfgUpdates["showRipples"] = ripples }
+                if let intensity = num(json["intensity"]) { cfgUpdates["glowIntensity"] = intensity }
+                if let theme = json["themeID"] as? String { cfgUpdates["themeID"] = theme }
+                if !cfgUpdates.isEmpty { AuraConfig.shared.applyUpdates(cfgUpdates) }
                 sendJSON(conn: conn, obj: ["ok": true, "glowActive": AppState.shared.isGlowVisible, "manualGlow": AppState.shared.manualGlow])
+
+            case "/api/game/key_down":
+                guard let key = json["key"] as? String else { throw InputError.invalidParameter("Provide 'key'.") }
+                try GameEngine.shared.keyDown(key, modifiers: (json["modifiers"] as? [String]) ?? [])
+                sendJSON(conn: conn, obj: ["ok": true, "heldKeys": GameEngine.shared.heldKeys()])
+
+            case "/api/game/key_up":
+                guard let key = json["key"] as? String else { throw InputError.invalidParameter("Provide 'key'.") }
+                try GameEngine.shared.keyUp(key, modifiers: (json["modifiers"] as? [String]) ?? [])
+                sendJSON(conn: conn, obj: ["ok": true, "heldKeys": GameEngine.shared.heldKeys()])
+
+            case "/api/game/key_hold":
+                guard let key = json["key"] as? String else { throw InputError.invalidParameter("Provide 'key'.") }
+                try GameEngine.shared.keyHold(key, durationMs: num(json["durationMs"]) ?? 300, modifiers: (json["modifiers"] as? [String]) ?? [])
+                sendJSON(conn: conn, obj: ["ok": true, "key": key])
+
+            case "/api/game/combo":
+                guard let keys = json["keys"] as? [String] else { throw InputError.invalidParameter("Provide 'keys' array.") }
+                try GameEngine.shared.keyCombo(keys, durationMs: num(json["durationMs"]) ?? 280, modifiers: (json["modifiers"] as? [String]) ?? [])
+                sendJSON(conn: conn, obj: ["ok": true, "keys": keys])
+
+            case "/api/game/release_all":
+                GameEngine.shared.releaseAllKeys()
+                sendJSON(conn: conn, obj: ["ok": true, "heldKeys": []])
+
+            case "/api/game/mouse_rel":
+                let dx = num(json["dx"]) ?? 0
+                let dy = num(json["dy"]) ?? 0
+                try GameEngine.shared.moveRelative(dx: dx, dy: dy, steps: (json["steps"] as? Int) ?? 6, durationMs: num(json["durationMs"]) ?? 80)
+                sendJSON(conn: conn, obj: ["ok": true, "dx": dx, "dy": dy])
+
+            case "/api/game/rapid_click":
+                var pt: CGPoint? = nil
+                if json["x"] != nil || json["nx"] != nil || json["imgX"] != nil {
+                    pt = try InputController.shared.resolvePoint(from: json)
+                }
+                try GameEngine.shared.rapidClick(at: pt, button: (json["button"] as? String) ?? "left", count: (json["count"] as? Int) ?? 5, intervalMs: num(json["intervalMs"]) ?? 55)
+                sendJSON(conn: conn, obj: ["ok": true])
+
+            case "/api/game/sequence":
+                guard let steps = json["steps"] as? [[String: Any]] else { throw InputError.invalidParameter("Provide 'steps' array.") }
+                try GameEngine.shared.runSequence(steps)
+                sendJSON(conn: conn, obj: ["ok": true, "stepsRun": steps.count])
+
+            case "/api/voice/listen":
+                let on = (json["on"] as? Bool) ?? true
+                DispatchQueue.main.async {
+                    if on { AudioAndVoiceEngine.shared.startListening() }
+                    else { AudioAndVoiceEngine.shared.stopListening() }
+                }
+                sendJSON(conn: conn, obj: ["ok": true, "listening": on])
+
+            case "/api/voice/speak":
+                guard let text = json["text"] as? String else { throw InputError.invalidParameter("Provide 'text'.") }
+                let rate = Float(num(json["rate"]) ?? 0.50)
+                AudioAndVoiceEngine.shared.speak(text, rate: rate)
+                sendJSON(conn: conn, obj: ["ok": true, "spoken": text])
+
+            case "/api/audio/monitor":
+                let on = (json["on"] as? Bool) ?? true
+                DispatchQueue.main.async {
+                    if on { AudioAndVoiceEngine.shared.startSystemAudioMonitor() }
+                    else { AudioAndVoiceEngine.shared.stopSystemAudioMonitor() }
+                }
+                sendJSON(conn: conn, obj: ["ok": true, "monitoring": on])
 
             case "/api/pause":
                 AppState.shared.setPaused(true, reason: json["reason"] as? String)
@@ -333,6 +435,9 @@ final class HTTPServer {
                     if target == "screen" || target == "both" {
                         Permissions.requestScreenRecordingPrompt()
                         if target == "screen" { Permissions.openScreenRecordingSettings() }
+                    }
+                    if target == "voice" {
+                        AudioAndVoiceEngine.shared.requestVoicePermissions()
                     }
                 }
                 let status = Permissions.status()

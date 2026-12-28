@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -27,7 +27,11 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSScreenCaptureUsageDescription</key>
-    <string>AuraPilot captures a live view of your screen so you and your connected AI agent can see what is happening during automation.</string>
+    <string>AuraPilot captures your live screen and system audio levels so you and your connected AI agent can see, customize audio-reactive effects, and play games or automate workflows.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>AuraPilot uses your microphone when Voice Control is enabled so you can control your Mac by speaking commands.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>AuraPilot transcribes spoken commands when Voice Control is turned on so you can automate tasks and talk to your AI agent.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>AuraPilot launches apps and executes automation actions requested by you.</string>
 </dict>

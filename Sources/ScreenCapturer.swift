@@ -10,6 +10,7 @@ struct ScreenshotMeta {
     let bounds: CGRect
     let imageWidth: Int
     let imageHeight: Int
+    let frameDiffPct: Double
     let timestamp: Date
 }
 
@@ -22,7 +23,7 @@ enum CaptureError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .screenRecordingDenied:
-            return "Screen Recording permission is required. Grant it to AuraPilot.app in System Settings > Privacy & Security > Screen Recording."
+            return "Screen Recording permission is required. Grant it to AuraPilot.app in System Settings > Privacy & Security > Screen & System Audio Recording."
         case .noDisplay:
             return "No active display found."
         case .captureFailed(let msg):
@@ -38,11 +39,13 @@ final class ScreenCapturer {
 
     private let lock = NSLock()
     private var _lastMeta: ScreenshotMeta?
+    private var _lastThumb: [UInt8] = []
+    private var _lastDiffPct: Double = 0.0
     private var _isCapturingStream = false
     private var _streamSubscribers: [UUID: (Data) -> Void] = [:]
     private var _streamTimer: DispatchSourceTimer?
     private let captureQueue = DispatchQueue(label: "com.aurapilot.capture", qos: .userInitiated)
-    private var _streamFPS: Double = 4.0
+    private var _streamFPS: Double = 6.0
 
     private init() {}
 
@@ -51,11 +54,17 @@ final class ScreenCapturer {
         return _lastMeta
     }
 
+    func lastFrameDiffPct() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return _lastDiffPct
+    }
+
     func captureFrame(
         format: String = "jpeg",
         maxWidth: Int = 1440,
         quality: Double = 0.78,
         includeOverlay: Bool = false,
+        displayID: CGDirectDisplayID? = nil,
         completion: @escaping (Result<(Data, ScreenshotMeta), Error>) -> Void
     ) {
         if !Permissions.status().screenRecording {
@@ -72,8 +81,10 @@ final class ScreenCapturer {
                 completion(.failure(CaptureError.captureFailed("Empty shareable content")))
                 return
             }
-            let mainID = CGMainDisplayID()
-            guard let display = content.displays.first(where: { $0.displayID == mainID }) ?? content.displays.first else {
+            let targetID = displayID ?? CGMainDisplayID()
+            guard let display = content.displays.first(where: { $0.displayID == targetID })
+                ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() })
+                ?? content.displays.first else {
                 completion(.failure(CaptureError.noDisplay))
                 return
             }
@@ -117,11 +128,13 @@ final class ScreenCapturer {
                     return
                 }
 
+                let diffPct = self.computeDiff(for: image)
                 let meta = ScreenshotMeta(
                     displayID: display.displayID,
                     bounds: displayBounds,
                     imageWidth: image.width,
                     imageHeight: image.height,
+                    frameDiffPct: diffPct,
                     timestamp: Date()
                 )
 
@@ -132,6 +145,7 @@ final class ScreenCapturer {
 
                 self.lock.lock()
                 self._lastMeta = meta
+                self._lastDiffPct = diffPct
                 self.lock.unlock()
 
                 completion(.success((encoded, meta)))
@@ -139,19 +153,46 @@ final class ScreenCapturer {
         }
     }
 
-    func subscribeStream(fps: Double = 4.0, handler: @escaping (Data) -> Void) -> UUID {
+    private func computeDiff(for image: CGImage) -> Double {
+        let tw = 48, th = 27
+        var buf = [UInt8](repeating: 0, count: tw * th)
+        guard let ctx = CGContext(
+            data: &buf,
+            width: tw,
+            height: th,
+            bitsPerComponent: 8,
+            bytesPerRow: tw,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return 0.0 }
+        ctx.interpolationQuality = .low
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: tw, height: th))
+
+        lock.lock()
+        let prev = _lastThumb
+        _lastThumb = buf
+        lock.unlock()
+
+        guard prev.count == buf.count else { return 0.0 }
+        var totalDiff: Int = 0
+        for i in 0..<buf.count {
+            totalDiff += abs(Int(buf[i]) - Int(prev[i]))
+        }
+        let maxDiff = Double(buf.count * 255)
+        return round((Double(totalDiff) / maxDiff) * 10000.0) / 100.0
+    }
+
+    func subscribeStream(fps: Double = 6.0, handler: @escaping (Data) -> Void) -> UUID {
         let id = UUID()
         lock.lock()
         _streamSubscribers[id] = handler
-        _streamFPS = max(1.0, min(10.0, fps))
+        _streamFPS = max(1.0, min(30.0, fps))
         let shouldStart = !_isCapturingStream
         _isCapturingStream = true
         let activeFPS = _streamFPS
         lock.unlock()
 
-        if shouldStart {
-            startStreamLoop(fps: activeFPS)
-        }
+        if shouldStart { startStreamLoop(fps: activeFPS) }
         return id
     }
 
@@ -174,7 +215,7 @@ final class ScreenCapturer {
         captureQueue.async { [weak self] in
             guard let self = self else { return }
             self._streamTimer?.cancel()
-            let intervalMs = Int(max(100, 1000.0 / fps))
+            let intervalMs = Int(max(33, 1000.0 / fps))
             let timer = DispatchSource.makeTimerSource(queue: self.captureQueue)
             timer.schedule(deadline: .now(), repeating: .milliseconds(intervalMs))
             var inFlight = false
@@ -186,7 +227,7 @@ final class ScreenCapturer {
                 if !hasSubs { return }
 
                 inFlight = true
-                self.captureFrame(format: "jpeg", maxWidth: 1280, quality: 0.72, includeOverlay: true) { res in
+                self.captureFrame(format: "jpeg", maxWidth: 1280, quality: 0.70, includeOverlay: true) { res in
                     defer { inFlight = false }
                     if case .success(let (data, _)) = res {
                         self.lock.lock()
