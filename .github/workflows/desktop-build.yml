@@ -1,14 +1,10 @@
-name: Build Desktop Installers (macOS Universal DMG & Windows EXE)
+name: Build Desktop Installers (Windows EXE + Portable ZIP)
 
 on:
   push:
     branches: [main]
     paths:
-      - "Sources/**"
-      - "Info.plist"
-      - "build.sh"
       - "windows/**"
-      - "assets/**"
       - "tests/test_win50.py"
       - "desktop-version.json"
       - ".github/workflows/desktop-build.yml"
@@ -32,37 +28,80 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install --upgrade pip pyinstaller pillow mss
 
-      - name: Run Windows 5.0 automated unit tests
+      - name: Run Windows 5.1 automated unit tests
         run: python tests/test_win50.py
 
-      - name: Generate Windows .ico, compile EXE & SHA-256 checksum
+      - name: Build crash-safe EXE + instant-launch Portable ZIP + smoke test
         shell: pwsh
         run: |
           python -c "from PIL import Image; im=Image.open('assets/lumendesk-icon-1024.png').convert('RGBA'); im.save('windows/lumendesk.ico', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-          pyinstaller --onefile --noconsole --name LumenDesk-Windows-v5.0.0 --icon windows/lumendesk.ico --distpath dist windows/lumendesk_win.py
-          $hash = (Get-FileHash dist\LumenDesk-Windows-v5.0.0.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  LumenDesk-Windows-v5.0.0.exe" | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+          $commonArgs = @(
+            "--clean",
+            "--noconfirm",
+            "--noconsole",
+            "--icon", "windows/lumendesk.ico",
+            "--collect-all", "mss",
+            "--collect-all", "PIL",
+            "--hidden-import", "ctypes.wintypes",
+            "--hidden-import", "urllib.request",
+            "--hidden-import", "urllib.parse",
+            "--hidden-import", "http.server",
+            "--hidden-import", "hashlib",
+            "--hidden-import", "webbrowser",
+            "--hidden-import", "tkinter",
+            "windows/lumendesk_win.py"
+          )
+          pyinstaller --onefile --name LumenDesk-Windows-v5.1.0 --distpath dist @commonArgs
+          pyinstaller --onedir --name LumenDesk-Windows-v5.1.0-Portable --distpath dist_dir @commonArgs
+          Compress-Archive -Path dist_dir\LumenDesk-Windows-v5.1.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v5.1.0-Portable.zip -Force
+
+          # REAL LIVE SMOKE TEST: launch built EXE, verify /health returns 200 OK JSON, then stop cleanly!
+          $proc = Start-Process -FilePath "dist\LumenDesk-Windows-v5.1.0.exe" -ArgumentList "--no-browser" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $res = Invoke-RestMethod -Uri "http://127.0.0.1:47921/health" -TimeoutSec 2
+              if ($res.ok -eq $true -and $res.version -eq "5.1.0") {
+                Write-Host "SMOKE TEST PASSED:" ($res | ConvertTo-Json -Compress)
+                $ok = $true
+                break
+              }
+            } catch {}
+          }
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "Windows EXE failed live /health smoke test!" }
+
+          $h1 = (Get-FileHash dist\LumenDesk-Windows-v5.1.0.exe -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash dist\LumenDesk-Windows-v5.1.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
+          @("$h1  LumenDesk-Windows-v5.1.0.exe", "$h2  LumenDesk-Windows-v5.1.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
           Get-Content dist\SHA256SUMS-windows.txt
 
-      - name: Upload Windows EXE Artifact
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Windows-v5.0.0
+          name: LumenDesk-Windows-v5.1.0
           path: |
-            dist/LumenDesk-Windows-v5.0.0.exe
+            dist/LumenDesk-Windows-v5.1.0.exe
+            dist/LumenDesk-Windows-v5.1.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           retention-days: 90
 
-      - name: Publish Windows EXE to desktop-v5.0.0 Release
+      - name: Publish Windows 5.1.0 Release (smoke-tested!)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: desktop-v5.0.0
-          name: "LumenDesk Desktop v5.0.0 (macOS Universal DMG + Windows EXE)"
+          tag_name: desktop-v5.1.0
+          name: "LumenDesk Windows v5.1.0 (Crash-Fix EXE + Portable ZIP)"
           body: |
-            **LumenDesk `5.0.0`** — Privacy Shield, Per-AI Permission Scopes, Safety Confirmation Gate, Audit Log & Visual Replay Timeline, Cost-Aware Router, `"Watch Me Once"` OCR-anchor Demo Recorder, Multi-Device Task Queue, Ollama Offline AI adapter, Auto QA Pass/Fail Runner, QR Sync Pairing, CoreImage Privacy Auto-Blur, and verifiable **SHA-256 checksums**.
-            - **Windows:** Standalone `LumenDesk-Windows-v5.0.0.exe` (no Python required).
-            - **macOS:** Universal Binary `LumenDesk-macOS-v5.0.0-Universal.dmg` (Apple Silicon M1–M4 + Intel).
+            **Fixed Windows crash & "Error loading" bugs (verified with live `/health` smoke test in CI!):**
+            - Fixed `sys.stdout`/`sys.stderr = None` crash under PyInstaller `--noconsole` (added safe file logging to `%USERPROFILE%\.lumendesk\windows.log`).
+            - Fixed 64-bit Win32 `HWND` handle truncation (`GetWindowLongPtrW` / `SetWindowLongPtrW`), made overlay opt-in (`--overlay`).
+            - Added `--collect-all mss --collect-all PIL` + explicit hidden imports to prevent missing DLL/module popups.
+            - Added single-instance detection, port auto-fallback (`47921–47926`), server-ready wait before opening browser, native `MessageBoxW` error dialog, and **Interactive Liquid Glass Studio** (live click viewport, reflex bar, Privacy Shield, Safety Gate, Permission Scopes, Ollama probe, Timeline).
+            - **Recommended (fastest & zero Defender temp extraction):** `LumenDesk-Windows-v5.1.0-Portable.zip` (unzip & double-click `LumenDesk-Windows-v5.1.0-Portable.exe`).
+            - **Single-file:** `LumenDesk-Windows-v5.1.0.exe` (first run may trigger SmartScreen *More info → Run anyway* until EV code-signed).
           files: |
-            dist/LumenDesk-Windows-v5.0.0.exe
+            dist/LumenDesk-Windows-v5.1.0.exe
+            dist/LumenDesk-Windows-v5.1.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           make_latest: "true"

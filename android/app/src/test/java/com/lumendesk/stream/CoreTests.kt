@@ -102,9 +102,9 @@ class CoreTests {
 
     @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 500, localCode = 450))
-        assertFalse(AppUpdater.isNewer(remoteCode = 500, localCode = 500))
-        assertFalse(AppUpdater.isNewer(remoteCode = 440, localCode = 500))
+        assertTrue(AppUpdater.isNewer(remoteCode = 510, localCode = 500))
+        assertFalse(AppUpdater.isNewer(remoteCode = 510, localCode = 510))
+        assertFalse(AppUpdater.isNewer(remoteCode = 450, localCode = 510))
     }
 
     @Test

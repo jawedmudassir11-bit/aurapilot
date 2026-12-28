@@ -51,41 +51,46 @@ jobs:
       - name: Run Unit Tests
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Build Signed Release APK (in-place update compatible!)
+      - name: Build Signed Release APK & Signed App Bundle (.aab)
         env:
           LD_KEYSTORE_PASS: ${{ secrets.LD_KEYSTORE_PASS }}
           LD_KEY_ALIAS: ${{ secrets.LD_KEY_ALIAS }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
 
-      - name: Rename, Checksum & Verify APK Signature
+      - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.1.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.1.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.0.0.apk
-          sha256sum LumenDesk-Stream-v5.0.0.apk > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.1.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v5.1.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v5.1.0.apk LumenDesk-Stream-v5.1.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
-      - name: Upload APK Artifact
+      - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v5.0.0
+          name: LumenDesk-Stream-Android-v5.1.0
           path: |
-            android/LumenDesk-Stream-v5.0.0.apk
+            android/LumenDesk-Stream-v5.1.0.apk
+            android/LumenDesk-Stream-v5.1.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
-      - name: Publish Public Release Asset (direct website & in-app auto-updater download)
+      - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v5.0.0
-          name: "LumenDesk Stream Android v5.0.0"
+          tag_name: android-v5.1.0
+          name: "LumenDesk Stream Android v5.1.0 (Signed APK + Signed AAB Bundle)"
           body: |
-            In-place update over `4.5.0` (signed with the **same persistent certificate** — keeps all API keys & settings!).
-            - **Security & Trust:** **AES-256-GCM Encrypted Memory**, **Per-AI Permission Scopes** (`full` / `no_messaging` / `read_only` / `gaming_only`), **Audit Log**, **Safety Confirmation Gate**, **Visual Replay Timeline**, and published **SHA-256 checksum**.
-            - **Smart AI & Automation:** **Cost-Aware Model Router & Spend Tracker**, **`"Watch Me Once"` OCR-Anchor Demo Recorder**, **Local `<15ms` Reflex Watchers**, **Live On-Screen Translator**, **Auto QA Pass/Fail Runner**, **Auto-Detect Match-3 Board Bounds**, **Context-Aware Voice Style**, and **NFC Desk-Tag Modes** (`lumendesk://mode/work|gaming|study`).
-            - **63 Native Android Tools** (includes all `4.5.0` gaming, OCR, motion strip, notifications, and Hindi/Hinglish voice reflex features).
+            In-place update over `5.0.0` — **both `.apk` and `.aab` Play Store bundle are signed with the same persistent certificate** (keeps all API keys & settings!).
+            - **Direct install:** `LumenDesk-Stream-v5.1.0.apk`
+            - **Google Play / Store bundle:** `LumenDesk-Stream-v5.1.0.aab`
+            - **Checksums:** `SHA256SUMS-android.txt`
+            - Includes all **63 native Android tools**, Offline ML Kit OCR, Self-Healing Tap Loop, Live AI Vision Preview, 2×2 Motion Strip, 8 Universal Genre Brains, Auto-Detect Match-3 Solver, HUD Telemetry Reader, 3-Finger Multi-Touch, Death Replay Memory, Privacy Shield, Offline `<20ms` English + Hindi/Hinglish Voice Reflexes, Notification Reader & Quick Reply, AES-256-GCM Encrypted Memory, Cost Router, Per-AI Permission Scopes, Safety Gate & Replay Timeline, Reflex Watchers, `"Watch Me Once"` Demo Recorder, Live Translator, Auto QA, NFC Desk-Tag Modes, and Thermal/Battery Guard.
           files: |
-            android/LumenDesk-Stream-v5.0.0.apk
+            android/LumenDesk-Stream-v5.1.0.apk
+            android/LumenDesk-Stream-v5.1.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

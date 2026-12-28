@@ -75,7 +75,35 @@ def load_or_create_token() -> str:
 
 TOKEN = load_or_create_token()
 
-# Enable Per-Monitor DPI Awareness V2 on Windows so coordinates are ALWAYS exact 1:1
+def _log(msg: str) -> None:
+    """Safe crash-proof file logger (works even when PyInstaller --noconsole sets stdout/stderr to None!)."""
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n"
+        with open(CONFIG_DIR / "windows.log", "a", encoding="utf-8") as fh:
+            fh.write(line)
+        if sys.stdout is not None:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+    except Exception:
+        pass
+
+
+def _show_error_box(title: str, text: str) -> None:
+    if IS_WIN:
+        try:
+            ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)
+        except Exception:
+            pass
+
+
+# Ensure stdout/stderr are NEVER None inside PyInstaller --noconsole builds
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+# Safe Per-Monitor DPI Awareness V2 on Windows so coordinates are ALWAYS exact 1:1
 if IS_WIN:
     try:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
@@ -643,62 +671,72 @@ def run_reflex(command: str) -> Dict[str, Any]:
 # ---------------- Curved Liquid Glass Overlay (Windows) ----------------
 
 def start_overlay_thread() -> None:
-    if not IS_WIN:
+    # Opt-in safe 64-bit overlay (--overlay flag) — prevents Win32 HWND handle truncation / Explorer glitches!
+    if not IS_WIN or "--overlay" not in sys.argv:
         return
     try:
         import tkinter as tk
-    except Exception:
+    except Exception as e:
+        _log(f"Overlay unavailable: {e}")
         return
 
     def _run() -> None:
-        root = tk.Tk()
-        root.overrideredirect(True)
-        root.attributes("-topmost", True)
-        root.attributes("-transparentcolor", "#010203")
-        root.configure(bg="#010203")
-        sw = user32.GetSystemMetrics(0)
-        sh = user32.GetSystemMetrics(1)
-        root.geometry(f"{sw}x{sh}+0+0")
-        canvas = tk.Canvas(root, width=sw, height=sh, bg="#010203", highlightthickness=0)
-        canvas.pack()
+        try:
+            root = tk.Tk()
+            root.overrideredirect(True)
+            root.attributes("-topmost", True)
+            root.attributes("-transparentcolor", "#010203")
+            root.configure(bg="#010203")
+            sw = int(user32.GetSystemMetrics(0))
+            sh = int(user32.GetSystemMetrics(1))
+            root.geometry(f"{sw}x{sh}+0+0")
+            canvas = tk.Canvas(root, width=sw, height=sh, bg="#010203", highlightthickness=0)
+            canvas.pack()
 
-        hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
-        GWL_EXSTYLE = -20
-        WS_EX_LAYERED = 0x80000
-        WS_EX_TRANSPARENT = 0x20
-        WS_EX_TOOLWINDOW = 0x80
-        cur = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, cur | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW)
+            # Use 64-bit-safe GetWindowLongPtrW / SetWindowLongPtrW with proper argtypes/restype!
+            hwnd = wt.HWND(int(user32.GetParent(root.winfo_id()) or root.winfo_id()))
+            GWL_EXSTYLE = -20
+            WS_EX_LAYERED = 0x80000
+            WS_EX_TRANSPARENT = 0x20
+            WS_EX_TOOLWINDOW = 0x80
+            is_64 = ctypes.sizeof(ctypes.c_void_p) == 8
+            get_wl = user32.GetWindowLongPtrW if (is_64 and hasattr(user32, "GetWindowLongPtrW")) else user32.GetWindowLongW
+            set_wl = user32.SetWindowLongPtrW if (is_64 and hasattr(user32, "SetWindowLongPtrW")) else user32.SetWindowLongW
+            get_wl.argtypes = [wt.HWND, ctypes.c_int]
+            get_wl.restype = ctypes.c_ssize_t
+            set_wl.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_ssize_t]
+            set_wl.restype = ctypes.c_ssize_t
+            cur = get_wl(hwnd, GWL_EXSTYLE)
+            set_wl(hwnd, GWL_EXSTYLE, cur | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW)
 
-        def draw_rounded_ring(on: bool) -> None:
-            canvas.delete("all")
-            if not on:
-                return
-            r = 26
-            pad = 3
-            col = STATE.primary_hex
-            # Smooth rounded-rect perimeter using arc + line segments
-            canvas.create_arc(pad, pad, pad + 2*r, pad + 2*r, start=90, extent=90, style="arc", outline=col, width=3)
-            canvas.create_arc(sw - pad - 2*r, pad, sw - pad, pad + 2*r, start=0, extent=90, style="arc", outline=col, width=3)
-            canvas.create_arc(sw - pad - 2*r, sh - pad - 2*r, sw - pad, sh - pad, start=270, extent=90, style="arc", outline=col, width=3)
-            canvas.create_arc(pad, sh - pad - 2*r, pad + 2*r, sh - pad, start=180, extent=90, style="arc", outline=col, width=3)
-            canvas.create_line(pad + r, pad, sw - pad - r, pad, fill=col, width=3)
-            canvas.create_line(pad + r, sh - pad, sw - pad - r, sh - pad, fill=col, width=3)
-            canvas.create_line(pad, pad + r, pad, sh - pad - r, fill=col, width=3)
-            canvas.create_line(sw - pad, pad + r, sw - pad, sh - pad - r, fill=col, width=3)
+            def draw_rounded_ring(on: bool) -> None:
+                canvas.delete("all")
+                if not on:
+                    return
+                r, pad, col = 26, 3, STATE.primary_hex
+                canvas.create_arc(pad, pad, pad + 2*r, pad + 2*r, start=90, extent=90, style="arc", outline=col, width=3)
+                canvas.create_arc(sw - pad - 2*r, pad, sw - pad, pad + 2*r, start=0, extent=90, style="arc", outline=col, width=3)
+                canvas.create_arc(sw - pad - 2*r, sh - pad - 2*r, sw - pad, sh - pad, start=270, extent=90, style="arc", outline=col, width=3)
+                canvas.create_arc(pad, sh - pad - 2*r, pad + 2*r, sh - pad, start=180, extent=90, style="arc", outline=col, width=3)
+                canvas.create_line(pad + r, pad, sw - pad - r, pad, fill=col, width=3)
+                canvas.create_line(pad + r, sh - pad, sw - pad - r, sh - pad, fill=col, width=3)
+                canvas.create_line(pad, pad + r, pad, sh - pad - r, fill=col, width=3)
+                canvas.create_line(sw - pad, pad + r, sw - pad, sh - pad - r, fill=col, width=3)
 
-        last_on = False
+            last_on = False
 
-        def tick() -> None:
-            nonlocal last_on
-            on = STATE.glow_visible()
-            if on != last_on:
-                draw_rounded_ring(on)
-                last_on = on
-            root.after(140, tick)
+            def tick() -> None:
+                nonlocal last_on
+                on = STATE.glow_visible()
+                if on != last_on:
+                    draw_rounded_ring(on)
+                    last_on = on
+                root.after(180, tick)
 
-        tick()
-        root.mainloop()
+            tick()
+            root.mainloop()
+        except Exception as e:
+            _log(f"Overlay error (non-fatal): {e}")
 
     threading.Thread(target=_run, daemon=True).start()
 
@@ -754,44 +792,103 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.0.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.1.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
             return
 
         if path in ("/", "/live", "/studio"):
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><title>LumenDesk 4.5.0 Studio</title>
+            tq = urllib.parse.quote(TOKEN)
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.1.0 Studio</title>
 <style>
-:root{{--bg:#121620;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7}}
-*{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',sans-serif}}
-body{{background:radial-gradient(circle at 18% 0%,rgba(56,97,232,.25),transparent 42%),radial-gradient(circle at 86% 22%,rgba(33,216,247,.16),transparent 42%),var(--bg);color:#fff;min-height:100vh;padding:24px}}
-.wrap{{max-width:1100px;margin:0 auto;display:grid;gap:16px}}
-.glass{{background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid rgba(137,201,248,.26);border-radius:22px;padding:18px;backdrop-filter:blur(26px) saturate(160%);box-shadow:0 18px 46px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.22)}}
-.row{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}
-.brand{{font-size:22px;font-weight:700}}.brand span{{color:var(--sky)}}
+:root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
+*{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
+body{{background:radial-gradient(circle at 12% 0%,rgba(56,97,232,.30),transparent 42%),radial-gradient(circle at 88% 18%,rgba(33,216,247,.18),transparent 42%),var(--bg);color:#fff;min-height:100vh;padding:18px}}
+.wrap{{max-width:1180px;margin:0 auto;display:grid;gap:14px}}
+.glass{{background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid var(--border);border-radius:22px;padding:16px;backdrop-filter:blur(26px) saturate(160%);box-shadow:0 18px 46px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.20)}}
+.row{{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}}
+.brand{{font-size:20px;font-weight:700}}.brand span{{color:var(--sky)}}
 .pill{{padding:7px 14px;border-radius:999px;background:linear-gradient(135deg,#3861e8,#1894f5,#21d8f7);color:#fff;text-decoration:none;font-size:12px;font-weight:600;border:none;cursor:pointer}}
 .pill.ghost{{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}}
-img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin-top:10px;background:#0a0d14}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}}
-.chip{{padding:10px 12px;border-radius:14px;background:rgba(12,16,24,.6);border:1px solid rgba(255,255,255,.1);font-size:12px;color:rgba(235,244,255,.86)}}
+.pill.danger{{background:var(--red)}}
+.main{{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}}
+@media(max-width:900px){{.main{{grid-template-columns:1fr}}}}
+img{{width:100%;border-radius:14px;border:1px solid var(--border);margin-top:8px;background:#070a10;cursor:crosshair}}
+input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--border);border-radius:12px;padding:8px 11px;font-size:12px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-top:8px}}
+.chip{{padding:9px 11px;border-radius:12px;background:rgba(10,14,22,.65);border:1px solid rgba(255,255,255,.10);font-size:11.5px;color:rgba(235,244,255,.88)}}
+.log{{max-height:170px;overflow:auto;font-family:Consolas,monospace;font-size:11px;color:#bde3ff;background:rgba(7,10,16,.65);border-radius:12px;padding:8px;margin-top:8px}}
+.badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
 </style></head><body><div class='wrap'>
-<div class='glass row'><div class='brand'>Lumen<span>Desk</span> 5.0.0 · Windows</div>
-<div class='row'><a class='pill' href='/api/update_check?token={urllib.parse.quote(TOKEN)}'>Check Updates</a>
-<button class='pill ghost' onclick="fetch('/api/motion_strip?token={urllib.parse.quote(TOKEN)}').then(r=>r.json()).then(d=>{{if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64}})">2×2 Motion Strip</button>
-<button class='pill ghost' onclick="location.reload()">Refresh Feed</button></div></div>
-<div class='glass'><div class='row'><div><strong>Live Precision Viewport</strong> · <code>127.0.0.1:{PORT}</code></div><div style='font-size:12px;color:var(--sky)'>Kill Switch: Ctrl + Alt + Shift + Esc</div></div>
-<img id='view' src='/frame.jpg?grid=1&maxWidth=1920&token={urllib.parse.quote(TOKEN)}' alt='Live Screen'/></div>
+<div class='glass row'>
+  <div class='brand'>Lumen<span>Desk</span> 5.1.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='row'>
+    <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
+    <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
+    <button class='pill ghost' onclick='checkUpd()'>Check Updates</button>
+    <button class='pill danger' onclick="post('/api/pause',{{}})">Emergency Stop</button>
+  </div>
+</div>
+<div class='main'>
+  <div class='glass'>
+    <div class='row'><strong>Interactive Live Viewport</strong><span style='font-size:11px;color:var(--sky)'>Click anywhere to control · Kill: Ctrl+Alt+Shift+Esc</span></div>
+    <img id='view' src='/frame.jpg?grid=1&maxWidth=1280&token={tq}' alt='Live Screen' onclick='clickView(event)'/>
+    <div class='row' style='margin-top:10px'>
+      <input id='reflexIn' placeholder='Instant <10ms reflex (copy, paste, new tab, scroll down, open notepad)...' style='flex:1' onkeydown="if(event.key==='Enter')runReflex()"/>
+      <button class='pill' onclick='runReflex()'>Run Reflex</button>
+    </div>
+    <div id='rMsg' style='font-size:11px;color:var(--cyan);margin-top:6px'></div>
+  </div>
+  <div style='display:grid;gap:14px'>
+    <div class='glass'>
+      <strong>5.1 Security &amp; Smart Controls</strong>
+      <div class='row' style='margin-top:8px'>
+        <label style='font-size:12px'><input type='checkbox' id='privChk' checked onchange='saveScopes()'/> Privacy Shield</label>
+        <label style='font-size:12px'><input type='checkbox' id='safeChk' checked onchange='saveScopes()'/> Safety Gate</label>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <select id='scopeSel' onchange='saveScopes()' style='flex:1'><option value='full'>Scope: Full Control</option><option value='read_only'>Scope: Read-Only Coach</option><option value='chrome_only'>Scope: Chrome Only</option></select>
+        <select id='voiceSel' onchange='saveScopes()' style='flex:1'><option value='balanced'>Voice: Balanced</option><option value='gaming'>Voice: Gaming Callouts</option><option value='study'>Voice: Study Detail</option></select>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <button class='pill ghost' onclick='probeOllama()'>Probe Ollama Offline AI</button>
+        <button class='pill ghost' onclick='showPair()'>Show Pairing Info</button>
+      </div>
+      <div id='hubOut' style='font-size:11px;color:var(--sky);margin-top:6px'></div>
+    </div>
+    <div class='glass'>
+      <div class='row'><strong>Live Timeline &amp; Audit Log</strong><button class='pill ghost' style='padding:4px 10px' onclick='refreshLog()'>Refresh</button></div>
+      <div class='log' id='logBox'>Waiting for actions…</div>
+    </div>
+  </div>
+</div>
 <div class='glass'><strong>8 Universal Genre Brains (Zero Cheats / Zero Aimbots)</strong><div class='grid'>
-<div class='chip'><b>Sandbox & Survival</b><br/>Minecraft, Terraria, Stardew</div>
-<div class='chip'><b>Match-3 & Puzzle</b><br/>Candy Crush, Royal Match, 2048</div>
-<div class='chip'><b>Turn-Based & Strategy</b><br/>Chess, Civ, Slay the Spire</div>
-<div class='chip'><b>Obby & Platformer</b><br/>Roblox obbies, runners</div>
-<div class='chip'><b>Tycoon & Sim</b><br/>ROI upgrade loops & idle</div>
-<div class='chip'><b>Single-Player Action</b><br/>Stamina/HP watch & dodge</div>
-<div class='chip'><b>Racing Coach</b><br/>Apex, braking & tuning</div>
+<div class='chip'><b>Sandbox &amp; Survival</b><br/>Minecraft, Terraria, Stardew</div>
+<div class='chip'><b>Match-3 &amp; Puzzle</b><br/>Candy Crush, Royal Match, 2048</div>
+<div class='chip'><b>Turn-Based &amp; Strategy</b><br/>Chess, Civ, Slay the Spire</div>
+<div class='chip'><b>Obby &amp; Platformer</b><br/>Roblox obbies, runners</div>
+<div class='chip'><b>Tycoon &amp; Sim</b><br/>ROI upgrade loops &amp; idle</div>
+<div class='chip'><b>Single-Player Action</b><br/>Stamina/HP watch &amp; dodge</div>
+<div class='chip'><b>Racing Coach</b><br/>Apex, braking &amp; tuning</div>
 <div class='chip'><b>Rhythm Coach</b><br/>Geometry Dash practice mode</div>
-</div></div></div></body></html>""".encode("utf-8")
+</div></div></div>
+<script>
+const T='{tq}';let autoOn=true;
+async function api(m,p,b){{const o={{method:m,headers:{{Authorization:'Bearer '+T}}}};if(b){{o.headers['Content-Type']='application/json';o.body=JSON.stringify(b);}}const r=await fetch(p,o);return r.json();}}
+function post(p,b){{return api('POST',p,b).then(d=>{{document.getElementById('rMsg').textContent=JSON.stringify(d);refreshLog();}});}}
+function runReflex(){{const el=document.getElementById('reflexIn');const c=el.value.trim();if(!c)return;el.value='';post('/api/reflex',{{command:c}});}}
+function clickView(e){{const r=e.target.getBoundingClientRect();const nx=(e.clientX-r.left)/r.width;const ny=(e.clientY-r.top)/r.height;post('/api/click',{{nx,ny,button:'left',clicks:1}});}}
+function toggleAuto(){{autoOn=!autoOn;document.getElementById('autoBtn').textContent='Live Auto: '+(autoOn?'ON':'OFF');}}
+async function motionStrip(){{autoOn=false;document.getElementById('autoBtn').textContent='Live Auto: OFF';const d=await api('GET','/api/motion_strip');if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64;}}
+async function saveScopes(){{await api('POST','/api/scopes',{{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value}});document.getElementById('hubOut').textContent='Saved security & voice profile.';}}
+async function probeOllama(){{const d=await api('GET','/api/ollama');document.getElementById('hubOut').textContent=d.ok?('Ollama Online: '+(d.models||[]).join(', ')):'Ollama offline — install ollama.com for $0 local AI';}}
+async function showPair(){{const d=await api('GET','/api/pair_info');document.getElementById('hubOut').textContent='Pair URI: '+d.scheme+' (use ~/.lumendesk/token)';}}
+async function checkUpd(){{const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.updateAvailable?('Update v'+d.latest+' ready: '+d.winExeUrl):('Up to date (v'+d.current+')');}}
+async function refreshLog(){{const d=await api('GET','/api/timeline');document.getElementById('logBox').innerHTML=(d.steps||[]).map(s=>s.ts+' · '+s.action+' — '+s.detail).join('<br/>')||'No actions yet';}}
+setInterval(()=>{{if(autoOn)document.getElementById('view').src='/frame.jpg?grid=1&maxWidth=1280&silent=1&token='+T+'&_='+Date.now();}},950);
+refreshLog();
+</script></body></html>""".encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(html)))
@@ -839,7 +936,7 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
                 import urllib.request
                 with urllib.request.urlopen("https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json", timeout=8) as r:
                     info = json.loads(r.read().decode("utf-8"))
-                self._send_json({"ok": True, "current": "5.0.0", "updateAvailable": int(info.get("versionCode", 0)) > 500, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "5.1.0", "updateAvailable": int(info.get("versionCode", 0)) > 510, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 500)
             return
@@ -924,7 +1021,7 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "5.0.0",
+                "version": "5.1.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1132,24 +1229,70 @@ img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin
             self._send_json({"ok": False, "error": str(e)}, 400)
 
 
-def main() -> None:
-    if "--version" in sys.argv:
-        print("LumenDesk 5.0.0 (Windows)")
-        return
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
-    start_overlay_thread()
-    start_kill_switch_thread()
-    print(f"LumenDesk 5.0.0 Windows running at http://127.0.0.1:{PORT}")
-    print(f"Token stored at: {TOKEN_PATH}")
-    print("Emergency Kill Switch: Ctrl + Alt + Shift + Esc")
-    if "--no-browser" not in sys.argv and IS_WIN:
+def _is_already_running(port: int) -> bool:
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=0.9) as r:
+            return r.status == 200 and b"LumenDesk" in r.read()
+    except Exception:
+        return False
+
+
+def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
+    last_err: Optional[Exception] = None
+    for p in [preferred] + [x for x in range(47921, 47927) if x != preferred]:
         try:
+            return ThreadingHTTPServer(("127.0.0.1", p), AuraHandler), p
+        except OSError as e:
+            last_err = e
+    raise RuntimeError(f"Could not bind localhost port (47921-47926): {last_err}")
+
+
+def main() -> None:
+    global PORT
+    if "--version" in sys.argv:
+        _log("LumenDesk 5.1.0 (Windows)")
+        return
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        # Single-instance check: double-clicking EXE when already running cleanly opens Studio instead of crashing!
+        if _is_already_running(PORT):
+            _log(f"LumenDesk already running on port {PORT} — opening Studio.")
+            if "--no-browser" not in sys.argv and IS_WIN:
+                import webbrowser
+                webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+            return
+
+        server, bound_port = _bind_server_safe(PORT)
+        PORT = bound_port
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.1.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        start_overlay_thread()
+        start_kill_switch_thread()
+        _log(f"LumenDesk 5.1.0 Windows listening on http://127.0.0.1:{PORT}")
+
+        srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        srv_thread.start()
+
+        # Wait until /health responds BEFORE opening browser (eliminates 'Error loading page' on first launch!)
+        for _ in range(20):
+            if _is_already_running(PORT):
+                break
+            time.sleep(0.1)
+
+        if "--no-browser" not in sys.argv and IS_WIN:
             import webbrowser
-            threading.Timer(0.9, lambda: webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")).start()
-        except Exception:
-            pass
-    ThreadingHTTPServer(("127.0.0.1", PORT), AuraHandler).serve_forever()
+            webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+
+        while srv_thread.is_alive():
+            time.sleep(0.6)
+    except KeyboardInterrupt:
+        _log("Shutdown requested via Ctrl+C.")
+    except Exception as e:
+        import traceback
+        err = f"LumenDesk 5.1.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        _log(err + "\n" + traceback.format_exc())
+        _show_error_box("LumenDesk Error", err)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
