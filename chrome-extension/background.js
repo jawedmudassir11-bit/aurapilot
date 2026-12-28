@@ -1,4 +1,4 @@
-// AuraPilot Bridge v1.4.0 — Background Service Worker (Manifest V3)
+// AuraPilot Bridge v1.6.0 — Background Service Worker (Manifest V3)
 // Universal, reliable AI-to-macOS bridge: strict FIFO sequential queue, auto-retry on
 // transient loopback errors, dynamic app support, token-safe storage, and Vision Hub routing.
 
@@ -267,15 +267,43 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         }
         case "LIVE_FRAME": {
+          // Ultra-fast binary /frame.jpg fetch (45ms, ~24KB — no JSON wrapping on AuraPilot side!)
           const cfg = await getConfig();
           const mw = Number(msg.maxWidth || 720);
-          const q = Number(msg.quality || 0.62);
+          const q = Number(msg.quality || 0.60);
           const did = msg.displayId || cfg.selectedDisplayId;
-          const out = await dispatchTool(
-            { tool: "screenshot", maxWidth: mw, quality: q, includeOverlay: true, displayId: did || undefined },
-            true
-          );
-          sendResponse(out);
+          const inc = msg.includeOverlay === false ? "false" : "true";
+          const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
+          if (!cfg.token) {
+            sendResponse({ ok: false, error: "Token missing — open popup and paste ~/.aurapilot/token" });
+            break;
+          }
+          const t0 = performance.now();
+          const qs = `/frame.jpg?maxWidth=${mw}&quality=${q}&includeOverlay=${inc}${did ? `&displayId=${Number(did)}` : ""}`;
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 5000);
+          try {
+            const resp = await fetch(base + qs, {
+              headers: { Authorization: `Bearer ${cfg.token.trim()}` },
+              signal: ctrl.signal
+            });
+            if (!resp.ok) {
+              const errTxt = await resp.text().catch(() => `HTTP ${resp.status}`);
+              throw new Error(errTxt.slice(0, 80) || `HTTP ${resp.status}`);
+            }
+            const buf = await resp.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let bin = "";
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+              bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            const b64 = btoa(bin);
+            const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
+            sendResponse({ ok: true, latencyMs, bytes: bytes.length, result: { imageBase64: b64 } });
+          } finally {
+            clearTimeout(timer);
+          }
           break;
         }
         case "EXECUTE": {
@@ -283,6 +311,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse(out);
           break;
         }
+        case "OPEN_LIVE_STREAM":
+          await chrome.tabs.create({ url: chrome.runtime.getURL("live.html") });
+          sendResponse({ ok: true });
+          break;
         case "GET_PROMPT":
           sendResponse({ ok: true, prompt: TOOL_SCHEMA_PROMPT });
           break;

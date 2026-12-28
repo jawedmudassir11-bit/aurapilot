@@ -18,9 +18,12 @@
   </header>
 
   <section class="card">
-    <h2>Vision Hub Switcher (9 Modes)</h2>
+    <h2>Real-Time Stream &amp; Vision Hub</h2>
+    <button id="openLiveStreamBtn" class="primary" style="width:100%;padding:8px 10px;">⚡ Open Gemini Live 1 Stream (Video + Voice + Tools)</button>
+    <div class="hint">True continuous WebSocket video stream — fixes "screenshot only" on gemini.google.com web chat.</div>
     <div class="row">
       <select id="visionModeSelect" style="flex:1;background:rgba(3,8,20,0.95);border:1px solid var(--border);border-radius:7px;padding:6px;color:var(--text);font-size:11px;">
+        <option value="gemini_live">0. Gemini Live 1 Real-Time Video Stream</option>
         <option value="browser_watch">1. Browser AI + Watch Live (Motion)</option>
         <option value="aistudio_live">2. AI Studio Live Screen Share + Mic</option>
         <option value="reflex">3. Instant Reflex (&lt;10ms Local Only)</option>
@@ -35,7 +38,7 @@
     </div>
     <div id="modeHint" class="hint">Switch seamlessly between browser AIs, free live share, offline models, and cloud loops.</div>
     <label class="toggle">
-      <span>Watch Live (Auto-send on motion ≥ <span id="watchThrVal">8</span>%)</span>
+      <span>Watch Live — chat auto-snap (motion ≥ <span id="watchThrVal">8</span>%)</span>
       <input id="watchLiveChk" type="checkbox" />
     </label>
     <input id="watchThrRange" type="range" min="2" max="35" value="8" style="width:100%;" />
@@ -46,10 +49,16 @@
   </section>
 
   <section class="card">
-    <h2>Live Viewport (Click / Right-Click / Scroll)</h2>
-    <div style="position:relative;background:#02050c;border-radius:8px;overflow:hidden;border:1px solid rgba(0,217,255,0.3);min-height:150px;display:flex;align-items:center;justify-content:center;">
-      <img id="livePreview" alt="Live Viewport" style="width:100%;height:auto;display:block;cursor:crosshair;" />
-      <div id="liveBadge" style="position:absolute;left:6px;top:6px;padding:2px 6px;border-radius:999px;background:rgba(4,10,24,0.84);border:1px solid rgba(0,217,255,0.4);font-size:9px;font-family:monospace;">Loading…</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2>Live Viewport (Click / Drag / Right-Click / Scroll)</h2>
+      <select id="displaySelect" style="width:120px;background:rgba(3,8,20,0.95);border:1px solid var(--border);border-radius:6px;padding:2px 4px;color:var(--text);font-size:10px;">
+        <option value="">Main</option>
+      </select>
+    </div>
+    <div id="popupScreenBox" style="position:relative;background:#02050c;border-radius:8px;overflow:hidden;border:1px solid rgba(0,217,255,0.3);min-height:156px;display:flex;align-items:center;justify-content:center;">
+      <div id="liveEmpty" class="hint" style="padding:52px 10px;text-align:center;">Connecting to live feed…</div>
+      <img id="livePreview" alt="" style="width:100%;height:auto;display:none;cursor:crosshair;" />
+      <div id="liveBadge" style="position:absolute;left:6px;top:6px;padding:2px 6px;border-radius:999px;background:rgba(4,10,24,0.86);border:1px solid rgba(0,217,255,0.45);font-size:9px;font-family:monospace;">Starting…</div>
     </div>
     <div class="row">
       <button id="openStudioBtn" class="primary">Open Studio UI</button>

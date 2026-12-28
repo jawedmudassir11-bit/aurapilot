@@ -97,6 +97,37 @@
   display: block;
   cursor: crosshair;
   user-select: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.ap-lp-screen img.ready {
+  opacity: 1;
+}
+
+.ap-lp-placeholder {
+  color: #8ea6c8;
+  font-size: 11px;
+  padding: 46px 12px;
+  text-align: center;
+}
+
+.ap-lp-ripple {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  margin-top: -10px;
+  border-radius: 50%;
+  border: 2px solid #00d9ff;
+  box-shadow: 0 0 10px #00d9ff;
+  pointer-events: none;
+  animation: apRipple 0.42s ease-out forwards;
+}
+
+@keyframes apRipple {
+  0% { transform: scale(0.4); opacity: 1; }
+  100% { transform: scale(2.4); opacity: 0; }
 }
 
 .ap-lp-badge {

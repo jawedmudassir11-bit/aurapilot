@@ -1,4 +1,4 @@
-// AuraPilot Bridge v1.2.0 — Universal AI Web Content Script + Interactive Live Viewport
+// AuraPilot Bridge v1.6.0 — Universal AI Web Content Script + Interactive Live Viewport
 // Works on Gemini, AI Studio, ChatGPT, Claude, Grok, DeepSeek, and Perplexity.
 
 (() => {
@@ -17,6 +17,7 @@
   let lastWatchSentAt = 0;
   let watchTimer = null;
   let watchBusy = false;
+  let prevWatchLuma = null;
   let contextDead = false;
 
   function send(msg) {
@@ -118,6 +119,7 @@
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
       <span class="ap-title">AuraPilot</span>
+      <button id="ap-stream" class="ap-auto-on" title="Open Real-Time Gemini Live 1 Video+Voice Stream (no screenshot spam)">Stream</button>
       <button id="ap-live" title="Toggle interactive Live Viewport (Alt+L)">Live</button>
       <button id="ap-watch" title="Motion-triggered Watch Live: auto-sends frame when screen changes">Watch</button>
       <button id="ap-tools" title="Paste tool prompt into chat (Alt+A)">Tools</button>
@@ -127,6 +129,7 @@
     `;
     document.body.appendChild(dockEl);
 
+    dockEl.querySelector("#ap-stream").onclick = () => send({ type: "OPEN_LIVE_STREAM" });
     dockEl.querySelector("#ap-live").onclick = () => toggleLivePanel();
 
     const watchBtn = dockEl.querySelector("#ap-watch");
@@ -199,7 +202,7 @@
   function toggleLivePanel(forceOpen = null) {
     const shouldOpen = forceOpen !== null ? forceOpen : !livePanelEl;
     if (!shouldOpen) {
-      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+      if (liveTimer) { clearTimeout(liveTimer); clearInterval(liveTimer); liveTimer = null; }
       livePanelEl?.remove();
       livePanelEl = null;
       return;
@@ -215,12 +218,14 @@
           <span id="ap-lp-title">AuraPilot Live Viewport</span>
         </div>
         <div class="ap-lp-hdr-btns">
+          <button id="ap-lp-size" title="Resize panel (S / M / L)">M</button>
           <button id="ap-lp-send-snap" class="ap-btn-primary" title="Send current live frame to AI chat">Snap → AI</button>
           <button id="ap-lp-close" title="Close">✕</button>
         </div>
       </div>
-      <div class="ap-lp-screen">
-        <img id="ap-lp-img" alt="AuraPilot Live Viewport" />
+      <div class="ap-lp-screen" id="ap-lp-screen">
+        <div class="ap-lp-placeholder" id="ap-lp-empty">Connecting to live screen feed…</div>
+        <img id="ap-lp-img" alt="" style="display:none;" />
         <div class="ap-lp-badge" id="ap-lp-badge">Connecting…</div>
       </div>
       <div class="ap-lp-controls">
@@ -239,6 +244,14 @@
           <button data-key="a">A</button>
           <button data-key="s">S</button>
           <button data-key="d">D</button>
+        </div>
+        <div class="ap-lp-row">
+          <select id="ap-lp-display" title="Choose display"><option value="">Main Display</option></select>
+          <select id="ap-lp-fps" title="Live speed" style="max-width:96px;">
+            <option value="120">Fast ~8fps</option>
+            <option value="250" selected>Smooth ~4fps</option>
+            <option value="650">Eco ~1.5fps</option>
+          </select>
         </div>
         <div class="ap-lp-row">
           <select id="ap-lp-app">
@@ -318,43 +331,73 @@
       };
     }
 
-    // Interactive click / right-click / scroll directly on Live Viewport!
+    // Panel resize toggle (S / M / L)
+    const sizes = [{ label: "S", w: 360 }, { label: "M", w: 480 }, { label: "L", w: 680 }];
+    let sizeIdx = 1;
+    livePanelEl.style.width = `${sizes[sizeIdx].w}px`;
+    livePanelEl.querySelector("#ap-lp-size").onclick = (e) => {
+      sizeIdx = (sizeIdx + 1) % sizes.length;
+      e.target.textContent = sizes[sizeIdx].label;
+      if (livePanelEl) livePanelEl.style.width = `${sizes[sizeIdx].w}px`;
+    };
+
+    // Visual click ripple inside viewport + click / double-click / drag / right-click / scroll
+    const screenBox = livePanelEl.querySelector("#ap-lp-screen");
     const img = livePanelEl.querySelector("#ap-lp-img");
-    img.onclick = (e) => {
+    const emptyEl = livePanelEl.querySelector("#ap-lp-empty");
+    const badge = livePanelEl.querySelector("#ap-lp-badge");
+    const showLocalRipple = (e) => {
+      const box = screenBox.getBoundingClientRect();
+      const dot = document.createElement("div");
+      dot.className = "ap-lp-ripple";
+      dot.style.left = `${e.clientX - box.left}px`;
+      dot.style.top = `${e.clientY - box.top}px`;
+      screenBox.appendChild(dot);
+      setTimeout(() => dot.remove(), 450);
+    };
+    let downPt = null;
+    img.onmousedown = (e) => {
+      if (e.button !== 0) return;
       const r = img.getBoundingClientRect();
-      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-      const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-      send({ type: "EXECUTE", command: { tool: "click", nx, ny, button: "left", clicks: 1 } });
+      downPt = { nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), x: e.clientX, y: e.clientY };
+    };
+    img.onmouseup = (e) => {
+      if (e.button !== 0 || !downPt) return;
+      const r = img.getBoundingClientRect();
+      const upNx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const upNy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
+      showLocalRipple(e);
+      if (dist > 14) {
+        send({ type: "EXECUTE", command: { tool: "drag", from: { nx: downPt.nx, ny: downPt.ny }, to: { nx: upNx, ny: upNy }, duration: 0.35 } });
+      } else {
+        send({ type: "EXECUTE", command: { tool: "click", nx: upNx, ny: upNy, button: "left", clicks: 1 } });
+      }
+      downPt = null;
+    };
+    img.ondblclick = (e) => {
+      const r = img.getBoundingClientRect();
+      send({ type: "EXECUTE", command: { tool: "click", nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2 } });
     };
     img.oncontextmenu = (e) => {
       e.preventDefault();
+      showLocalRipple(e);
       const r = img.getBoundingClientRect();
-      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-      const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-      send({ type: "EXECUTE", command: { tool: "click", nx, ny, button: "right", clicks: 1 } });
+      send({ type: "EXECUTE", command: { tool: "click", nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), button: "right", clicks: 1 } });
     };
     img.onwheel = (e) => {
       e.preventDefault();
       send({ type: "EXECUTE", command: { tool: "scroll", dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2 } });
     };
 
-    const pullFrame = async () => {
-      if (liveInFlight || !livePanelEl || contextDead) return;
-      liveInFlight = true;
-      const res = await send({ type: "LIVE_FRAME", maxWidth: 680, quality: 0.58 });
-      liveInFlight = false;
-      if (!livePanelEl) return;
-      const badge = livePanelEl.querySelector("#ap-lp-badge");
-      if (res.ok && res.result?.imageBase64) {
-        lastLiveMeta = res.result;
-        img.src = `data:image/jpeg;base64,${res.result.imageBase64}`;
-        badge.textContent = `${res.result.imageWidth}×${res.result.imageHeight} · Δ${res.result.frameDiffPct}% · ${res.latencyMs}ms`;
-      } else {
-        badge.textContent = res.error ? res.error.slice(0, 38) : "Waiting…";
-      }
-    };
-
-    // Dynamically populate running macOS apps into the selector!
+    // Populate connected displays + running apps
+    send({ type: "HEALTH" }).then((h) => {
+      if (!livePanelEl || !h.status?.displays) return;
+      const dsel = livePanelEl.querySelector("#ap-lp-display");
+      dsel.innerHTML = h.status.displays.map((d, i) =>
+        `<option value="${d.id}">${d.isMain ? "Main" : `Ext ${i}`} · ${d.width}×${d.height}</option>`
+      ).join("");
+    });
     send({ type: "EXECUTE", command: { tool: "apps" } }).then((res) => {
       if (!livePanelEl || !res.ok || !Array.isArray(res.result?.apps)) return;
       const sel = livePanelEl.querySelector("#ap-lp-app");
@@ -362,8 +405,45 @@
       sel.innerHTML = names.map((n) => `<option value="${n.replace(/"/g, "&quot;")}">${n}</option>`).join("");
     });
 
-    pullFrame();
-    liveTimer = setInterval(pullFrame, Math.max(300, Math.round(1000 / (Number(cfg.liveFPS) || 2))));
+    // Zero-flicker double-buffered adaptive frame loop (no overlapping requests!)
+    let fpsSamples = [];
+    let loopStopped = false;
+    const origRemove = livePanelEl.remove.bind(livePanelEl);
+    livePanelEl.remove = () => { loopStopped = true; origRemove(); };
+
+    const pump = async () => {
+      if (loopStopped || !livePanelEl || contextDead) return;
+      const did = livePanelEl.querySelector("#ap-lp-display")?.value || undefined;
+      const delayMs = Number(livePanelEl.querySelector("#ap-lp-fps")?.value || 250);
+      const tStart = performance.now();
+      const res = await send({ type: "LIVE_FRAME", maxWidth: 720, quality: 0.60, displayId: did });
+      if (loopStopped || !livePanelEl) return;
+
+      if (res.ok && res.result?.imageBase64) {
+        const src = `data:image/jpeg;base64,${res.result.imageBase64}`;
+        const pre = new Image();
+        pre.onload = () => {
+          if (!livePanelEl) return;
+          img.src = src;
+          img.style.display = "block";
+          img.classList.add("ready");
+          emptyEl.style.display = "none";
+          const now = performance.now();
+          fpsSamples.push(now);
+          fpsSamples = fpsSamples.filter((t) => now - t < 2000);
+          const estFps = (fpsSamples.length / 2.0).toFixed(1);
+          badge.textContent = `${estFps} fps · ${Math.round((res.bytes || 0) / 1024)} KB · ${res.latencyMs}ms`;
+        };
+        pre.src = src;
+      } else {
+        badge.textContent = res.error ? res.error.slice(0, 42) : "Waiting…";
+        emptyEl.textContent = res.error || "Waiting for AuraPilot…";
+      }
+
+      const elapsed = performance.now() - tStart;
+      liveTimer = setTimeout(pump, Math.max(25, delayMs - elapsed));
+    };
+    pump();
   }
 
   function updateDockStatus(text, ok = true, isErr = false) {
@@ -542,9 +622,49 @@
     }
   }
 
+  function computeWatchDiffPct(base64Jpeg) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = 32, h = 18;
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h).data;
+          const luma = new Uint8Array(w * h);
+          for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+            luma[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+          }
+          if (!prevWatchLuma || prevWatchLuma.length !== luma.length) {
+            prevWatchLuma = luma;
+            resolve(0);
+            return;
+          }
+          let sum = 0;
+          for (let i = 0; i < luma.length; i++) sum += Math.abs(luma[i] - prevWatchLuma[i]);
+          prevWatchLuma = luma;
+          resolve(Math.round(((sum / luma.length) / 255) * 1000) / 10);
+        } catch (_) {
+          resolve(0);
+        }
+      };
+      img.onerror = () => resolve(0);
+      img.src = `data:image/jpeg;base64,${base64Jpeg}`;
+    });
+  }
+
+  function getChatDraftText() {
+    const el = findChatInput();
+    if (!el) return "";
+    return (el.tagName === "TEXTAREA" || el.tagName === "INPUT" ? el.value : el.textContent || "").trim();
+  }
+
   function syncWatchLoop() {
     if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
     if (!cfg.watchLive || contextDead) return;
+    prevWatchLuma = null;
     watchTimer = setInterval(async () => {
       if (!cfg.watchLive || watchBusy || contextDead) return;
       const now = Date.now();
@@ -553,12 +673,16 @@
       const res = await send({ type: "LIVE_FRAME", maxWidth: 1024, quality: 0.65 });
       watchBusy = false;
       if (!res.ok || !res.result?.imageBase64) return;
-      const diff = Number(res.result.frameDiffPct || 0);
+      const diff = await computeWatchDiffPct(res.result.imageBase64);
       const thr = Number(cfg.watchThreshold || 8);
       if (diff >= thr) {
+        if (getChatDraftText().length > 0) {
+          updateDockStatus(`Motion Δ${diff}% (draft kept)`, true);
+          return;
+        }
         lastWatchSentAt = now;
         attachImageToChat(res.result.imageBase64);
-        insertTextIntoChat(`AuraPilot Watch Live update (motion Δ${diff}%). What changed or what should we do next?`, false);
+        insertTextIntoChat(`AuraPilot Watch Live frame (motion Δ${diff}%). What changed or what should we do next?`, false);
         updateDockStatus(`Motion Δ${diff}% → queued`, true);
       }
     }, 2200);

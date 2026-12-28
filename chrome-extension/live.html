@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AuraPilot Live — Real-Time Gemini Live 1 Stream</title>
+  <link rel="stylesheet" href="live.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div id="statusOrb" class="orb"></div>
+      <div>
+        <h1>AuraPilot Live <span class="badge">Gemini Live 1 · Real-Time Stream</span></h1>
+        <div id="statusText" class="sub">Ready — paste your Google AI Studio API key and click Start Live Stream</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="auraBtn" title="Toggle macOS blue border aura">Blue Aura</button>
+      <button id="studioBtn" title="Open AuraPilot Studio UI">Studio UI</button>
+      <button id="stopBtn" class="danger" title="Emergency Stop (⌃⌥⌘⎋)">Stop</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left column: Live screen stream + setup controls -->
+    <section class="left-col">
+      <div class="card viewport-card">
+        <div class="card-head">
+          <h2>Live Screen Stream (Sent Continuously at Real-Time FPS)</h2>
+          <div class="stats">
+            <span id="streamPill" class="pill off">STREAM OFF</span>
+            <span id="fpsBadge" class="mono-stat">0 fps · 0 KB</span>
+          </div>
+        </div>
+        <div class="screen-wrap" id="screenWrap">
+          <div id="screenEmpty" class="empty">Connecting to AuraPilot ScreenCaptureKit feed…</div>
+          <img id="screenImg" alt="" />
+          <div id="screenHud" class="hud">Preview idle</div>
+        </div>
+        <div class="controls-bar">
+          <select id="displaySel" title="Choose display">
+            <option value="">Main Display</option>
+          </select>
+          <select id="fpsSel" title="Video stream FPS sent to Gemini Live">
+            <option value="0.5">0.5 FPS (Eco)</option>
+            <option value="1" selected>1 FPS (Recommended)</option>
+            <option value="2">2 FPS (Fast)</option>
+          </select>
+          <select id="qualSel" title="Stream resolution & bandwidth">
+            <option value="640,0.55">640px · Lite</option>
+            <option value="768,0.62" selected>768px · Balanced</option>
+            <option value="1024,0.68">1024px · Crisp</option>
+          </select>
+          <label class="inline-chk" title="Include macOS blue border aura in frames">
+            <input id="overlayChk" type="checkbox" checked /> Aura
+          </label>
+        </div>
+      </div>
+
+      <div class="card setup-card">
+        <div class="card-head">
+          <h2>Gemini Live Connection</h2>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="link">Get AI Studio API Key ↗</a>
+        </div>
+        <div class="row">
+          <input id="apiKeyInput" type="password" placeholder="Paste Google AI Studio API Key (stored locally on this Mac only)" autocomplete="off" />
+          <button id="toggleKeyBtn" title="Show/Hide key">👁</button>
+        </div>
+        <div class="row wrap-row">
+          <select id="modelSel" title="Gemini Live model (v1beta BidiGenerateContent)">
+            <option value="models/gemini-live-1" selected>gemini-live-1 (Stable · Free &amp; Paid)</option>
+            <option value="models/gemini-4-live">gemini-4-live (Legacy Live)</option>
+          </select>
+          <select id="modalitySel" title="Gemini reply mode">
+            <option value="AUDIO" selected>Voice + Captions (AUDIO)</option>
+            <option value="TEXT">Text Only (TEXT)</option>
+          </select>
+          <select id="voiceSel" title="Gemini preset voice">
+            <option value="Fola" selected>Voice: Fola</option>
+            <option value="Puck">Voice: Puck</option>
+            <option value="Kore">Voice: Kore</option>
+            <option value="Aoede">Voice: Aoede</option>
+            <option value="Charon">Voice: Charon</option>
+          </select>
+        </div>
+        <div class="row wrap-row">
+          <label class="inline-chk"><input id="rememberKeyChk" type="checkbox" checked /> Remember key locally</label>
+          <label class="inline-chk"><input id="videoChk" type="checkbox" checked /> Stream Video</label>
+          <label class="inline-chk"><input id="micChk" type="checkbox" checked /> Stream Mic</label>
+          <label class="inline-chk"><input id="toolsChk" type="checkbox" checked /> Allow Mac Control Tools</label>
+        </div>
+        <div class="row">
+          <button id="connectBtn" class="primary big">▶ Start Real-Time Live Stream</button>
+          <button id="disconnectBtn" class="danger big" style="display:none;">■ End Live Stream</button>
+          <button id="muteBtn" style="display:none;">Mic: Live</button>
+        </div>
+        <div class="meter-row">
+          <span class="hint">Mic level</span>
+          <div class="meter"><div id="micBar" class="meter-fill"></div></div>
+          <span id="frameCounter" class="mono-stat">0 frames sent</span>
+        </div>
+        <div class="hint">
+          Why this fixes "screenshot only": <code>gemini.google.com</code> web chat only accepts single image attachments per message.
+          This console connects straight to the official <strong>Gemini Live 1 WebSocket</strong>, streaming continuous frames + 2-way voice + instant AuraPilot tool calls — with no chat attachment spam.
+        </div>
+      </div>
+    </section>
+
+    <!-- Right column: Live transcript, tool execution log & instant text input -->
+    <section class="right-col">
+      <div class="card chat-card">
+        <div class="card-head">
+          <h2>Live Conversation &amp; Real-Time Tool Calls</h2>
+          <button id="clearBtn" style="padding:3px 8px;font-size:11px;">Clear</button>
+        </div>
+        <div id="transcript" class="transcript">
+          <div class="msg sys">
+            Welcome to <strong>AuraPilot Live</strong>. Your AuraPilot desktop token is loaded automatically from the extension.<br />
+            1. Paste your Google AI Studio API key (from your open <em>API keys</em> tab).<br />
+            2. Click <strong>Start Real-Time Live Stream</strong>.<br />
+            3. Talk naturally or type below — Gemini sees your live screen continuously and controls your Mac via direct tool calls.
+          </div>
+        </div>
+        <form id="textForm" class="row">
+          <input id="textInput" type="text" placeholder="Type a live message (e.g. 'What is on my screen?' or 'Open Safari')…" />
+          <button type="submit" class="primary">Send</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Direct Local Reflex (&lt;10ms, Zero API Cost)</h2>
+        </div>
+        <form id="reflexForm" class="row">
+          <input id="reflexInput" type="text" placeholder="copy · paste · aura on · open Notes · scroll down" />
+          <button type="submit">Run</button>
+        </form>
+        <div id="reflexStatus" class="hint">Runs instantly on your Mac via AuraPilot 3.0.</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="live.js"></script>
+</body>
+</html>

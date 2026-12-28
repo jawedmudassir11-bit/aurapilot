@@ -1,0 +1,854 @@
+// AuraPilot Live — Real-Time Gemini Live 1 (v1beta BidiGenerateContent WebSocket) Console
+// Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
+// playback + direct real-time AuraPilot macOS function calling (zero chat screenshot spam!).
+
+const SYSTEM_INSTRUCTION = `You are AuraPilot Live, a fast, helpful real-time voice and screen-control assistant connected directly to the user's Mac via live video streaming and AuraPilot tools.
+- You ARE receiving a continuous live video stream of the user's screen right now. Answer directly about what is visibly happening on screen; never ask the user to upload a screenshot.
+- Keep spoken replies concise, natural, and direct.
+- When the user asks you to act on their Mac (open apps, click, type, scroll, shortcut, game movement, toggle Aura), immediately call the matching AuraPilot tool.
+- Use normalized coordinates (nx, ny in 0..1) for click/move/drag based on the live video frame.
+- Prefer reflex for instant simple actions (walk, jump, copy, paste, undo, save, new tab, close tab, aura on/off, blue/purple theme, scroll up/down).`;
+
+const TOOL_DECLARATIONS = [
+  {
+    name: "reflex",
+    description: "Instant <10ms local Mac command router (e.g. walk, stop walking, sprint, jump, mine, place, copy, paste, undo, redo, save, new tab, close tab, scroll down, scroll up, open Safari, focus Notes, aura on, aura off, purple theme, blue theme).",
+    parameters: {
+      type: "OBJECT",
+      properties: { command: { type: "STRING", description: "Short natural-language action command." } },
+      required: ["command"]
+    }
+  },
+  {
+    name: "click",
+    description: "Click on the live Mac screen using normalized coordinates (0..1).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        nx: { type: "NUMBER", description: "Horizontal normalized position 0..1." },
+        ny: { type: "NUMBER", description: "Vertical normalized position 0..1." },
+        button: { type: "STRING", description: "left or right (default left)." },
+        clicks: { type: "INTEGER", description: "1 for single click, 2 for double click." }
+      },
+      required: ["nx", "ny"]
+    }
+  },
+  {
+    name: "move",
+    description: "Move the mouse cursor smoothly to normalized coordinates (0..1).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        nx: { type: "NUMBER" },
+        ny: { type: "NUMBER" },
+        duration: { type: "NUMBER" }
+      },
+      required: ["nx", "ny"]
+    }
+  },
+  {
+    name: "drag",
+    description: "Drag mouse from (from_nx, from_ny) to (to_nx, to_ny) in normalized coords 0..1.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        from_nx: { type: "NUMBER" },
+        from_ny: { type: "NUMBER" },
+        to_nx: { type: "NUMBER" },
+        to_ny: { type: "NUMBER" },
+        duration: { type: "NUMBER" }
+      },
+      required: ["from_nx", "from_ny", "to_nx", "to_ny"]
+    }
+  },
+  {
+    name: "scroll",
+    description: "Scroll wheel delta (negative dy scrolls down, positive dy scrolls up).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        dx: { type: "INTEGER" },
+        dy: { type: "INTEGER" }
+      },
+      required: ["dy"]
+    }
+  },
+  {
+    name: "type_text",
+    description: "Type text into the currently focused app on the Mac.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        text: { type: "STRING" },
+        delayMs: { type: "INTEGER" }
+      },
+      required: ["text"]
+    }
+  },
+  {
+    name: "press_key",
+    description: "Press a key with optional modifiers (cmd, shift, opt, ctrl). Examples: return, escape, space, tab, w, c, v, z.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        key: { type: "STRING" },
+        modifiers: { type: "ARRAY", items: { type: "STRING" } }
+      },
+      required: ["key"]
+    }
+  },
+  {
+    name: "open_app",
+    description: "Launch or focus any macOS app by name (e.g. Safari, Notes, Journal, Finder, Terminal).",
+    parameters: {
+      type: "OBJECT",
+      properties: { name: { type: "STRING" } },
+      required: ["name"]
+    }
+  },
+  {
+    name: "app_action",
+    description: "Control an app: launch, focus, hide, quit, or open_url.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        action: { type: "STRING" },
+        target: { type: "STRING" }
+      },
+      required: ["action", "target"]
+    }
+  },
+  {
+    name: "active_app",
+    description: "Get the currently focused macOS application.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "list_apps",
+    description: "List currently running macOS applications.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "game_key_hold",
+    description: "Hold a raw key down for durationMs milliseconds for games.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        key: { type: "STRING" },
+        durationMs: { type: "INTEGER" }
+      },
+      required: ["key", "durationMs"]
+    }
+  },
+  {
+    name: "game_mouse_rel",
+    description: "Move camera/mouse relatively in a game by (dx, dy).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        dx: { type: "NUMBER" },
+        dy: { type: "NUMBER" },
+        steps: { type: "INTEGER" },
+        durationMs: { type: "INTEGER" }
+      },
+      required: ["dx", "dy"]
+    }
+  },
+  {
+    name: "game_rapid_click",
+    description: "Perform rapid mouse clicks for games.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        count: { type: "INTEGER" },
+        intervalMs: { type: "INTEGER" }
+      },
+      required: ["count"]
+    }
+  },
+  {
+    name: "game_release_all",
+    description: "Immediately release all held Game Mode keys.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "set_glow",
+    description: "Turn the AuraPilot border aura on/off or change themeID (electric_blue, cyan_pulse, purple_neon, emerald, gold, crimson).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        on: { type: "BOOLEAN" },
+        themeID: { type: "STRING" }
+      },
+      required: ["on"]
+    }
+  }
+];
+
+const $ = (id) => document.getElementById(id);
+
+let apCfg = { port: 47921, token: "", selectedDisplayId: null };
+let ws = null;
+let setupReady = false;
+let isLive = false;
+let isMuted = false;
+let glowActive = false;
+let isPaused = false;
+
+let previewTimer = null;
+let previewBlobUrl = null;
+let latestBlob = null;
+let fpsSamples = [];
+let videoTimer = null;
+let framesSent = 0;
+
+let micStream = null;
+let micCtx = null;
+let micProc = null;
+let playCtx = null;
+let nextPlayTime = 0;
+let activeSources = [];
+let sawFirstAudioChunk = false;
+
+let userBubble = null;
+let modelBubble = null;
+
+function setStatus(text, state = "idle") {
+  $("statusText").textContent = text;
+  $("statusOrb").className = "orb" + (state === "live" ? " live" : state === "connecting" ? " connecting" : state === "err" ? " err" : "");
+}
+
+function addMsg(cls, text) {
+  const box = $("transcript");
+  const div = document.createElement("div");
+  div.className = `msg ${cls}`;
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+function appendBubble(which, text) {
+  if (!text) return;
+  if (which === "user") {
+    if (!userBubble) userBubble = addMsg("user", "");
+    userBubble.textContent += text;
+  } else {
+    if (!modelBubble) modelBubble = addMsg("model", "");
+    modelBubble.textContent += text;
+  }
+  const box = $("transcript");
+  box.scrollTop = box.scrollHeight;
+}
+
+function resetTurnBubbles() {
+  userBubble = null;
+  modelBubble = null;
+}
+
+function apBase() {
+  return `http://127.0.0.1:${Number(apCfg.port) || 47921}`;
+}
+
+async function apFetch(method, path, body = null, timeoutMs = 12000) {
+  if (!apCfg.token) {
+    throw new Error("AuraPilot token missing — open the extension popup, paste ~/.aurapilot/token, and click Save.");
+  }
+  const headers = { Authorization: `Bearer ${apCfg.token.trim()}` };
+  const opts = { method, headers };
+  if (body !== null && method === "POST") {
+    headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(apBase() + path, { ...opts, signal: ctrl.signal });
+    const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+    return json;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadInitialConfig() {
+  const data = await chrome.storage.local.get(["aurapilotConfig", "geminiLiveSettings"]);
+  apCfg = { port: 47921, token: "", selectedDisplayId: null, ...(data.aurapilotConfig || {}) };
+  const gl = data.geminiLiveSettings || {};
+  if (gl.apiKey) $("apiKeyInput").value = gl.apiKey;
+  if (gl.model) $("modelSel").value = gl.model;
+  if (gl.modality) $("modalitySel").value = gl.modality;
+  if (gl.voice) $("voiceSel").value = gl.voice;
+  if (gl.fps) $("fpsSel").value = String(gl.fps);
+  if (gl.qual) $("qualSel").value = gl.qual;
+  if (typeof gl.rememberKey === "boolean") $("rememberKeyChk").checked = gl.rememberKey;
+  if (typeof gl.streamVideo === "boolean") $("videoChk").checked = gl.streamVideo;
+  if (typeof gl.streamMic === "boolean") $("micChk").checked = gl.streamMic;
+  if (typeof gl.allowTools === "boolean") $("toolsChk").checked = gl.allowTools;
+
+  try {
+    const st = await apFetch("GET", "/api/status", null, 4000);
+    glowActive = !!st.glowActive;
+    isPaused = !!st.paused;
+    syncPauseBtn();
+    const sel = $("displaySel");
+    if (Array.isArray(st.displays) && st.displays.length) {
+      sel.innerHTML = st.displays.map((d, i) =>
+        `<option value="${d.id}">${d.isMain ? "Main" : `Ext ${i}`} · ${d.width}×${d.height}</option>`
+      ).join("");
+      if (apCfg.selectedDisplayId) sel.value = String(apCfg.selectedDisplayId);
+    }
+    setStatus(
+      isPaused
+        ? "AuraPilot PAUSED — click Resume to allow Mac control"
+        : `AuraPilot ${st.version} connected — ready to start real-time Gemini Live 1 stream`,
+      isPaused ? "err" : "idle"
+    );
+  } catch (err) {
+    setStatus(String(err.message || err), "err");
+  }
+}
+
+async function saveLiveSettings() {
+  const remember = $("rememberKeyChk").checked;
+  await chrome.storage.local.set({
+    geminiLiveSettings: {
+      apiKey: remember ? $("apiKeyInput").value.trim() : "",
+      model: $("modelSel").value,
+      modality: $("modalitySel").value,
+      voice: $("voiceSel").value,
+      fps: Number($("fpsSel").value || 1),
+      qual: $("qualSel").value,
+      rememberKey: remember,
+      streamVideo: $("videoChk").checked,
+      streamMic: $("micChk").checked,
+      allowTools: $("toolsChk").checked
+    }
+  });
+}
+
+function syncPauseBtn() {
+  const btn = $("stopBtn");
+  btn.textContent = isPaused ? "Resume" : "Stop";
+  btn.className = isPaused ? "primary" : "danger";
+}
+
+function getQualParams() {
+  const [mw, q] = ($("qualSel").value || "768,0.62").split(",");
+  return { maxWidth: Number(mw) || 768, quality: Number(q) || 0.62 };
+}
+
+// Continuous local preview loop (fast binary /frame.jpg + double buffering)
+async function previewPump() {
+  const img = $("screenImg");
+  const empty = $("screenEmpty");
+  const hud = $("screenHud");
+  const t0 = performance.now();
+  try {
+    if (!apCfg.token) {
+      empty.style.display = "block";
+      empty.textContent = "Paste ~/.aurapilot/token in the AuraPilot Bridge popup first.";
+      img.classList.remove("ready");
+      hud.textContent = "No token";
+    } else {
+      const { maxWidth, quality } = getQualParams();
+      const did = $("displaySel").value;
+      const inc = $("overlayChk").checked ? "true" : "false";
+      const qs = `/frame.jpg?maxWidth=${maxWidth}&quality=${quality}&includeOverlay=${inc}${did ? `&displayId=${did}` : ""}`;
+      const res = await fetch(apBase() + qs, {
+        headers: { Authorization: `Bearer ${apCfg.token.trim()}` },
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      latestBlob = blob;
+      const nextUrl = URL.createObjectURL(blob);
+      const pre = new Image();
+      pre.onload = () => {
+        if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+        previewBlobUrl = nextUrl;
+        img.src = nextUrl;
+        img.classList.add("ready");
+        empty.style.display = "none";
+        const now = performance.now();
+        fpsSamples.push(now);
+        fpsSamples = fpsSamples.filter((t) => now - t < 2000);
+        const fps = (fpsSamples.length / 2.0).toFixed(1);
+        const kb = Math.round(blob.size / 1024);
+        const ms = Math.round(now - t0);
+        hud.textContent = `${isLive && setupReady ? "LIVE" : "PREVIEW"} · ${fps} fps · ${kb} KB · ${ms}ms`;
+        $("fpsBadge").textContent = `${fps} fps · ${kb} KB`;
+      };
+      pre.onerror = () => URL.revokeObjectURL(nextUrl);
+      pre.src = nextUrl;
+    }
+  } catch (err) {
+    hud.textContent = `Feed error: ${String(err.message || err).slice(0, 40)}`;
+  } finally {
+    // Keep preview crisp: faster while live or watching, slightly lighter if unfocused
+    const delay = document.hidden ? 800 : 180;
+    previewTimer = setTimeout(previewPump, delay);
+  }
+}
+
+// Viewport direct pass-through (click / dblclick / drag / right-click / scroll)
+function showRipple(e) {
+  const wrap = $("screenWrap");
+  const r = wrap.getBoundingClientRect();
+  const dot = document.createElement("div");
+  dot.className = "ripple";
+  dot.style.left = `${e.clientX - r.left}px`;
+  dot.style.top = `${e.clientY - r.top}px`;
+  wrap.appendChild(dot);
+  setTimeout(() => dot.remove(), 450);
+}
+
+const sImg = $("screenImg");
+let downPt = null;
+sImg.onmousedown = (e) => {
+  if (e.button !== 0) return;
+  const r = sImg.getBoundingClientRect();
+  downPt = { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY };
+};
+sImg.onmouseup = (e) => {
+  if (e.button !== 0 || !downPt) return;
+  const r = sImg.getBoundingClientRect();
+  const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+  showRipple(e);
+  const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
+  if (dist > 14) {
+    apFetch("POST", "/api/drag", { from: { nx: downPt.nx, ny: downPt.ny }, to: { nx, ny }, duration: 0.35 }).catch(() => {});
+  } else {
+    apFetch("POST", "/api/click", { nx, ny, button: "left", clicks: 1 }).catch(() => {});
+  }
+  downPt = null;
+};
+sImg.ondblclick = (e) => {
+  const r = sImg.getBoundingClientRect();
+  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2 }).catch(() => {});
+};
+sImg.oncontextmenu = (e) => {
+  e.preventDefault();
+  showRipple(e);
+  const r = sImg.getBoundingClientRect();
+  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "right", clicks: 1 }).catch(() => {});
+};
+sImg.onwheel = (e) => {
+  e.preventDefault();
+  apFetch("POST", "/api/scroll", { dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2 }).catch(() => {});
+};
+
+// Binary helpers
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// 24 kHz PCM playback queue (flushed immediately on serverContent.interrupted)
+function ensurePlayCtx() {
+  if (!playCtx) {
+    playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    nextPlayTime = playCtx.currentTime;
+  }
+  if (playCtx.state === "suspended") playCtx.resume().catch(() => {});
+  return playCtx;
+}
+
+function stopPlaybackQueue() {
+  for (const src of activeSources) {
+    try { src.stop(); } catch (_) {}
+  }
+  activeSources = [];
+  if (playCtx) nextPlayTime = playCtx.currentTime;
+}
+
+function enqueuePcm24k(b64) {
+  const bytes = base64ToBytes(b64);
+  // Skip tiny leading all-zero PCM chunks (per Gemini Live API best practices)
+  if (!sawFirstAudioChunk && bytes.length <= 4 && bytes.every((b) => b === 0)) return;
+  sawFirstAudioChunk = true;
+  if (bytes.length < 2) return;
+
+  const ctx = ensurePlayCtx();
+  const sampleCount = Math.floor(bytes.length / 2);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
+  const buf = ctx.createBuffer(1, sampleCount, 24000);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) {
+    ch[i] = view.getInt16(i * 2, true) / 32768.0;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  const startAt = Math.max(ctx.currentTime + 0.025, nextPlayTime);
+  src.start(startAt);
+  nextPlayTime = startAt + buf.duration;
+  activeSources.push(src);
+  src.onended = () => {
+    activeSources = activeSources.filter((s) => s !== src);
+  };
+}
+
+// 16 kHz mono Int16 PCM microphone streaming
+function downsampleTo16kInt16(float32, inputRate) {
+  const targetRate = 16000;
+  if (inputRate === targetRate) {
+    const out = new Int16Array(float32.length);
+    for (let i = 0; i < float32.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out;
+  }
+  const ratio = inputRate / targetRate;
+  const newLen = Math.round(float32.length / ratio);
+  const out = new Int16Array(newLen);
+  for (let i = 0; i < newLen; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(float32.length, Math.floor((i + 1) * ratio));
+    let sum = 0, count = 0;
+    for (let j = start; j < end; j++) { sum += float32[j]; count++; }
+    const s = Math.max(-1, Math.min(1, count ? sum / count : float32[start] || 0));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+async function startMic() {
+  if (!$("micChk").checked || micStream) return;
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    });
+    micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = micCtx.createMediaStreamSource(micStream);
+    micProc = micCtx.createScriptProcessor(4096, 1, 1);
+    micProc.onaudioprocess = (ev) => {
+      if (!isLive || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      let sq = 0;
+      for (let i = 0; i < input.length; i++) sq += input[i] * input[i];
+      const rms = Math.sqrt(sq / input.length);
+      $("micBar").style.width = isMuted ? "0%" : `${Math.min(100, Math.round(rms * 380))}%`;
+      if (isMuted) return;
+
+      const pcm16 = downsampleTo16kInt16(input, micCtx.sampleRate);
+      const b64 = bytesToBase64(new Uint8Array(pcm16.buffer));
+      ws.send(JSON.stringify({
+        realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } }
+      }));
+    };
+    src.connect(micProc);
+    micProc.connect(micCtx.destination);
+    $("muteBtn").style.display = "inline-block";
+    $("muteBtn").textContent = "Mic: Live";
+  } catch (err) {
+    addMsg("err", `Mic unavailable (${err.message || err}). Continuing with live video + text.`);
+  }
+}
+
+function stopMic() {
+  if (micProc) { try { micProc.disconnect(); } catch (_) {} micProc = null; }
+  if (micCtx) { try { micCtx.close(); } catch (_) {} micCtx = null; }
+  if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+  $("micBar").style.width = "0%";
+  $("muteBtn").style.display = "none";
+}
+
+// Continuous video streaming loop (sends fresh live JPEG frames over WebSocket)
+function startVideoStream() {
+  stopVideoStream();
+  const sendFrame = async () => {
+    if (!isLive || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if ($("videoChk").checked && latestBlob) {
+      try {
+        const buf = await latestBlob.arrayBuffer();
+        const b64 = bytesToBase64(new Uint8Array(buf));
+        ws.send(JSON.stringify({
+          realtimeInput: { video: { mimeType: "image/jpeg", data: b64 } }
+        }));
+        framesSent += 1;
+        $("frameCounter").textContent = `${framesSent} live frames streamed`;
+      } catch (_) {}
+    }
+    const fps = Math.max(0.25, Math.min(2.5, Number($("fpsSel").value || 1)));
+    videoTimer = setTimeout(sendFrame, Math.round(1000 / fps));
+  };
+  sendFrame();
+}
+
+function stopVideoStream() {
+  if (videoTimer) { clearTimeout(videoTimer); videoTimer = null; }
+}
+
+// Execute Gemini Live function calls straight on AuraPilot HTTP API
+async function executeAuraTool(name, args = {}) {
+  const t0 = performance.now();
+  let res;
+  switch (name) {
+    case "reflex": res = await apFetch("POST", "/api/reflex", { command: String(args.command || "") }); break;
+    case "click": res = await apFetch("POST", "/api/click", { nx: args.nx, ny: args.ny, button: args.button || "left", clicks: args.clicks || 1 }); break;
+    case "move": res = await apFetch("POST", "/api/move", { nx: args.nx, ny: args.ny, duration: args.duration ?? 0.25 }); break;
+    case "drag": res = await apFetch("POST", "/api/drag", { from: { nx: args.from_nx, ny: args.from_ny }, to: { nx: args.to_nx, ny: args.to_ny }, duration: args.duration ?? 0.35 }); break;
+    case "scroll": res = await apFetch("POST", "/api/scroll", { dx: args.dx || 0, dy: args.dy || -240, steps: 2 }); break;
+    case "type_text": res = await apFetch("POST", "/api/type", { text: String(args.text || ""), delayMs: args.delayMs ?? 14 }); break;
+    case "press_key": res = await apFetch("POST", "/api/key", { key: String(args.key || ""), modifiers: args.modifiers || [] }); break;
+    case "open_app": res = await apFetch("POST", "/api/open_app", { name: String(args.name || "") }); break;
+    case "app_action": res = await apFetch("POST", "/api/app_action", { action: args.action, target: args.target }); break;
+    case "active_app": res = await apFetch("GET", "/api/active_app"); break;
+    case "list_apps": res = await apFetch("GET", "/api/apps"); break;
+    case "game_key_hold": res = await apFetch("POST", "/api/game/key_hold", args); break;
+    case "game_mouse_rel": res = await apFetch("POST", "/api/game/mouse_rel", args); break;
+    case "game_rapid_click": res = await apFetch("POST", "/api/game/rapid_click", args); break;
+    case "game_release_all": res = await apFetch("POST", "/api/game/release_all", {}); break;
+    case "set_glow": res = await apFetch("POST", "/api/glow", args); break;
+    default: throw new Error(`Unknown tool: ${name}`);
+  }
+  const ms = Math.round(performance.now() - t0);
+  return { result: res, ms };
+}
+
+async function handleToolCalls(calls) {
+  const responses = [];
+  for (const fc of calls) {
+    try {
+      const { result, ms } = await executeAuraTool(fc.name, fc.args || {});
+      addMsg("tool", `⚡ ${fc.name}(${JSON.stringify(fc.args || {})}) ✓ ${ms}ms`);
+      responses.push({ id: fc.id, name: fc.name, response: { result } });
+    } catch (err) {
+      const errMsg = String(err.message || err);
+      addMsg("err", `✗ ${fc.name} failed: ${errMsg}`);
+      responses.push({ id: fc.id, name: fc.name, response: { error: errMsg } });
+    }
+  }
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+  }
+}
+
+async function handleServerMessage(rawEventData) {
+  let text = "";
+  if (typeof rawEventData === "string") text = rawEventData;
+  else if (rawEventData instanceof Blob) text = await rawEventData.text();
+  else if (rawEventData instanceof ArrayBuffer) text = new TextDecoder().decode(rawEventData);
+  if (!text) return;
+
+  let msg;
+  try { msg = JSON.parse(text); } catch (_) { return; }
+
+  if (msg.setupComplete) {
+    setupReady = true;
+    sawFirstAudioChunk = false;
+    $("streamPill").textContent = "LIVE";
+    $("streamPill").className = "pill live";
+    setStatus(`LIVE · Streaming ${$("fpsSel").value} FPS video to ${$("modelSel").value.replace("models/", "")}`, "live");
+    addMsg("sys", `Connected to ${$("modelSel").value.replace("models/", "")}! Continuous live screen streaming is active — speak or type anytime.`);
+    startVideoStream();
+    startMic();
+    return;
+  }
+
+  if (msg.goAway) {
+    addMsg("sys", `Server notice: session refreshing soon (${msg.goAway.timeLeft || "shortly"}).`);
+  }
+
+  if (msg.toolCall?.functionCalls?.length) {
+    await handleToolCalls(msg.toolCall.functionCalls);
+  }
+
+  const sc = msg.serverContent;
+  if (!sc) return;
+
+  if (sc.interrupted) {
+    stopPlaybackQueue();
+    resetTurnBubbles();
+    return;
+  }
+  if (sc.inputTranscription?.text) {
+    appendBubble("user", sc.inputTranscription.text);
+  }
+  if (sc.outputTranscription?.text) {
+    appendBubble("model", sc.outputTranscription.text);
+  }
+  for (const part of sc.modelTurn?.parts || []) {
+    if (part.text) appendBubble("model", part.text);
+    if (part.inlineData?.data && String(part.inlineData.mimeType || "").startsWith("audio/pcm")) {
+      enqueuePcm24k(part.inlineData.data);
+    }
+  }
+  if (sc.turnComplete) {
+    resetTurnBubbles();
+  }
+}
+
+async function startLive() {
+  const apiKey = $("apiKeyInput").value.trim();
+  if (!apiKey) {
+    addMsg("err", "Please paste your Google AI Studio API key first (click 'Get AI Studio API Key ↗').");
+    $("apiKeyInput").focus();
+    return;
+  }
+  await saveLiveSettings();
+  stopLive(false);
+
+  isLive = true;
+  setupReady = false;
+  framesSent = 0;
+  $("frameCounter").textContent = "0 live frames streamed";
+  $("connectBtn").style.display = "none";
+  $("disconnectBtn").style.display = "inline-block";
+  setStatus("Connecting to Gemini Live WebSocket (v1beta)…", "connecting");
+
+  const model = $("modelSel").value || "models/gemini-live-1";
+  const modality = $("modalitySel").value || "AUDIO";
+  const voice = $("voiceSel").value || "Fola";
+  if (modality === "AUDIO") ensurePlayCtx();
+
+  const endpoint = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+  ws = new WebSocket(endpoint);
+
+  ws.onopen = () => {
+    const setup = {
+      model,
+      generationConfig: {
+        responseModalities: [modality]
+      },
+      inputAudioTranscription: {},
+      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] }
+    };
+    if (modality === "AUDIO") {
+      setup.generationConfig.speechConfig = {
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }
+      };
+      setup.outputAudioTranscription = {};
+    }
+    if ($("toolsChk").checked && apCfg.token) {
+      setup.tools = [{ functionDeclarations: TOOL_DECLARATIONS }];
+    }
+    ws.send(JSON.stringify({ setup }));
+  };
+
+  ws.onmessage = (ev) => {
+    handleServerMessage(ev.data).catch((err) => addMsg("err", `Stream parse error: ${err.message || err}`));
+  };
+
+  ws.onerror = () => {
+    setStatus("WebSocket error — check API key or network", "err");
+  };
+
+  ws.onclose = (ev) => {
+    const wasReady = setupReady;
+    const reason = ev.reason || (ev.code === 1007 ? "Invalid setup or model name" : ev.code === 1008 ? "Auth/timeout/policy close" : "");
+    stopLive(false);
+    if (!wasReady && ev.code !== 1000) {
+      addMsg("err", `Connection failed (code ${ev.code}${reason ? `: ${reason}` : ""}). Double-check your AI Studio API key and model.`);
+      setStatus(`Connection failed (${ev.code})`, "err");
+    } else if (ev.code !== 1000) {
+      addMsg("sys", `Live session ended (code ${ev.code}${reason ? `: ${reason}` : ""}). Click Start to reconnect.`);
+      setStatus("Live stream closed", "idle");
+    }
+  };
+}
+
+function stopLive(sendLog = true) {
+  isLive = false;
+  setupReady = false;
+  stopVideoStream();
+  stopMic();
+  stopPlaybackQueue();
+  resetTurnBubbles();
+  if (ws) {
+    const old = ws;
+    ws = null;
+    try { old.close(1000, "User stopped"); } catch (_) {}
+  }
+  $("streamPill").textContent = "STREAM OFF";
+  $("streamPill").className = "pill off";
+  $("connectBtn").style.display = "inline-block";
+  $("disconnectBtn").style.display = "none";
+  if (sendLog) {
+    setStatus("Live stream ended cleanly.", "idle");
+    addMsg("sys", "Live stream stopped.");
+  }
+}
+
+// UI bindings
+$("connectBtn").onclick = () => startLive();
+$("disconnectBtn").onclick = () => stopLive(true);
+$("toggleKeyBtn").onclick = () => {
+  const inp = $("apiKeyInput");
+  inp.type = inp.type === "password" ? "text" : "password";
+};
+$("muteBtn").onclick = () => {
+  isMuted = !isMuted;
+  $("muteBtn").textContent = isMuted ? "Mic: Muted" : "Mic: Live";
+};
+$("clearBtn").onclick = () => { $("transcript").innerHTML = ""; resetTurnBubbles(); };
+$("displaySel").onchange = async (e) => {
+  apCfg.selectedDisplayId = e.target.value ? Number(e.target.value) : null;
+  const cur = await chrome.storage.local.get("aurapilotConfig");
+  await chrome.storage.local.set({ aurapilotConfig: { ...(cur.aurapilotConfig || {}), selectedDisplayId: apCfg.selectedDisplayId } });
+};
+for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "toolsChk"]) {
+  $(id).addEventListener("change", saveLiveSettings);
+}
+$("auraBtn").onclick = async () => {
+  glowActive = !glowActive;
+  await apFetch("POST", "/api/glow", { on: glowActive }).catch(() => {});
+};
+$("studioBtn").onclick = () => apFetch("POST", "/api/studio", {}).catch(() => {});
+$("stopBtn").onclick = async () => {
+  if (isPaused) {
+    await apFetch("POST", "/api/resume", {}).catch(() => {});
+    isPaused = false;
+  } else {
+    await apFetch("POST", "/api/pause", {}).catch(() => {});
+    isPaused = true;
+  }
+  syncPauseBtn();
+  setStatus(isPaused ? "AuraPilot PAUSED" : "AuraPilot resumed", isPaused ? "err" : (isLive ? "live" : "idle"));
+};
+
+$("textForm").onsubmit = (e) => {
+  e.preventDefault();
+  const txt = $("textInput").value.trim();
+  if (!txt) return;
+  $("textInput").value = "";
+  if (!ws || ws.readyState !== WebSocket.OPEN || !setupReady) {
+    addMsg("err", "Start the Live Stream first before sending live messages.");
+    return;
+  }
+  resetTurnBubbles();
+  addMsg("user", txt);
+  ws.send(JSON.stringify({ realtimeInput: { text: txt } }));
+};
+
+$("reflexForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const cmd = $("reflexInput").value.trim();
+  if (!cmd) return;
+  $("reflexInput").value = "";
+  try {
+    const res = await apFetch("POST", "/api/reflex", { command: cmd });
+    $("reflexStatus").textContent = `✓ ${res.detail || "Done"} (${res.latencyMs}ms)`;
+  } catch (err) {
+    $("reflexStatus").textContent = `✗ ${err.message || err}`;
+  }
+};
+
+window.addEventListener("beforeunload", () => stopLive(false));
+
+loadInitialConfig().then(() => previewPump());

@@ -14,7 +14,16 @@ Connect **Gemini**, **Google AI Studio**, **ChatGPT**, **Claude**, **Grok**, **D
    ```
    Paste it into **Local Connection** → click **Save**.
 
-## How to Use with Any Browser AI
+## Real-Time Video Streaming vs. Web Chat Attachments
+
+`gemini.google.com`, `chatgpt.com`, `claude.ai`, `grok.com`, and `chat.deepseek.com` web chat inputs **only accept single image attachments per message** — no browser extension can turn a regular web chat box into a live video stream.
+
+For **true real-time continuous screen streaming + 2-way voice + instant tool calling**:
+1. Click **Stream** on the floating dock (or **Open Gemini Live 1 Stream** in the popup) to open `live.html`.
+2. Paste your free-tier or paid **Google AI Studio API key** (stored locally in `chrome.storage.local` only — your AuraPilot token is already paired automatically).
+3. Click **Start Real-Time Live Stream** — AuraPilot streams continuous JPEG frames (`0.5 / 1 / 2 FPS`) over the official **Gemini Live 1 WebSocket (`v1beta BidiGenerateContent`)** alongside optional live mic audio and direct macOS control tool calls.
+
+## How to Use with Any Browser AI Chat
 
 1. Open **Gemini**, **ChatGPT**, **Claude**, **Grok**, **DeepSeek**, **Perplexity**, or **AI Studio**.
 2. Click **Tools** on the floating **AuraPilot** glass dock (or press **`Alt + A`**) and hit Send — this teaches the AI your ```` ```aurapilot ```` tool format.
