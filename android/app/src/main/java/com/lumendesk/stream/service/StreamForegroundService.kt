@@ -62,6 +62,8 @@ class StreamForegroundService : Service() {
         const val ACTION_RESUME_WAKE = "com.lumendesk.stream.RESUME_WAKE"
         const val ACTION_SEND_TEXT = "com.lumendesk.stream.SEND_TEXT"
         const val ACTION_TOGGLE_MUTE = "com.lumendesk.stream.TOGGLE_MUTE"
+        const val ACTION_SWITCH_KEY = "com.lumendesk.stream.SWITCH_KEY"
+        const val ACTION_DEEP_PLAN = "com.lumendesk.stream.DEEP_PLAN"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_TEXT = "text"
