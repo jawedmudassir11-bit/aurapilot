@@ -38,7 +38,6 @@ class LumenAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val markCacheLock = Any()
     private var cachedMarks: List<UiMark> = emptyList()
-    private var cachedMarkNodes: Map<Int, Rect> = emptyMap()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -47,7 +46,6 @@ class LumenAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-
     override fun onInterrupt() {}
 
     override fun onDestroy() {
@@ -61,12 +59,11 @@ class LumenAccessibilityService : AccessibilityService() {
         return sz.widthPx to sz.heightPx
     }
 
-    /** Captures exact interactive UI nodes mapped 1:1 to real full-screen physical pixels! */
-    fun collectUiMarks(maxMarks: Int = 48): List<UiMark> {
+    /** Captures up to 60 exact interactive UI marks (including unlabeled icon buttons!) mapped 1:1 to real pixels. */
+    fun collectUiMarks(maxMarks: Int = 60): List<UiMark> {
         val root = rootInActiveWindow ?: return emptyList()
         val (w, h) = realScreenPx()
         val list = mutableListOf<UiMark>()
-        val rects = mutableMapOf<Int, Rect>()
         val seenCenters = mutableSetOf<String>()
         val rect = Rect()
 
@@ -76,48 +73,49 @@ class LumenAccessibilityService : AccessibilityService() {
                 val interactive = node.isClickable || node.isEditable || node.isCheckable || node.isLongClickable
                 val text = (node.text ?: "").toString().trim()
                 val desc = (node.contentDescription ?: "").toString().trim()
-                val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    (node.hintText ?: "").toString().trim()
-                } else ""
+                val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) (node.hintText ?: "").toString().trim() else ""
+                val resId = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
                 val label = when {
                     text.isNotEmpty() -> text
                     desc.isNotEmpty() -> desc
                     hint.isNotEmpty() -> hint
+                    resId.isNotEmpty() -> resId
                     else -> ""
                 }
-                val resId = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
+                val isIcon = node.className?.toString()?.contains("Image", ignoreCase = true) == true && interactive
 
-                if (interactive || (label.isNotEmpty() && node.parent?.isClickable == true)) {
+                if (interactive || isIcon || (label.isNotEmpty() && node.parent?.isClickable == true)) {
                     node.getBoundsInScreen(rect)
-                    if (rect.width() >= 14 && rect.height() >= 14 && rect.right > 0 && rect.bottom > 0 && rect.left < w && rect.top < h) {
+                    if (rect.width() >= 12 && rect.height() >= 12 && rect.right > 0 && rect.bottom > 0 && rect.left < w && rect.top < h) {
                         val cl = rect.left.coerceIn(0, w)
                         val ct = rect.top.coerceIn(0, h)
                         val cr = rect.right.coerceIn(cl + 1, w)
                         val cb = rect.bottom.coerceIn(ct + 1, h)
                         val pxX = ((cl + cr) / 2f).roundToInt().coerceIn(0, w - 1)
                         val pxY = ((ct + cb) / 2f).roundToInt().coerceIn(0, h - 1)
-                        val dedupKey = "${pxX / 18}_${pxY / 18}"
-                        if (seenCenters.add(dedupKey) && (label.isNotEmpty() || resId.isNotEmpty() || node.isEditable)) {
+                        // Tighter 10px dedup preserves adjacent game/toolbar buttons!
+                        val dedupKey = "${pxX / 10}_${pxY / 10}"
+                        if (seenCenters.add(dedupKey) && (label.isNotEmpty() || interactive)) {
                             val id = list.size + 1
-                            val mark = UiMark(
-                                id = id,
-                                label = (label.ifEmpty { resId }).take(52),
-                                type = node.className?.toString()?.substringAfterLast('.') ?: "View",
-                                resourceId = resId.take(40),
-                                clickable = node.isClickable || node.parent?.isClickable == true,
-                                editable = node.isEditable,
-                                scrollable = node.isScrollable,
-                                leftNx = cl.toFloat() / w,
-                                topNx = ct.toFloat() / h,
-                                rightNx = cr.toFloat() / w,
-                                bottomNx = cb.toFloat() / h,
-                                centerNx = pxX.toFloat() / w,
-                                centerNy = pxY.toFloat() / h,
-                                centerPxX = pxX,
-                                centerPxY = pxY
+                            list.add(
+                                UiMark(
+                                    id = id,
+                                    label = (label.ifEmpty { node.className?.toString()?.substringAfterLast('.') ?: "btn" }).take(52),
+                                    type = node.className?.toString()?.substringAfterLast('.') ?: "View",
+                                    resourceId = resId.take(40),
+                                    clickable = node.isClickable || node.parent?.isClickable == true,
+                                    editable = node.isEditable,
+                                    scrollable = node.isScrollable,
+                                    leftNx = cl.toFloat() / w,
+                                    topNx = ct.toFloat() / h,
+                                    rightNx = cr.toFloat() / w,
+                                    bottomNx = cb.toFloat() / h,
+                                    centerNx = pxX.toFloat() / w,
+                                    centerNy = pxY.toFloat() / h,
+                                    centerPxX = pxX,
+                                    centerPxY = pxY
+                                )
                             )
-                            list.add(mark)
-                            rects[id] = Rect(cl, ct, cr, cb)
                         }
                     }
                 }
@@ -128,10 +126,7 @@ class LumenAccessibilityService : AccessibilityService() {
             }
         }
         walk(root)
-        synchronized(markCacheLock) {
-            cachedMarks = list
-            cachedMarkNodes = rects
-        }
+        synchronized(markCacheLock) { cachedMarks = list }
         StreamState.update { it.copy(detectedMarks = list.size) }
         return list
     }
@@ -139,7 +134,7 @@ class LumenAccessibilityService : AccessibilityService() {
     fun getScreenStateJson(): JSONObject {
         val root = rootInActiveWindow
         val (w, h) = realScreenPx()
-        val marks = collectUiMarks(48)
+        val marks = collectUiMarks(60)
         val arr = JSONArray()
         for (m in marks) {
             arr.put(
@@ -159,16 +154,16 @@ class LumenAccessibilityService : AccessibilityService() {
             .put("package", root?.packageName?.toString().orEmpty())
             .put("widthPx", w)
             .put("heightPx", h)
+            .put("orientation", if (w > h) "landscape" else "portrait")
             .put("markCount", marks.size)
             .put("marks", arr)
     }
 
     suspend fun clickMark(id: Int): JSONObject {
         val mark = synchronized(markCacheLock) { cachedMarks.firstOrNull { it.id == id } }
-            ?: collectUiMarks(48).firstOrNull { it.id == id }
+            ?: collectUiMarks(60).firstOrNull { it.id == id }
             ?: return JSONObject().put("ok", false).put("error", "Mark #$id not found — call get_screen_state first.")
-
-        val ok = tapPx(mark.centerPxX, mark.centerPxY, 1)
+        val ok = tapPx(mark.centerPxX, mark.centerPxY, 1, 68L)
         return JSONObject()
             .put("ok", ok)
             .put("id", mark.id)
@@ -180,29 +175,45 @@ class LumenAccessibilityService : AccessibilityService() {
             .put("method", "som_mark_exact")
     }
 
-    suspend fun tapNormalized(nx: Float, ny: Float, clicks: Int = 1): Triple<Boolean, Int, Int> {
+    suspend fun tapNormalized(nx: Float, ny: Float, clicks: Int = 1, durationMs: Long = 68L): Triple<Boolean, Int, Int> {
         val (w, h) = realScreenPx()
         val x = (nx.coerceIn(0f, 1f) * w).roundToInt().coerceIn(0, w - 1)
         val y = (ny.coerceIn(0f, 1f) * h).roundToInt().coerceIn(0, h - 1)
-        val ok = tapPx(x, y, clicks)
+        val ok = tapPx(x, y, clicks, durationMs)
         return Triple(ok, x, y)
     }
 
-    suspend fun tapPx(x: Int, y: Int, clicks: Int = 1): Boolean {
-        val count = clicks.coerceIn(1, 3)
+    /** Multi-click / rapid tap for games (mining, combat, cookie clickers, placing blocks). */
+    suspend fun rapidTap(nx: Float, ny: Float, count: Int = 5, intervalMs: Long = 70L): Triple<Boolean, Int, Int> {
+        val (w, h) = realScreenPx()
+        val x = (nx.coerceIn(0f, 1f) * w).roundToInt().coerceIn(0, w - 1)
+        val y = (ny.coerceIn(0f, 1f) * h).roundToInt().coerceIn(0, h - 1)
+        val n = count.coerceIn(1, 30)
+        val gap = intervalMs.coerceIn(30L, 600L)
+        var ok = true
+        repeat(n) { i ->
+            ok = dispatchStroke(x.toFloat(), y.toFloat(), x + 0.5f, y.toFloat(), 48L) && ok
+            if (i + 1 < n) delay(gap)
+        }
+        return Triple(ok, x, y)
+    }
+
+    suspend fun tapPx(x: Int, y: Int, clicks: Int = 1, durationMs: Long = 68L): Boolean {
+        val count = clicks.coerceIn(1, 4)
         var ok = true
         repeat(count) { idx ->
-            ok = dispatchStroke(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), 40L) && ok
+            // Tiny 0.5f displacement + 68ms hold ensures games (Unity/Minecraft/WebViews) never drop synthetic taps!
+            ok = dispatchStroke(x.toFloat(), y.toFloat(), x + 0.5f, y.toFloat(), durationMs) && ok
             if (idx + 1 < count) delay(85L)
         }
         return ok
     }
 
-    suspend fun longPress(nx: Float, ny: Float, durationMs: Long = 650L): Triple<Boolean, Int, Int> {
+    suspend fun longPress(nx: Float, ny: Float, durationMs: Long = 700L): Triple<Boolean, Int, Int> {
         val (w, h) = realScreenPx()
         val x = (nx.coerceIn(0f, 1f) * w).roundToInt().coerceIn(0, w - 1)
         val y = (ny.coerceIn(0f, 1f) * h).roundToInt().coerceIn(0, h - 1)
-        val ok = dispatchStroke(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), durationMs.coerceIn(250L, 3500L))
+        val ok = dispatchStroke(x.toFloat(), y.toFloat(), x + 0.5f, y.toFloat(), durationMs.coerceIn(250L, 4000L))
         return Triple(ok, x, y)
     }
 
@@ -230,7 +241,6 @@ class LumenAccessibilityService : AccessibilityService() {
         return dispatchMultiStroke(listOf(p1, p2), durationMs.coerceIn(180L, 1200L))
     }
 
-    /** Simultaneous 2-finger gesture (e.g. Minecraft left thumb walk + right thumb camera look!). */
     suspend fun multiTouchMove(
         f1FromNx: Float, f1FromNy: Float, f1ToNx: Float, f1ToNy: Float,
         f2FromNx: Float, f2FromNy: Float, f2ToNx: Float, f2ToNy: Float,
@@ -245,25 +255,21 @@ class LumenAccessibilityService : AccessibilityService() {
             moveTo(f2FromNx.coerceIn(0f, 1f) * w, f2FromNy.coerceIn(0f, 1f) * h)
             lineTo(f2ToNx.coerceIn(0f, 1f) * w, f2ToNy.coerceIn(0f, 1f) * h)
         }
-        return dispatchMultiStroke(listOf(p1, p2), durationMs.coerceIn(120L, 2500L))
+        return dispatchMultiStroke(listOf(p1, p2), durationMs.coerceIn(120L, 3000L))
     }
 
-    suspend fun scroll(direction: String): Boolean {
-        return when (direction.lowercase(Locale.US)) {
-            "down" -> swipe(0.5f, 0.72f, 0.5f, 0.28f, 300L)
-            "up" -> swipe(0.5f, 0.28f, 0.5f, 0.72f, 300L)
-            "left" -> swipe(0.80f, 0.5f, 0.20f, 0.5f, 280L)
-            "right" -> swipe(0.20f, 0.5f, 0.80f, 0.5f, 280L)
-            else -> swipe(0.5f, 0.72f, 0.5f, 0.28f, 300L)
-        }
+    suspend fun scroll(direction: String): Boolean = when (direction.lowercase(Locale.US)) {
+        "down" -> swipe(0.5f, 0.74f, 0.5f, 0.26f, 290L)
+        "up" -> swipe(0.5f, 0.26f, 0.5f, 0.74f, 290L)
+        "left" -> swipe(0.82f, 0.5f, 0.18f, 0.5f, 270L)
+        "right" -> swipe(0.18f, 0.5f, 0.82f, 0.5f, 270L)
+        else -> swipe(0.5f, 0.74f, 0.5f, 0.26f, 290L)
     }
 
-    /** Automatically scrolls until a node containing `query` appears (saves multiple AI turns!). */
     suspend fun scrollUntilFound(query: String, maxScrolls: Int = 6, direction: String = "down"): JSONObject {
         val q = query.trim().lowercase(Locale.US)
         repeat(maxScrolls.coerceIn(1, 10) + 1) { attempt ->
-            val marks = collectUiMarks(48)
-            val hit = marks.firstOrNull {
+            val hit = collectUiMarks(60).firstOrNull {
                 it.label.lowercase(Locale.US).contains(q) || it.resourceId.lowercase(Locale.US).contains(q)
             }
             if (hit != null) {
@@ -285,81 +291,73 @@ class LumenAccessibilityService : AccessibilityService() {
         return JSONObject().put("ok", false).put("error", "Did not find '$query' after $maxScrolls scrolls.")
     }
 
-    /** Locally waits until text appears on screen (zero redundant AI polling!). */
     suspend fun waitForText(query: String, timeoutMs: Long = 5000L): JSONObject {
         val q = query.trim().lowercase(Locale.US)
         val deadline = System.currentTimeMillis() + timeoutMs.coerceIn(500L, 12000L)
         while (System.currentTimeMillis() < deadline) {
-            val marks = collectUiMarks(48)
-            val hit = marks.firstOrNull { it.label.lowercase(Locale.US).contains(q) }
+            val hit = collectUiMarks(60).firstOrNull { it.label.lowercase(Locale.US).contains(q) }
             if (hit != null) {
-                return JSONObject()
-                    .put("ok", true)
-                    .put("id", hit.id)
-                    .put("label", hit.label)
-                    .put("nx", hit.centerNx)
-                    .put("ny", hit.centerNy)
+                return JSONObject().put("ok", true).put("id", hit.id).put("label", hit.label).put("nx", hit.centerNx).put("ny", hit.centerNy)
             }
-            delay(320L)
+            delay(300L)
         }
         return JSONObject().put("ok", false).put("error", "Timed out waiting for '$query'.")
     }
 
-    private suspend fun dispatchStroke(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
-        val path = Path().apply {
-            moveTo(x1, y1)
-            lineTo(x2, y2)
+    /**
+     * Live Animated Typing:
+     * Pops open the soft keyboard by focusing the field, then types character-by-character so
+     * the user visibly watches every letter enter live (with optional floating key HUD callback!).
+     */
+    suspend fun typeTextLive(
+        text: String,
+        delayMs: Int = 32,
+        onCharProgress: (typedSoFar: String, activeChar: String) -> Unit = { _, _ -> }
+    ): Boolean {
+        val root = rootInActiveWindow ?: run {
+            copyToClipboard(text)
+            return false
         }
-        return dispatchMultiStroke(listOf(path), durationMs)
-    }
-
-    private suspend fun dispatchMultiStroke(paths: List<Path>, durationMs: Long): Boolean {
-        return suspendCancellableCoroutine { cont ->
-            val builder = GestureDescription.Builder()
-            for (p in paths) {
-                builder.addStroke(GestureDescription.StrokeDescription(p, 0L, durationMs))
-            }
-            val desc = builder.build()
-            mainHandler.post {
-                val started = dispatchGesture(desc, object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(true)
-                    }
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(false)
-                    }
-                }, null)
-                if (!started && cont.isActive) cont.resume(false)
-            }
-        }
-    }
-
-    fun performNav(action: String): Boolean {
-        val code = when (action.lowercase(Locale.US)) {
-            "back" -> GLOBAL_ACTION_BACK
-            "home" -> GLOBAL_ACTION_HOME
-            "recents", "overview" -> GLOBAL_ACTION_RECENTS
-            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
-            "quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
-            "lock" -> return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
-            else -> return false
-        }
-        return performGlobalAction(code)
-    }
-
-    fun typeText(text: String): Boolean {
-        val root = rootInActiveWindow ?: return false
         val target = findEditableNode(root) ?: root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (target != null && target.isEditable) {
+        if (target == null || !target.isEditable) {
+            copyToClipboard(text)
+            return false
+        }
+
+        // Click + focus so the real Android keyboard opens visibly!
+        target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val rect = Rect()
+        target.getBoundsInScreen(rect)
+        if (rect.width() > 6 && rect.height() > 6) {
+            tapPx(rect.exactCenterX().roundToInt(), rect.exactCenterY().roundToInt(), 1, 55L)
+            delay(140L)
+        }
+
+        if (delayMs <= 0 || text.length > 140) {
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
-            if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
+            onCharProgress(text, "")
+            return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        }
+
+        val sb = StringBuilder()
+        var lastOk = false
+        for (ch in text) {
+            sb.append(ch)
+            val current = sb.toString()
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, current)
+            }
+            lastOk = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            onCharProgress(current, ch.toString())
+            delay(delayMs.toLong().coerceIn(10L, 120L))
+        }
+        if (!lastOk) {
             copyToClipboard(text)
             return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         }
-        copyToClipboard(text)
-        return false
+        return true
     }
 
     private fun findEditableNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
@@ -369,8 +367,23 @@ class LumenAccessibilityService : AccessibilityService() {
             val found = findEditableNode(node.getChild(i))
             if (found != null) return found
         }
-        if (node.isEditable) return node
-        return null
+        return if (node.isEditable) node else null
+    }
+
+    fun performNav(action: String): Boolean {
+        val code = when (action.lowercase(Locale.US)) {
+            "back" -> GLOBAL_ACTION_BACK
+            "home" -> GLOBAL_ACTION_HOME
+            "recents", "overview" -> GLOBAL_ACTION_RECENTS
+            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+            "quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
+            "power_dialog" -> GLOBAL_ACTION_POWER_DIALOG
+            "split_screen" -> GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+            "screenshot" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) GLOBAL_ACTION_TAKE_SCREENSHOT else return false
+            "lock" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) GLOBAL_ACTION_LOCK_SCREEN else return false
+            else -> return false
+        }
+        return performGlobalAction(code)
     }
 
     fun copyToClipboard(text: String) {
@@ -378,7 +391,6 @@ class LumenAccessibilityService : AccessibilityService() {
         cm.setPrimaryClip(ClipData.newPlainText("lumendesk", text))
     }
 
-    /** Matches by text, contentDescription, hintText, or resourceId, walks to clickable parent if needed! */
     suspend fun clickNodeByText(query: String): JSONObject {
         val root = rootInActiveWindow ?: return JSONObject().put("ok", false).put("error", "No active window")
         val q = query.trim().lowercase(Locale.US)
@@ -430,7 +442,7 @@ class LumenAccessibilityService : AccessibilityService() {
         val pxX = rect.exactCenterX().roundToInt().coerceIn(0, w - 1)
         val pxY = rect.exactCenterY().roundToInt().coerceIn(0, h - 1)
         val clickedNode = if (clickable.isClickable) clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK) else false
-        val ok = clickedNode || tapPx(pxX, pxY, 1)
+        val ok = clickedNode || tapPx(pxX, pxY, 1, 68L)
         return JSONObject()
             .put("ok", ok)
             .put("matched", (matched.text ?: matched.contentDescription ?: matched.viewIdResourceName ?: "").toString().take(60))
@@ -452,16 +464,38 @@ class LumenAccessibilityService : AccessibilityService() {
             it.loadLabel(pm).toString().lowercase(Locale.US).contains(target) ||
                 it.activityInfo.packageName.lowercase(Locale.US).contains(target)
         }
-        if (match == null) {
-            return JSONObject().put("ok", false).put("error", "App not found: $name")
-        }
+        if (match == null) return JSONObject().put("ok", false).put("error", "App not found: $name")
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: return JSONObject().put("ok", false).put("error", "Cannot launch ${match.activityInfo.packageName}")
         startActivity(launch)
-        return JSONObject()
-            .put("ok", true)
-            .put("app", match.loadLabel(pm).toString())
-            .put("package", match.activityInfo.packageName)
+        return JSONObject().put("ok", true).put("app", match.loadLabel(pm).toString()).put("package", match.activityInfo.packageName)
+    }
+
+    private suspend fun dispatchStroke(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        return dispatchMultiStroke(listOf(path), durationMs)
+    }
+
+    private suspend fun dispatchMultiStroke(paths: List<Path>, durationMs: Long): Boolean {
+        return suspendCancellableCoroutine { cont ->
+            val builder = GestureDescription.Builder()
+            for (p in paths) builder.addStroke(GestureDescription.StrokeDescription(p, 0L, durationMs))
+            val desc = builder.build()
+            mainHandler.post {
+                val started = dispatchGesture(desc, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(true)
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(false)
+                    }
+                }, null)
+                if (!started && cont.isActive) cont.resume(false)
+            }
+        }
     }
 }

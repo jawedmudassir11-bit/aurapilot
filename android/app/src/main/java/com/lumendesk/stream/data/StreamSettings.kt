@@ -12,12 +12,18 @@ data class StreamSettings(
     val modality: String = "AUDIO",
     val voice: String = "Fola",
     val fps: Float = 1f,
-    val maxWidth: Int = 720,
-    val jpegQuality: Int = 66,
+    val maxWidth: Int = 1080,
+    val jpegQuality: Int = 74,
+    val captureProfile: String = "1080p",
+    val assistantVolume: Float = 1.25f,
+    val loudnessBoost: Boolean = true,
+    val wakeWordEnabled: Boolean = false,
     val gridEnabled: Boolean = true,
     val somEnabled: Boolean = true,
     val ripplesEnabled: Boolean = true,
     val ringEnabled: Boolean = true,
+    val showTypingHud: Boolean = true,
+    val typingSpeedMs: Int = 32,
     val micEnabled: Boolean = true,
     val toolsEnabled: Boolean = true,
     val minecraftPro: Boolean = false
@@ -37,8 +43,7 @@ class SettingsStore(context: Context) {
                 emptyList()
             }
             val legacy = prefs.getString("api_key", "").orEmpty().trim()
-            val combined = (parsed + listOfNotNull(legacy.takeIf { it.isNotEmpty() })).distinct()
-            combined
+            (parsed + listOfNotNull(legacy.takeIf { it.isNotEmpty() })).distinct()
         } else {
             emptyList()
         }
@@ -52,12 +57,18 @@ class SettingsStore(context: Context) {
             modality = prefs.getString("modality", "AUDIO").orEmpty().ifBlank { "AUDIO" },
             voice = prefs.getString("voice", "Fola").orEmpty().ifBlank { "Fola" },
             fps = prefs.getFloat("fps", 1f).coerceIn(0.5f, 2f),
-            maxWidth = prefs.getInt("max_width", 720).coerceIn(540, 1080),
-            jpegQuality = prefs.getInt("jpeg_quality", 66).coerceIn(40, 88),
+            maxWidth = prefs.getInt("max_width", 1080).coerceIn(540, 3840),
+            jpegQuality = prefs.getInt("jpeg_quality", 74).coerceIn(45, 92),
+            captureProfile = prefs.getString("capture_profile", "1080p").orEmpty().ifBlank { "1080p" },
+            assistantVolume = prefs.getFloat("assistant_volume", 1.25f).coerceIn(0f, 1.5f),
+            loudnessBoost = prefs.getBoolean("loudness_boost", true),
+            wakeWordEnabled = prefs.getBoolean("wake_word_enabled", false),
             gridEnabled = prefs.getBoolean("grid_enabled", true),
             somEnabled = prefs.getBoolean("som_enabled", true),
             ripplesEnabled = prefs.getBoolean("ripples_enabled", true),
             ringEnabled = prefs.getBoolean("ring_enabled", true),
+            showTypingHud = prefs.getBoolean("show_typing_hud", true),
+            typingSpeedMs = prefs.getInt("typing_speed_ms", 32).coerceIn(0, 120),
             micEnabled = prefs.getBoolean("mic_enabled", true),
             toolsEnabled = prefs.getBoolean("tools_enabled", true),
             minecraftPro = prefs.getBoolean("minecraft_pro", false)
@@ -81,10 +92,16 @@ class SettingsStore(context: Context) {
             .putFloat("fps", s.fps)
             .putInt("max_width", s.maxWidth)
             .putInt("jpeg_quality", s.jpegQuality)
+            .putString("capture_profile", s.captureProfile)
+            .putFloat("assistant_volume", s.assistantVolume.coerceIn(0f, 1.5f))
+            .putBoolean("loudness_boost", s.loudnessBoost)
+            .putBoolean("wake_word_enabled", s.wakeWordEnabled)
             .putBoolean("grid_enabled", s.gridEnabled)
             .putBoolean("som_enabled", s.somEnabled)
             .putBoolean("ripples_enabled", s.ripplesEnabled)
             .putBoolean("ring_enabled", s.ringEnabled)
+            .putBoolean("show_typing_hud", s.showTypingHud)
+            .putInt("typing_speed_ms", s.typingSpeedMs)
             .putBoolean("mic_enabled", s.micEnabled)
             .putBoolean("tools_enabled", s.toolsEnabled)
             .putBoolean("minecraft_pro", s.minecraftPro)

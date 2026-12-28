@@ -31,8 +31,12 @@ class LumenRingOverlay(
     private val handler = Handler(Looper.getMainLooper())
     private var ringView: RingView? = null
     private var pillView: LinearLayout? = null
+    private var typingView: LinearLayout? = null
+    private var typingTextView: TextView? = null
+    private var typingKeyView: TextView? = null
     private var statusLabel: TextView? = null
     private var muteLabel: TextView? = null
+    private val hideTypingRunnable = Runnable { hideTypingHudImmediate() }
 
     fun showRing() {
         if (!Settings.canDrawOverlays(context)) return
@@ -72,6 +76,84 @@ class LumenRingOverlay(
     fun setStatusBadge(label: String) {
         handler.post {
             statusLabel?.text = label.take(18)
+        }
+    }
+
+    /** Shows a glowing Apple-glass live keystroke HUD above the keyboard so every typed character is visible! */
+    fun showTypingKey(typedSoFar: String, activeChar: String) {
+        if (!Settings.canDrawOverlays(context)) return
+        handler.post {
+            handler.removeCallbacks(hideTypingRunnable)
+            if (typingView == null) {
+                val dp = { v: Int ->
+                    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+                }
+                val box = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(18).toFloat()
+                        setColor(Color.argb(232, 23, 27, 36))
+                        setStroke(dp(1), Color.argb(145, 33, 216, 247))
+                    }
+                }
+                val keyBadge = TextView(context).apply {
+                    textSize = 13f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        setColor(Color.rgb(24, 148, 245))
+                    }
+                }
+                val preview = TextView(context).apply {
+                    textSize = 12f
+                    maxLines = 1
+                    setTextColor(Color.rgb(226, 236, 250))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { leftMargin = dp(10) }
+                }
+                box.addView(keyBadge)
+                box.addView(preview)
+                typingKeyView = keyBadge
+                typingTextView = preview
+
+                val lp = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    y = dp(310)
+                }
+                try {
+                    wm.addView(box, lp)
+                    typingView = box
+                } catch (_: Throwable) {}
+            }
+            typingKeyView?.text = when (activeChar) {
+                " " -> "␣"
+                "\n" -> "↵"
+                "" -> "✓"
+                else -> activeChar
+            }
+            val tail = if (typedSoFar.length > 26) "…" + typedSoFar.takeLast(25) else typedSoFar
+            typingTextView?.text = "Typing: $tail"
+            handler.postDelayed(hideTypingRunnable, 1300L)
+        }
+    }
+
+    private fun hideTypingHudImmediate() {
+        typingView?.let {
+            try { wm.removeView(it) } catch (_: Throwable) {}
+            typingView = null
+            typingKeyView = null
+            typingTextView = null
         }
     }
 
@@ -204,6 +286,8 @@ class LumenRingOverlay(
     fun hideAll() {
         hideRing()
         handler.post {
+            handler.removeCallbacks(hideTypingRunnable)
+            hideTypingHudImmediate()
             pillView?.let {
                 try { wm.removeView(it) } catch (_: Throwable) {}
                 pillView = null

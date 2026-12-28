@@ -7,19 +7,41 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.NoiseSuppressor
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
+/**
+ * Loud, crystal-clear PCM audio engine for Android:
+ * - Uses USAGE_MEDIA + CONTENT_TYPE_SPEECH so voice plays out the LOUD bottom stereo speaker
+ *   instead of the quiet voice-call earpiece!
+ * - Applies LoudnessEnhancer (+11 dB optional boost) + independent Assistant Volume slider (0..150%)
+ *   with smooth tanh soft-limiting so loud speech never clips or distorts.
+ */
 class PcmAudioEngine(
     private val onMicChunk: (pcm16kBytes: ByteArray, rms: Float) -> Unit
 ) {
     @Volatile private var recording = false
     @Volatile var isMuted = false
+    @Volatile var assistantVolume: Float = 1.25f
+    @Volatile var loudnessBoost: Boolean = true
+
     private var recordThread: Thread? = null
     private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
+    private var enhancer: LoudnessEnhancer? = null
     private var sawFirstNonZeroChunk = false
+
+    fun applyOutputSettings(volume: Float, boost: Boolean) {
+        assistantVolume = volume.coerceIn(0f, 1.5f)
+        loudnessBoost = boost
+        try {
+            enhancer?.setTargetGain(if (boost) 1100 else 0)
+            enhancer?.enabled = boost
+        } catch (_: Throwable) {}
+    }
 
     @SuppressLint("MissingPermission")
     fun startMic() {
@@ -51,7 +73,6 @@ class PcmAudioEngine(
         recording = true
         recorder.startRecording()
 
-        // 100ms chunks = 1600 samples * 2 bytes = 3200 bytes
         val chunkBytes = 3200
         recordThread = thread(name = "lumendesk-mic") {
             val buf = ByteArray(chunkBytes)
@@ -88,10 +109,11 @@ class PcmAudioEngine(
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4800)
 
+        // USAGE_MEDIA routes loudly to bottom stereo speakers (never stuck in quiet earpiece!)
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -102,25 +124,56 @@ class PcmAudioEngine(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf * 3)
+            .setBufferSizeInBytes(minBuf * 4)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+
+        track.setVolume(1.0f)
+        try {
+            val le = LoudnessEnhancer(track.audioSessionId)
+            le.setTargetGain(if (loudnessBoost) 1100 else 0)
+            le.enabled = loudnessBoost
+            enhancer = le
+        } catch (_: Throwable) {}
+
         track.play()
         audioTrack = track
     }
 
     fun playPcm24k(pcmBytes: ByteArray) {
         if (pcmBytes.isEmpty()) return
-        // Per Gemini Live API best practices, skip tiny leading all-zero chunks
         if (!sawFirstNonZeroChunk && pcmBytes.size <= 4 && pcmBytes.all { it == 0.toByte() }) return
         sawFirstNonZeroChunk = true
         val track = audioTrack ?: run {
             startPlayback()
             audioTrack
         } ?: return
+
+        val gain = assistantVolume.coerceIn(0f, 1.5f)
+        val out = if (gain == 1.0f) {
+            pcmBytes
+        } else {
+            scalePcm16(pcmBytes, gain)
+        }
         try {
-            track.write(pcmBytes, 0, pcmBytes.size)
+            track.write(out, 0, out.size)
         } catch (_: Throwable) {}
+    }
+
+    private fun scalePcm16(input: ByteArray, gain: Float): ByteArray {
+        val out = ByteArray(input.size)
+        var i = 0
+        while (i + 1 < input.size) {
+            val sample = ((input[i].toInt() and 0xFF) or (input[i + 1].toInt() shl 8)).toShort()
+            val norm = (sample / 32768.0) * gain
+            // Gentle soft limiter prevents harsh clipping even at 150% Assistant Volume!
+            val limited = if (gain > 1.0f) tanh(norm) else norm.coerceIn(-1.0, 1.0)
+            val s = (limited * 32767.0).toInt().coerceIn(-32768, 32767)
+            out[i] = (s and 0xFF).toByte()
+            out[i + 1] = ((s shr 8) and 0xFF).toByte()
+            i += 2
+        }
+        return out
     }
 
     fun interruptPlayback() {
@@ -142,6 +195,8 @@ class PcmAudioEngine(
             try { it.release() } catch (_: Throwable) {}
         }
         audioRecord = null
+        try { enhancer?.release() } catch (_: Throwable) {}
+        enhancer = null
         audioTrack?.let {
             try { it.pause(); it.flush(); it.stop() } catch (_: Throwable) {}
             try { it.release() } catch (_: Throwable) {}

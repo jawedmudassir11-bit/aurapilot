@@ -1,0 +1,201 @@
+package com.lumendesk.stream.device
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.provider.AlarmClock
+import android.provider.Settings
+import android.view.KeyEvent
+import com.lumendesk.stream.util.ScreenMetricsHelper
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Full Android device control ("do everything"):
+ * - Volume control (media, ring, alarm, notification, call) by % or +/- delta
+ * - Screen brightness control (0..100% or +/- delta via WRITE_SETTINGS)
+ * - Flashlight torch toggle
+ * - Media playback keys (play/pause, next, prev, stop)
+ * - System Settings Panels (Wi-Fi, Bluetooth, Sound, Display, Battery, Airplane)
+ * - Timer, Alarm, URL, Dialer, and live battery/volume/brightness status telemetry
+ */
+class DeviceControlEngine(private val context: Context) {
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+
+    private fun streamType(name: String): Int = when (name.lowercase(Locale.US)) {
+        "ring", "ringer" -> AudioManager.STREAM_RING
+        "alarm" -> AudioManager.STREAM_ALARM
+        "notif", "notification", "notifications" -> AudioManager.STREAM_NOTIFICATION
+        "call", "voice", "voice_call" -> AudioManager.STREAM_VOICE_CALL
+        else -> AudioManager.STREAM_MUSIC
+    }
+
+    fun setVolume(stream: String, levelPct: Int? = null, deltaPct: Int? = null): JSONObject {
+        val sType = streamType(stream)
+        val max = audioManager.getStreamMaxVolume(sType).coerceAtLeast(1)
+        val cur = audioManager.getStreamVolume(sType)
+        val targetPct = when {
+            levelPct != null -> levelPct.coerceIn(0, 100)
+            deltaPct != null -> (((cur.toFloat() / max) * 100f) + deltaPct).roundToInt().coerceIn(0, 100)
+            else -> ((cur.toFloat() / max) * 100f).roundToInt()
+        }
+        val targetVol = ((targetPct / 100f) * max).roundToInt().coerceIn(0, max)
+        audioManager.setStreamVolume(sType, targetVol, AudioManager.FLAG_SHOW_UI)
+        val finalPct = ((audioManager.getStreamVolume(sType).toFloat() / max) * 100f).roundToInt()
+        return JSONObject()
+            .put("ok", true)
+            .put("stream", stream)
+            .put("volumePct", finalPct)
+            .put("step", audioManager.getStreamVolume(sType))
+            .put("maxStep", max)
+    }
+
+    fun setBrightness(levelPct: Int? = null, deltaPct: Int? = null): JSONObject {
+        if (!Settings.System.canWrite(context)) {
+            return JSONObject()
+                .put("ok", false)
+                .put("needsPermission", "WRITE_SETTINGS")
+                .put("error", "Grant 'Modify system settings' in LumenDesk Setup Permissions to adjust brightness.")
+        }
+        val cr = context.contentResolver
+        val cur = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128)
+        val targetPct = when {
+            levelPct != null -> levelPct.coerceIn(1, 100)
+            deltaPct != null -> (((cur / 255f) * 100f) + deltaPct).roundToInt().coerceIn(1, 100)
+            else -> ((cur / 255f) * 100f).roundToInt()
+        }
+        val value = ((targetPct / 100f) * 255f).roundToInt().coerceIn(1, 255)
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, value)
+        return JSONObject().put("ok", true).put("brightnessPct", targetPct).put("rawValue", value)
+    }
+
+    fun setFlashlight(on: Boolean): JSONObject {
+        return try {
+            val camId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return JSONObject().put("ok", false).put("error", "No flashlight found on device.")
+            cameraManager.setTorchMode(camId, on)
+            JSONObject().put("ok", true).put("flashlightOn", on)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Flashlight unavailable")
+        }
+    }
+
+    fun mediaControl(action: String): JSONObject {
+        val code = when (action.lowercase(Locale.US)) {
+            "play_pause", "toggle", "pause", "play" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next", "skip" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "prev", "previous", "back" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+            else -> return JSONObject().put("ok", false).put("error", "Unknown media action: $action")
+        }
+        audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        return JSONObject().put("ok", true).put("action", action)
+    }
+
+    fun openSettingsPanel(panel: String): JSONObject {
+        val intent = when (panel.lowercase(Locale.US)) {
+            "wifi", "internet" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) else Intent(Settings.ACTION_WIFI_SETTINGS)
+            "volume", "sound" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_VOLUME) else Intent(Settings.ACTION_SOUND_SETTINGS)
+            "display", "brightness" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "battery" -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+            "airplane" -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            else -> Intent(Settings.ACTION_SETTINGS)
+        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            JSONObject().put("ok", true).put("panel", panel)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Could not open settings panel")
+        }
+    }
+
+    fun setTimer(seconds: Int, label: String = "LumenDesk Timer"): JSONObject {
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            putExtra(AlarmClock.EXTRA_LENGTH, seconds.coerceIn(1, 86400))
+            putExtra(AlarmClock.EXTRA_MESSAGE, label)
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            JSONObject().put("ok", true).put("seconds", seconds).put("label", label)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Timer app unavailable")
+        }
+    }
+
+    fun setAlarm(hour: Int, minute: Int, label: String = "LumenDesk Alarm"): JSONObject {
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+            putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+            putExtra(AlarmClock.EXTRA_MESSAGE, label)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            JSONObject().put("ok", true).put("hour", hour).put("minute", minute)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Clock app unavailable")
+        }
+    }
+
+    fun openUrl(url: String): JSONObject {
+        val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            JSONObject().put("ok", true).put("url", normalized)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Could not open URL")
+        }
+    }
+
+    fun dialNumber(phone: String): JSONObject {
+        return try {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            JSONObject().put("ok", true).put("phone", phone)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Dialer unavailable")
+        }
+    }
+
+    fun deviceStatus(): JSONObject {
+        val batIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+        val status = batIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+
+        val mediaMax = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val mediaPct = (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / mediaMax).roundToInt()
+        val ringMax = audioManager.getStreamMaxVolume(AudioManager.STREAM_RING).coerceAtLeast(1)
+        val ringPct = (audioManager.getStreamVolume(AudioManager.STREAM_RING) * 100f / ringMax).roundToInt()
+        val brightness = ((Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f) * 100f).roundToInt()
+        val real = ScreenMetricsHelper.realSize(context)
+        val orientation = if (real.widthPx > real.heightPx) "landscape" else "portrait"
+
+        return JSONObject()
+            .put("ok", true)
+            .put("batteryPct", pct)
+            .put("charging", charging)
+            .put("mediaVolumePct", mediaPct)
+            .put("ringVolumePct", ringPct)
+            .put("brightnessPct", brightness)
+            .put("canWriteBrightness", Settings.System.canWrite(context))
+            .put("widthPx", real.widthPx)
+            .put("heightPx", real.heightPx)
+            .put("orientation", orientation)
+    }
+}

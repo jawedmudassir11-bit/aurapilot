@@ -1,22 +1,17 @@
-# LumenDesk Stream — Android (`4.2.0` Dual-Model Pixel-Perfect Edition)
+# LumenDesk Stream — Android (`4.3.0` Liquid Glass Edition)
 
-Standalone **Gemini Live Stream** app for **Android 8.0–15** (**no root, no PC required**) — combining an **unlimited API key pool**, a **dual-model reasoning brain**, **4-layer pixel-perfect targeting**, and **23 native Android tools**.
+Standalone **Gemini Live Stream** app for **Android 8.0–15** (**no root, no PC required**) — persistently signed so **every update from `4.3.0` onward installs in-place** inside the app without uninstalling!
 
-## Highlights
-- **Unlimited API Key Pool (Auto-Failover):** Bulk-paste as many Google AI Studio keys as you own (stored locally on-device with `allowBackup="false"`, always masked in UI/logs). Tracks `READY` / `COOLDOWN` / `INVALID` per key, auto-switches on HTTP `429` / `503` / quota / WS `1008`/`1011` while keeping screen capture alive, plus a manual **Switch Key** button and **Reset Key Health**.
-- **Dual-Model Brain + Full Model Switcher:**
-  - **Live Model:** `models/gemini-live-1` (default) · `models/gemini-4-live` · **custom model ID**
-  - **Deep Planner Model:** `gemini-4-carbon` (strongest frontier reasoning, default) · `gemini-4-neon` · `gemini-helium` · `gemini-4-hydrogen` · **custom model ID**
-  - Automatic `deep_think_plan(goal)` tool + on-screen ✨ button sends the Set-of-Mark screenshot + UI node table to the frontier planner (`v1beta/interactions` with `:generateContent` fallback) and hands the exact step-by-step plan back to Live!
-- **Pixel-Perfect 4-Layer Targeting:**
-  1. **Set-of-Mark (`#1..#48`)** exact `AccessibilityNodeInfo` bounding boxes (`click_mark(id)`).
-  2. **True 1:1 full physical screen pixels** (`maximumWindowMetrics` / `getRealMetrics` — zero notch/navbar offset).
-  3. **`500×500` `3×` magnified crop** with `0.02` coordinate ruler ticks (`zoom_crop`).
-  4. **Post-click magenta crosshair + `changedPct` / `uiChanged` verification** + animated live cyan tap ripples.
-- **23 Native Android Tools:** `get_screen_state`, `click_mark`, `click_node`, `tap`, `double_tap`, `long_press`, `swipe`, `pinch`, `multi_touch_move` (2-finger Minecraft joystick + look!), `scroll`, `scroll_until_found`, `wait_for_text`, `batch_actions`, `zoom_crop`, `type_text`, `global_action`, `open_app`, `copy_text`, `wait`, `set_ring`, `minecraft_command`, `deep_think_plan`, and `stop_stream`.
+## What’s New in `4.3.0`
+- **Apple-Style Liquid Glass UI:** Layered obsidian frost backdrop, specular highlight rims, pulsing Lumen orb, and uncluttered collapsible Settings.
+- **Loud Speaker + Separate Voice Volume Slider:** Switched audio output to `USAGE_MEDIA` + `LoudnessEnhancer` (`+11 dB` toggle) + independent `0%–150%` software slider with smooth `tanh` limiter.
+- **Hands-Free Wake Word ("Hey Lumen" / "Lumen"):** On-device `SpeechRecognizer` loop (zero API cost while waiting) that wakes the app and triggers live view (or resumes instantly from Standby!). *Note: Android 14+ requires screen-capture consent once per session when cold-starting from background.*
+- **Rotation-Fixed Pixel Clicking & Game Multi-Click:** Dynamically recreates `VirtualDisplay` + `ImageReader` on portrait/landscape changes, `0.5px` / `68ms` taps so games never drop synthetic input, `rapid_tap` multi-clicking, tighter `10px` Set-of-Mark icon dedup (up to `#60` marks), and `280ms` post-click verify settle.
+- **4K Native Capture Buffer:** `720p / 1080p / 1440p / Native 4K` local capture buffer for razor-sharp `540×540` `3×` zoom crops *(decoupled from motion-gated 1–2 FPS AI WebSocket streaming per Gemini Live API limits)*.
+- **Live Typing HUD:** Focuses the soft keyboard visibly and types character-by-character with a floating keystroke glass pill above the keyboard.
+- **34 Native Tools ("Do Everything"):** adds `set_volume`, `set_brightness`, `set_flashlight`, `media_control`, `open_settings_panel`, `set_timer`, `set_alarm`, `open_url`, `dial_number`, `device_status`, and `rapid_tap` on top of Set-of-Mark `#IDs`, multi-touch, `minecraft_command`, and `deep_think_plan` (`gemini-4-carbon`).
+- **In-App Auto-Updater:** Checks `android-version.json` on GitHub Pages, downloads the `.apk` with live progress, and launches in-place `PackageInstaller` keeping all API keys & settings intact.
 
-## Download & Install
-- **Direct APK:** https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.2.0/LumenDesk-Stream-v4.2.0.apk (also linked from the website)
-- Built automatically by GitHub Actions (**Build LumenDesk Stream Android APK**).
-- *Android 13–15 sideload tip:* if Accessibility shows **"Restricted setting"**, open **App Info → ⋮ → Allow restricted settings** once.
-- *(Note: `FLAG_SECURE` screens such as banking/password apps and DRM video render black by Android OS security design.)*
+## Direct Download
+- https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.3.0/LumenDesk-Stream-v4.3.0.apk
+- *One-time upgrade note:* if moving from `4.2.0` to `4.3.0`, reinstall once to switch to the persistent signing certificate; every update after `4.3.0` updates in-place!

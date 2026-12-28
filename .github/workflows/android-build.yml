@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "android/**"
+      - "android-version.json"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
@@ -38,30 +39,49 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Restore persistent signing keystore
+        env:
+          LD_KEYSTORE_B64: ${{ secrets.LD_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$LD_KEYSTORE_B64" ]; then
+            printf '%s' "$LD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lumendesk.p12"
+            echo "LD_KEYSTORE_PATH=$RUNNER_TEMP/lumendesk.p12" >> "$GITHUB_ENV"
+          fi
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk LumenDesk-Stream-v4.2.0.apk
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Signed Release APK (in-place update compatible!)
+        env:
+          LD_KEYSTORE_PASS: ${{ secrets.LD_KEYSTORE_PASS }}
+          LD_KEY_ALIAS: ${{ secrets.LD_KEY_ALIAS }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Rename & Verify APK Signature
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v4.3.0.apk
+          APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v4.3.0.apk
+          rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v4.2.0
-          path: android/LumenDesk-Stream-v4.2.0.apk
+          name: LumenDesk-Stream-Android-v4.3.0
+          path: android/LumenDesk-Stream-v4.3.0.apk
           retention-days: 90
 
-      - name: Publish Public Release Asset (direct website download)
+      - name: Publish Public Release Asset (direct website & in-app auto-updater download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v4.2.0
-          name: "LumenDesk Stream Android v4.2.0"
+          tag_name: android-v4.3.0
+          name: "LumenDesk Stream Android v4.3.0"
           body: |
-            Standalone **LumenDesk Stream** APK for Android 8.0–15 (no root, no PC required — unlimited API key pool + paired `gemini-4-carbon` deep planner).
-            - **Unlimited API Key Pool:** Add multiple Google AI Studio keys with auto-failover on quota/rate-limits + manual key cycling.
-            - **Dual-Model Brain:** Real-time `gemini-live-1` paired with **`gemini-4-carbon`** / `gemini-4-neon` / `gemini-helium` deep visual planner (`deep_think_plan`).
-            - **Pixel-Perfect 4-Layer Targeting:** Set-of-Mark (`#1..#48`), `click_node`, `500×500` `3×` ruler `zoom_crop`, and auto post-click crosshair + `changedPct` verification.
-            - **23 Native Tools:** multi-touch Minecraft joystick + camera, `pinch`, `scroll_until_found`, `wait_for_text`, `batch_actions`, auto-send `minecraft_command`, and `deep_think_plan`.
-            - *Android 13–15 sideload tip:* if Accessibility shows "Restricted setting", open App Info → ⋮ → Allow restricted settings.
-          files: android/LumenDesk-Stream-v4.2.0.apk
+            Standalone **LumenDesk Stream `4.3.0`** APK for Android 8.0–15 — **persistently signed for future in-place auto-updates**!
+            - **Apple-Style Liquid Glass UI:** Layered obsidian frost, specular rims, pulsing orb, separate **Voice Volume slider (`0%–150%` + `+11 dB` boost)** on the loud bottom speaker (`USAGE_MEDIA`).
+            - **Hands-Free Wake Word:** Toggle **"Hey Lumen" / "Lumen"** on-device wake word (zero API cost while waiting) + Standby fast-resume.
+            - **Precision Rotation Fix + 4K Native Capture:** Dynamically rebuilds `VirtualDisplay` on portrait/landscape changes, adds `0.5px` / `68ms` game-compatible taps, `rapid_tap` multi-clicking, live keyboard typing HUD, and `720p / 1080p / 1440p / Native 4K` capture buffer.
+            - **34 Native Tools ("Do Everything"):** volume, brightness, flashlight, media keys, timers/alarms, Wi-Fi/Sound/Bluetooth panels, dialer, URLs, battery telemetry, Set-of-Mark `#IDs`, `deep_think_plan` (`gemini-4-carbon`), and unlimited API key pool.
+            - **Upgrade Note:** Moving from `4.2.0` to `4.3.0` requires **one final reinstall** to adopt the persistent signing key; **all future updates update in-place inside the app** keeping your keys & settings!
+          files: android/LumenDesk-Stream-v4.3.0.apk
           make_latest: "false"

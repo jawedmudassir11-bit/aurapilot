@@ -29,6 +29,7 @@ import com.lumendesk.stream.capture.ScreenGridRenderer
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
+import com.lumendesk.stream.device.DeviceControlEngine
 import com.lumendesk.stream.live.DeepPlannerClient
 import com.lumendesk.stream.live.GeminiLiveClient
 import com.lumendesk.stream.overlay.LumenRingOverlay
@@ -37,6 +38,7 @@ import com.lumendesk.stream.ui.MainActivity
 import com.lumendesk.stream.ui.MsgRole
 import com.lumendesk.stream.ui.StreamState
 import com.lumendesk.stream.util.ScreenMetricsHelper
+import com.lumendesk.stream.voice.WakeWordService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,10 +58,10 @@ class StreamForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.lumendesk.stream.START"
         const val ACTION_STOP = "com.lumendesk.stream.STOP"
+        const val ACTION_STANDBY = "com.lumendesk.stream.STANDBY"
+        const val ACTION_RESUME_WAKE = "com.lumendesk.stream.RESUME_WAKE"
         const val ACTION_SEND_TEXT = "com.lumendesk.stream.SEND_TEXT"
         const val ACTION_TOGGLE_MUTE = "com.lumendesk.stream.TOGGLE_MUTE"
-        const val ACTION_SWITCH_KEY = "com.lumendesk.stream.SWITCH_KEY"
-        const val ACTION_DEEP_PLAN = "com.lumendesk.stream.DEEP_PLAN"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_TEXT = "text"
@@ -69,6 +71,12 @@ class StreamForegroundService : Service() {
 
         @Volatile
         private var activeInstance: StreamForegroundService? = null
+
+        fun hasWarmProjection(): Boolean = activeInstance?.mediaProjection != null
+
+        fun resumeFromWake(context: Context) {
+            context.startService(Intent(context, StreamForegroundService::class.java).apply { action = ACTION_RESUME_WAKE })
+        }
 
         fun sendText(context: Context, text: String) {
             activeInstance?.let {
@@ -80,6 +88,10 @@ class StreamForegroundService : Service() {
                 action = ACTION_SEND_TEXT
                 putExtra(EXTRA_TEXT, text)
             })
+        }
+
+        fun applyLiveAudio(volume: Float, boost: Boolean) {
+            activeInstance?.audioEngine?.applyOutputSettings(volume, boost)
         }
 
         fun toggleMute() { activeInstance?.toggleMuteInternal() }
@@ -103,9 +115,7 @@ class StreamForegroundService : Service() {
         }
 
         fun stopStream(context: Context) {
-            context.startService(Intent(context, StreamForegroundService::class.java).apply {
-                action = ACTION_STOP
-            })
+            context.startService(Intent(context, StreamForegroundService::class.java).apply { action = ACTION_STOP })
         }
     }
 
@@ -115,6 +125,9 @@ class StreamForegroundService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private var displayManager: DisplayManager? = null
+    private var lastDisplayW = 0
+    private var lastDisplayH = 0
 
     @Volatile private var latestRawBitmap: Bitmap? = null
     private val bitmapLock = Any()
@@ -126,28 +139,53 @@ class StreamForegroundService : Service() {
     private var audioEngine: PcmAudioEngine? = null
     private var liveClient: GeminiLiveClient? = null
     private val deepPlanner = DeepPlannerClient()
+    private lateinit var deviceControl: DeviceControlEngine
     private var overlay: LumenRingOverlay? = null
     private var currentSettings = StreamSettings()
-    @Volatile private var activeKey: String? = null
     @Volatile private var shuttingDown = false
     private var failoverAttempts = 0
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            val real = ScreenMetricsHelper.realSize(this@StreamForegroundService)
+            if (mediaProjection != null && (real.widthPx != lastDisplayW || real.heightPx != lastDisplayH)) {
+                recreateVirtualDisplay()
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
+        deviceControl = DeviceControlEngine(this)
+        displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         ensureChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { shutdownStream("Live stream stopped."); return START_NOT_STICKY }
+            ACTION_STANDBY -> { enterStandby(); return START_STICKY }
+            ACTION_RESUME_WAKE -> {
+                currentSettings = SettingsStore(this).load()
+                if (mediaProjection != null) {
+                    val key = ApiKeyPool.currentHealthyKey()
+                    if (key != null) {
+                        overlay?.showRing()
+                        overlay?.showFloatingPill(muted = false)
+                        connectLiveWithKey(key)
+                    }
+                }
+                return START_STICKY
+            }
             ACTION_TOGGLE_MUTE -> { toggleMuteInternal(); return START_STICKY }
             ACTION_SWITCH_KEY -> { rotateAndReconnectLive("Manual key switch"); return START_STICKY }
             ACTION_DEEP_PLAN -> {
-                val goal = intent.getStringExtra(EXTRA_TEXT).orEmpty().ifBlank { "Analyze screen and recommend best next action." }
-                runDeepPlan(goal)
+                runDeepPlan(intent.getStringExtra(EXTRA_TEXT).orEmpty().ifBlank { "Analyze screen and give best next step." })
                 return START_STICKY
             }
             ACTION_SEND_TEXT -> {
@@ -167,6 +205,7 @@ class StreamForegroundService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                WakeWordService.pauseForStream(this)
                 startForegroundWithTypes(includeMic = currentSettings.micEnabled && currentSettings.modality == "AUDIO")
                 startSession(resultCode, resultData)
             }
@@ -175,7 +214,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk Stream 4.2 active — tap Stop to end")
+        val notif = buildNotification("LumenDesk 4.3 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -209,6 +248,8 @@ class StreamForegroundService : Service() {
         val audio = PcmAudioEngine { chunk, rms ->
             StreamState.update { it.copy(micLevel = rms.coerceIn(0f, 1f)) }
             liveClient?.sendAudioPcm16k(chunk)
+        }.apply {
+            applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost)
         }
         audioEngine = audio
 
@@ -222,14 +263,20 @@ class StreamForegroundService : Service() {
         connectLiveWithKey(firstKey)
     }
 
+    private fun enterStandby() {
+        videoLoopJob?.cancel(); videoLoopJob = null
+        liveClient?.disconnect(); liveClient = null
+        audioEngine?.stopAll()
+        overlay?.hideRing()
+        StreamState.setStatus(ConnectionPhase.IDLE, "Standby — say \"Hey Lumen\" to resume instantly")
+        if (currentSettings.wakeWordEnabled) WakeWordService.resumeAfterStream(this)
+    }
+
     private fun connectLiveWithKey(key: String) {
-        activeKey = key
         val keyLabel = "${ApiKeyPool.activeDisplayIndex()}/${ApiKeyPool.size()}"
         val modelsLabel = if (currentSettings.plannerEnabled) {
             "${currentSettings.liveModel.substringAfterLast('/')} + ${currentSettings.plannerModel.substringAfterLast('/')}"
-        } else {
-            currentSettings.liveModel.substringAfterLast('/')
-        }
+        } else currentSettings.liveModel.substringAfterLast('/')
         StreamState.update { it.copy(activeKeyLabel = keyLabel, activeModelsLabel = modelsLabel) }
 
         liveClient?.disconnect()
@@ -247,17 +294,18 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = "LIVE · Key $curLabel · ${if (currentSettings.plannerEnabled) "+ ${currentSettings.plannerModel}" else "no planner"}",
+                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 34 tools",
                         framesSent = 0,
                         isMuted = false
                     )
                 }
                 StreamState.addMessage(
                     MsgRole.SYS,
-                    if (currentSettings.minecraftPro) "Connected (Key $curLabel) — Minecraft Pro + SoM + ${currentSettings.plannerModel} ready!"
-                    else "Connected (Key $curLabel) — Pixel-Perfect SoM + ${currentSettings.plannerModel} ready!"
+                    if (currentSettings.minecraftPro) "Live (${currentSettings.captureProfile}) — Minecraft Pro + Volume/Brightness + ${currentSettings.plannerModel} ready!"
+                    else "Live (${currentSettings.captureProfile}) — Pixel-Perfect SoM + Loud Audio + Device Control ready!"
                 )
                 if (currentSettings.modality == "AUDIO") {
+                    audioEngine?.applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost)
                     audioEngine?.startPlayback()
                     if (currentSettings.micEnabled) audioEngine?.startMic()
                 }
@@ -301,27 +349,6 @@ class StreamForegroundService : Service() {
         connectLiveWithKey(nextKey)
     }
 
-    private fun runPlanner(goal: String): JSONObject {
-        if (!currentSettings.plannerEnabled) {
-            return JSONObject().put("ok", false).put("error", "Deep Planner is disabled in Settings.")
-        }
-        overlay?.setStatusBadge("Thinking…")
-        val snap = snapshotBitmap()
-        val marks = LumenAccessibilityService.instance?.collectUiMarks(48) ?: emptyList()
-        val jpeg = if (snap != null) {
-            try {
-                val rendered = ScreenGridRenderer.render(snap, drawGrid = currentSettings.gridEnabled, marks = marks)
-                val out = ScreenGridRenderer.encodeJpeg(rendered, 76)
-                rendered.recycle()
-                out
-            } finally {
-                snap.recycle()
-            }
-        } else null
-        val marksJson = LumenAccessibilityService.instance?.getScreenStateJson()?.toString() ?: "{}"
-        return deepPlanner.analyzeAndPlan(currentSettings.plannerModel, goal, jpeg, marksJson)
-    }
-
     private fun startMediaProjection(resultCode: Int, data: Intent): Boolean {
         return try {
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -331,53 +358,12 @@ class StreamForegroundService : Service() {
                 override fun onStop() { shutdownStream("Screen capture ended.") }
             }, Handler(mainLooper))
 
-            // Use TRUE full physical screen dimensions (includes notch & gesture bar!)
-            val real = ScreenMetricsHelper.realSize(this)
-            val scale = (currentSettings.maxWidth.toFloat() / max(real.widthPx, real.heightPx).toFloat()).coerceAtMost(1f)
-            val capW = (real.widthPx * scale).roundToInt().coerceAtLeast(2)
-            val capH = (real.heightPx * scale).roundToInt().coerceAtLeast(2)
-
             val ht = HandlerThread("lumendesk-capture").apply { start() }
-            val h = Handler(ht.looper)
             captureThread = ht
-            captureHandler = h
-
-            val reader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2)
-            reader.setOnImageAvailableListener({ ir ->
-                val img = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try {
-                    val plane = img.planes[0]
-                    val buf = plane.buffer
-                    buf.rewind()
-                    val pixelStride = plane.pixelStride
-                    val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * capW
-                    val paddedW = capW + rowPadding / pixelStride
-                    val padded = Bitmap.createBitmap(paddedW, capH, Bitmap.Config.ARGB_8888)
-                    padded.copyPixelsFromBuffer(buf)
-                    val clean = if (rowPadding > 0) {
-                        val cropped = Bitmap.createBitmap(padded, 0, 0, capW, capH)
-                        padded.recycle()
-                        cropped
-                    } else padded
-                    synchronized(bitmapLock) {
-                        latestRawBitmap?.recycle()
-                        latestRawBitmap = clean
-                    }
-                } catch (_: Throwable) {
-                } finally {
-                    img.close()
-                }
-            }, h)
-
-            virtualDisplay = proj.createVirtualDisplay(
-                "LumenDeskStream",
-                capW, capH, real.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                reader.surface, null, h
-            )
+            captureHandler = Handler(ht.looper)
             mediaProjection = proj
-            imageReader = reader
+            displayManager?.registerDisplayListener(displayListener, Handler(mainLooper))
+            recreateVirtualDisplay()
             true
         } catch (t: Throwable) {
             StreamState.addMessage(MsgRole.ERROR, "Capture init failed: ${t.message}")
@@ -385,9 +371,81 @@ class StreamForegroundService : Service() {
         }
     }
 
+    /** Rebuilds VirtualDisplay + ImageReader dynamically on EVERY rotation (fixes portrait/landscape mis-clicks!). */
+    private fun recreateVirtualDisplay() {
+        val proj = mediaProjection ?: return
+        val h = captureHandler ?: return
+        val real = ScreenMetricsHelper.realSize(this)
+        lastDisplayW = real.widthPx
+        lastDisplayH = real.heightPx
+
+        // Supports true native / 4K panel capture capped to device max pixels (zero upscaling waste!)
+        val targetLongEdge = when (currentSettings.captureProfile) {
+            "native4k" -> max(real.widthPx, real.heightPx).coerceAtMost(3840)
+            "1440p" -> 1440
+            "1080p" -> 1080
+            else -> 720
+        }
+        val scale = (targetLongEdge.toFloat() / max(real.widthPx, real.heightPx).toFloat()).coerceAtMost(1f)
+        val capW = (real.widthPx * scale).roundToInt().coerceAtLeast(2)
+        val capH = (real.heightPx * scale).roundToInt().coerceAtLeast(2)
+
+        try { virtualDisplay?.release() } catch (_: Throwable) {}
+        try { imageReader?.close() } catch (_: Throwable) {}
+
+        val reader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
+        reader.setOnImageAvailableListener({ ir ->
+            val img = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
+            try {
+                val plane = img.planes[0]
+                val buf = plane.buffer
+                buf.rewind()
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * capW
+                val paddedW = capW + rowPadding / pixelStride
+                val padded = Bitmap.createBitmap(paddedW, capH, Bitmap.Config.ARGB_8888)
+                padded.copyPixelsFromBuffer(buf)
+                val clean = if (rowPadding > 0) {
+                    val cropped = Bitmap.createBitmap(padded, 0, 0, capW, capH)
+                    padded.recycle()
+                    cropped
+                } else padded
+                synchronized(bitmapLock) {
+                    latestRawBitmap?.recycle()
+                    latestRawBitmap = clean
+                }
+            } catch (_: Throwable) {
+            } finally {
+                img.close()
+            }
+        }, h)
+
+        virtualDisplay = proj.createVirtualDisplay(
+            "LumenDeskStream4K",
+            capW, capH, real.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader.surface, null, h
+        )
+        imageReader = reader
+        forceNextFrame = true
+    }
+
     private fun snapshotBitmap(): Bitmap? = synchronized(bitmapLock) {
         val b = latestRawBitmap ?: return@synchronized null
         if (b.isRecycled) null else b.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    private fun downscaleForAiStream(src: Bitmap, maxEdge: Int = 1080): Bitmap {
+        val longEdge = max(src.width, src.height)
+        if (longEdge <= maxEdge) return src
+        val ratio = maxEdge.toFloat() / longEdge
+        return Bitmap.createScaledBitmap(
+            src,
+            (src.width * ratio).roundToInt().coerceAtLeast(2),
+            (src.height * ratio).roundToInt().coerceAtLeast(2),
+            true
+        )
     }
 
     private fun snapshotThumb(): IntArray? {
@@ -403,19 +461,20 @@ class StreamForegroundService : Service() {
         videoLoopJob = scope.launch {
             val intervalMs = (1000f / currentSettings.fps.coerceIn(0.5f, 2f)).toLong()
             while (isActive && liveClient?.isReady() == true) {
-                val snap = snapshotBitmap()
-                if (snap != null) {
+                val raw = snapshotBitmap()
+                if (raw != null) {
+                    val streamBmp = downscaleForAiStream(raw, 1080)
                     try {
                         val now = System.currentTimeMillis()
-                        val thumb = ScreenGridRenderer.extractLumaThumb(snap)
+                        val thumb = ScreenGridRenderer.extractLumaThumb(streamBmp)
                         val diff = ScreenGridRenderer.diffPct(lastSentThumb, thumb)
-                        val heartbeatDue = (now - lastSentAtMs) >= 4500L
+                        val heartbeatDue = (now - lastSentAtMs) >= 4200L
                         if (forceNextFrame || heartbeatDue || diff >= 1.2f) {
                             val marks = if (currentSettings.somEnabled) {
-                                LumenAccessibilityService.instance?.collectUiMarks(48) ?: emptyList()
+                                LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
                             } else emptyList()
                             val rendered = ScreenGridRenderer.render(
-                                source = snap,
+                                source = streamBmp,
                                 drawGrid = currentSettings.gridEnabled,
                                 marks = marks
                             )
@@ -428,7 +487,8 @@ class StreamForegroundService : Service() {
                             StreamState.update { it.copy(framesSent = it.framesSent + 1) }
                         }
                     } finally {
-                        snap.recycle()
+                        if (streamBmp != raw) streamBmp.recycle()
+                        raw.recycle()
                     }
                 }
                 delay(intervalMs)
@@ -437,15 +497,16 @@ class StreamForegroundService : Service() {
     }
 
     private fun verifyAfterClick(beforeThumb: IntArray?, nx: Float, ny: Float, pxX: Int, pxY: Int, label: String): Float {
-        val snap = snapshotBitmap() ?: return 0f
+        val raw = snapshotBitmap() ?: return 0f
+        val bmp = downscaleForAiStream(raw, 1080)
         return try {
-            val afterThumb = ScreenGridRenderer.extractLumaThumb(snap)
+            val afterThumb = ScreenGridRenderer.extractLumaThumb(bmp)
             val changed = ScreenGridRenderer.diffPct(beforeThumb, afterThumb)
             val marks = if (currentSettings.somEnabled) {
-                LumenAccessibilityService.instance?.collectUiMarks(48) ?: emptyList()
+                LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
             } else emptyList()
             val marked = ScreenGridRenderer.render(
-                source = snap,
+                source = bmp,
                 drawGrid = currentSettings.gridEnabled,
                 marks = marks,
                 markerNx = nx,
@@ -466,16 +527,56 @@ class StreamForegroundService : Service() {
             }
             ((changed * 10f).roundToInt()) / 10f
         } finally {
-            snap.recycle()
+            if (bmp != raw) bmp.recycle()
+            raw.recycle()
         }
+    }
+
+    private fun runPlanner(goal: String): JSONObject {
+        if (!currentSettings.plannerEnabled) return JSONObject().put("ok", false).put("error", "Deep Planner disabled in Settings.")
+        overlay?.setStatusBadge("Thinking…")
+        val raw = snapshotBitmap()
+        val jpeg = if (raw != null) {
+            val bmp = downscaleForAiStream(raw, 1440)
+            try {
+                val marks = LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
+                val rendered = ScreenGridRenderer.render(bmp, drawGrid = currentSettings.gridEnabled, marks = marks)
+                val out = ScreenGridRenderer.encodeJpeg(rendered, 82)
+                rendered.recycle()
+                out
+            } finally {
+                if (bmp != raw) bmp.recycle()
+                raw.recycle()
+            }
+        } else null
+        val marksJson = LumenAccessibilityService.instance?.getScreenStateJson()?.toString() ?: "{}"
+        return deepPlanner.analyzeAndPlan(currentSettings.plannerModel, goal, jpeg, marksJson)
     }
 
     private suspend fun executeTool(name: String, args: JSONObject): JSONObject {
         val a11y = LumenAccessibilityService.instance
         forceNextFrame = true
         return when (name) {
+            // System & Device ("do everything" — zero Accessibility required!)
+            "set_volume" -> deviceControl.setVolume(
+                stream = args.optString("stream", "media"),
+                levelPct = if (args.has("levelPct")) args.optInt("levelPct") else null,
+                deltaPct = if (args.has("deltaPct")) args.optInt("deltaPct") else null
+            )
+            "set_brightness" -> deviceControl.setBrightness(
+                levelPct = if (args.has("levelPct")) args.optInt("levelPct") else null,
+                deltaPct = if (args.has("deltaPct")) args.optInt("deltaPct") else null
+            )
+            "set_flashlight" -> deviceControl.setFlashlight(args.optBoolean("on", true))
+            "media_control" -> deviceControl.mediaControl(args.optString("action", "play_pause"))
+            "open_settings_panel" -> deviceControl.openSettingsPanel(args.optString("panel", "wifi"))
+            "set_timer" -> deviceControl.setTimer(args.optInt("seconds", 60), args.optString("label", "LumenDesk Timer"))
+            "set_alarm" -> deviceControl.setAlarm(args.optInt("hour", 7), args.optInt("minute", 0), args.optString("label", "LumenDesk Alarm"))
+            "open_url" -> deviceControl.openUrl(args.optString("url"))
+            "dial_number" -> deviceControl.dialNumber(args.optString("phone"))
+            "device_status" -> deviceControl.deviceStatus()
             "stop_stream" -> { shutdownStream("Stopped by AI request."); JSONObject().put("ok", true) }
-            "deep_think_plan" -> runPlanner(args.optString("goal", "Analyze screen and plan exact next clicks."))
+            "deep_think_plan" -> runPlanner(args.optString("goal", "Analyze screen and give exact next clicks."))
             "wait" -> {
                 val ms = args.optLong("ms", 400L).coerceIn(50L, 4000L)
                 delay(ms)
@@ -491,15 +592,16 @@ class StreamForegroundService : Service() {
                 val nx = args.optDouble("nx", 0.5).toFloat()
                 val ny = args.optDouble("ny", 0.5).toFloat()
                 val frac = args.optDouble("cropFraction", 0.22).toFloat()
+                // Uses FULL native-panel (up to 4K!) raw bitmap for razor-sharp zoom detail!
                 val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
                 try {
                     overlay?.setStatusBadge("Zoom-Verify")
-                    val crop = ScreenGridRenderer.zoomCrop(snap, nx, ny, frac, outSize = 500)
-                    val jpeg = ScreenGridRenderer.encodeJpeg(crop, 84)
+                    val crop = ScreenGridRenderer.zoomCrop(snap, nx, ny, frac, outSize = 540)
+                    val jpeg = ScreenGridRenderer.encodeJpeg(crop, 88)
                     crop.recycle()
                     liveClient?.sendVideoJpeg(jpeg)
                     StreamState.update { it.copy(framesSent = it.framesSent + 1) }
-                    JSONObject().put("ok", true).put("nx", nx).put("ny", ny).put("note", "500x500 3x crop with 0.02 ruler ticks pushed to video stream!")
+                    JSONObject().put("ok", true).put("nx", nx).put("ny", ny).put("nativeResolution", "${snap.width}x${snap.height}")
                 } finally {
                     snap.recycle()
                 }
@@ -507,7 +609,7 @@ class StreamForegroundService : Service() {
             "batch_actions" -> {
                 val steps = args.optJSONArray("steps") ?: JSONArray()
                 val results = JSONArray()
-                for (i in 0 until steps.length().coerceAtMost(12)) {
+                for (i in 0 until steps.length().coerceAtMost(14)) {
                     val step = steps.optJSONObject(i) ?: continue
                     val t = step.optString("tool")
                     if (t.isNotEmpty() && t != "batch_actions") {
@@ -531,9 +633,9 @@ class StreamForegroundService : Service() {
                             val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
                             val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
                             if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap #$id")
-                            delay(175L)
+                            delay(280L)
                             val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "#$id")
-                            res.put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                            res.put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                         }
                         res
                     }
@@ -544,9 +646,9 @@ class StreamForegroundService : Service() {
                             val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
                             val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
                             if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Click node")
-                            delay(175L)
+                            delay(280L)
                             val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "NODE")
-                            res.put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                            res.put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                         }
                         res
                     }
@@ -554,26 +656,36 @@ class StreamForegroundService : Service() {
                         val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
                         val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
                         val before = snapshotThumb()
-                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 1)
+                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 1, 68L)
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap")
-                        delay(175L)
+                        delay(280L)
                         val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "TAP")
-                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                     }
                     "double_tap" -> {
                         val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
                         val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
                         val before = snapshotThumb()
-                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 2)
+                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 2, 60L)
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "2× Tap")
-                        delay(175L)
+                        delay(280L)
                         val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "2×")
-                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.8f)
+                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
+                    }
+                    "rapid_tap" -> {
+                        val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
+                        val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
+                        val cnt = args.optInt("count", 5)
+                        val iv = args.optLong("intervalMs", 70L)
+                        overlay?.setStatusBadge("Tap ×$cnt")
+                        val (ok, pxX, pxY) = a11y.rapidTap(nx, ny, cnt, iv)
+                        if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "×$cnt")
+                        JSONObject().put("ok", ok).put("count", cnt).put("xPx", pxX).put("yPx", pxY)
                     }
                     "long_press" -> {
                         val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
                         val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
-                        val dur = args.optLong("durationMs", 650L)
+                        val dur = args.optLong("durationMs", 700L)
                         overlay?.setStatusBadge("Hold ${dur}ms")
                         val (ok, pxX, pxY) = a11y.longPress(nx, ny, dur)
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Hold")
@@ -592,24 +704,15 @@ class StreamForegroundService : Service() {
                     }
                     "pinch" -> {
                         overlay?.setStatusBadge(if (args.optBoolean("zoomIn", true)) "Zoom In" else "Zoom Out")
-                        val ok = a11y.pinch(
-                            args.optDouble("center_nx", 0.5).toFloat(),
-                            args.optDouble("center_ny", 0.5).toFloat(),
-                            args.optBoolean("zoomIn", true)
-                        )
-                        JSONObject().put("ok", ok)
+                        JSONObject().put("ok", a11y.pinch(args.optDouble("center_nx", 0.5).toFloat(), args.optDouble("center_ny", 0.5).toFloat(), args.optBoolean("zoomIn", true)))
                     }
                     "multi_touch_move" -> {
                         overlay?.setStatusBadge("Multi-Touch")
                         val ok = a11y.multiTouchMove(
-                            args.optDouble("f1_from_nx", 0.18).toFloat(),
-                            args.optDouble("f1_from_ny", 0.72).toFloat(),
-                            args.optDouble("f1_to_nx", 0.18).toFloat(),
-                            args.optDouble("f1_to_ny", 0.52).toFloat(),
-                            args.optDouble("f2_from_nx", 0.65).toFloat(),
-                            args.optDouble("f2_from_ny", 0.50).toFloat(),
-                            args.optDouble("f2_to_nx", 0.80).toFloat(),
-                            args.optDouble("f2_to_ny", 0.50).toFloat(),
+                            args.optDouble("f1_from_nx", 0.18).toFloat(), args.optDouble("f1_from_ny", 0.72).toFloat(),
+                            args.optDouble("f1_to_nx", 0.18).toFloat(), args.optDouble("f1_to_ny", 0.52).toFloat(),
+                            args.optDouble("f2_from_nx", 0.65).toFloat(), args.optDouble("f2_from_ny", 0.50).toFloat(),
+                            args.optDouble("f2_to_nx", 0.80).toFloat(), args.optDouble("f2_to_ny", 0.50).toFloat(),
                             args.optLong("durationMs", 450L)
                         )
                         JSONObject().put("ok", ok)
@@ -621,16 +724,17 @@ class StreamForegroundService : Service() {
                     }
                     "scroll_until_found" -> {
                         overlay?.setStatusBadge("Searching…")
-                        a11y.scrollUntilFound(
-                            args.optString("query"),
-                            args.optInt("maxScrolls", 6),
-                            args.optString("direction", "down")
-                        )
+                        a11y.scrollUntilFound(args.optString("query"), args.optInt("maxScrolls", 6), args.optString("direction", "down"))
                     }
                     "wait_for_text" -> a11y.waitForText(args.optString("query"), args.optLong("timeoutMs", 5000L))
                     "type_text" -> {
+                        val txt = args.optString("text")
                         overlay?.setStatusBadge("Typing")
-                        JSONObject().put("ok", a11y.typeText(args.optString("text")))
+                        val ok = a11y.typeTextLive(txt, delayMs = if (currentSettings.showTypingHud) currentSettings.typingSpeedMs else 0) { soFar, ch ->
+                            if (currentSettings.showTypingHud) overlay?.showTypingKey(soFar, ch)
+                        }
+                        if (currentSettings.showTypingHud) overlay?.showTypingKey(txt, "")
+                        JSONObject().put("ok", ok).put("length", txt.length)
                     }
                     "global_action" -> JSONObject().put("ok", a11y.performNav(args.optString("action")))
                     "open_app" -> {
@@ -645,8 +749,10 @@ class StreamForegroundService : Service() {
                         a11y.copyToClipboard(cmd)
                         val opened = a11y.clickNodeByText("Chat").optBoolean("ok")
                         delay(220L)
-                        val typed = a11y.typeText(cmd)
-                        delay(160L)
+                        val typed = a11y.typeTextLive(cmd, delayMs = 20) { soFar, ch ->
+                            if (currentSettings.showTypingHud) overlay?.showTypingKey(soFar, ch)
+                        }
+                        delay(180L)
                         val sent = if (typed) a11y.clickNodeByText("Send").optBoolean("ok") else false
                         JSONObject().put("ok", sent || typed || opened).put("command", cmd).put("sent", sent)
                     }
@@ -668,6 +774,7 @@ class StreamForegroundService : Service() {
         liveClient?.disconnect(); liveClient = null
         audioEngine?.stopAll(); audioEngine = null
         overlay?.hideAll(); overlay = null
+        try { displayManager?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
         try { virtualDisplay?.release() } catch (_: Throwable) {}
         virtualDisplay = null
         try { imageReader?.close() } catch (_: Throwable) {}
@@ -689,6 +796,7 @@ class StreamForegroundService : Service() {
         teardownResources()
         StreamState.setStatus(ConnectionPhase.IDLE, status)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        if (currentSettings.wakeWordEnabled) WakeWordService.resumeAfterStream(this)
         stopSelf()
     }
 
@@ -711,7 +819,7 @@ class StreamForegroundService : Service() {
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 4.2")
+            .setContentTitle("LumenDesk Stream 4.3")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)
