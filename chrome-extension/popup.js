@@ -42,9 +42,15 @@ async function refresh() {
   const orb = document.getElementById("orb");
   const txt = document.getElementById("connText");
   if (h.ok && h.status?.ok) {
-    orb.className = "orb ok";
+    orb.className = h.status.paused ? "orb err" : "orb ok";
     glowOn = !!h.status.glowActive;
-    txt.textContent = `Connected · AuraPilot ${h.status.version} · ${h.status.mode}`;
+    txt.textContent = h.status.paused
+      ? "PAUSED — click Resume to continue"
+      : `Connected · AuraPilot ${h.status.version} · ${h.status.mode}`;
+    const stopBtn = document.getElementById("stopBtn");
+    stopBtn.dataset.paused = h.status.paused ? "1" : "0";
+    stopBtn.textContent = h.status.paused ? "Resume" : "Stop";
+    stopBtn.className = h.status.paused ? "primary" : "danger";
     pasteBtn.style.display = "none";
   } else if (h.ok && h.health?.ok) {
     orb.className = "orb err";
@@ -259,7 +265,8 @@ liveImg.onwheel = (e) => {
 };
 
 document.getElementById("stopBtn").onclick = async () => {
-  await send({ type: "EMERGENCY_STOP" });
+  const isPaused = document.getElementById("stopBtn").dataset.paused === "1";
+  await send({ type: isPaused ? "RESUME" : "EMERGENCY_STOP" });
   refresh();
 };
 

@@ -176,9 +176,21 @@
       syncAutoBtn();
     };
 
-    dockEl.querySelector("#ap-stop").onclick = async () => {
-      await send({ type: "EMERGENCY_STOP" });
-      updateDockStatus("STOPPED", false, true);
+    const stopBtn = dockEl.querySelector("#ap-stop");
+    stopBtn.onclick = async () => {
+      if (stopBtn.dataset.paused === "1") {
+        await send({ type: "RESUME" });
+        stopBtn.dataset.paused = "0";
+        stopBtn.textContent = "Stop";
+        stopBtn.className = "ap-stop";
+        updateDockStatus("RESUMED", true);
+      } else {
+        await send({ type: "EMERGENCY_STOP" });
+        stopBtn.dataset.paused = "1";
+        stopBtn.textContent = "Resume";
+        stopBtn.className = "ap-auto-on";
+        updateDockStatus("PAUSED", false, true);
+      }
     };
 
     refreshHealth();
@@ -366,10 +378,18 @@
     if (!dockEl) return;
     const dot = dockEl.querySelector("#ap-dot");
     const title = dockEl.querySelector(".ap-title");
+    const stopBtn = dockEl.querySelector("#ap-stop");
     if (res.ok && res.status?.ok) {
-      dot.className = "ap-dot on";
-      if (title.textContent.includes("Paste token") || title.textContent.includes("Offline")) {
-        title.textContent = "AuraPilot";
+      if (res.status.paused) {
+        dot.className = "ap-dot err";
+        title.textContent = "AuraPilot · PAUSED";
+        if (stopBtn) { stopBtn.dataset.paused = "1"; stopBtn.textContent = "Resume"; stopBtn.className = "ap-auto-on"; }
+      } else {
+        dot.className = "ap-dot on";
+        if (stopBtn) { stopBtn.dataset.paused = "0"; stopBtn.textContent = "Stop"; stopBtn.className = "ap-stop"; }
+        if (title.textContent.includes("PAUSED") || title.textContent.includes("Paste token") || title.textContent.includes("Offline")) {
+          title.textContent = "AuraPilot";
+        }
       }
     } else if (res.ok && !res.hasToken) {
       dot.className = "ap-dot err";
@@ -452,8 +472,12 @@
       runBtn.disabled = false;
       runBtn.textContent = "Retry";
       runBtn.className = "ap-fail";
-      card.querySelector(".ap-action-code").textContent = `Error: ${String(res.error || "failed").replace(/^Error:\s*/i, "")}`;
-      updateDockStatus(contextDead ? "Refresh tab (⌘R)" : "Error", false, true);
+      const errMsg = String(res.error || "failed").replace(/^Error:\s*/i, "");
+      card.querySelector(".ap-action-code").textContent = `Error: ${errMsg}`;
+      const shortErr = errMsg.toLowerCase().includes("paused")
+        ? "PAUSED — click Resume"
+        : (errMsg.toLowerCase().includes("token") ? "Paste token" : errMsg.slice(0, 26));
+      updateDockStatus(contextDead ? "Refresh tab (⌘R)" : shortErr, false, true);
     }
   }
 
