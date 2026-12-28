@@ -32,6 +32,7 @@ async function refresh() {
     renderLog();
   }
 
+  const pasteBtn = document.getElementById("pasteConnectBtn");
   const h = await send({ type: "HEALTH" });
   const orb = document.getElementById("orb");
   const txt = document.getElementById("connText");
@@ -39,14 +40,36 @@ async function refresh() {
     orb.className = "orb ok";
     glowOn = !!h.status.glowActive;
     txt.textContent = `Connected · AuraPilot ${h.status.version} · ${h.status.mode}`;
+    pasteBtn.style.display = "none";
   } else if (h.ok && h.health?.ok) {
     orb.className = "orb err";
-    txt.textContent = "Daemon online — paste token to pair";
+    txt.textContent = h.hasToken ? "Invalid token — re-paste & Save" : "Daemon online — paste token to pair";
+    pasteBtn.style.display = "block";
   } else {
     orb.className = "orb err";
     txt.textContent = "Offline — launch AuraPilot.app";
+    pasteBtn.style.display = "none";
   }
 }
+
+document.getElementById("pasteConnectBtn").onclick = async () => {
+  try {
+    const clip = (await navigator.clipboard.readText()).trim();
+    if (!clip || clip.length < 24) {
+      document.getElementById("connText").textContent = "Clipboard has no token — run pbcopy command";
+      return;
+    }
+    document.getElementById("tokenInput").value = clip;
+    await send({
+      type: "SAVE_CONFIG",
+      payload: { port: Number(document.getElementById("portInput").value) || 47921, token: clip }
+    });
+    refresh();
+  } catch (_) {
+    document.getElementById("tokenInput").focus();
+    document.getElementById("connText").textContent = "Press Cmd+V in Token box & click Save";
+  }
+};
 
 function renderChips() {
   const box = document.getElementById("siteChips");

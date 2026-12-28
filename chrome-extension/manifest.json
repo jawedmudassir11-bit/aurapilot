@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AuraPilot Bridge — Universal AI Computer Control",
   "short_name": "AuraPilot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Connect Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, and AI Studio directly to your local AuraPilot desktop control engine (mouse, keyboard, screen vision, Game Mode, voice, and sub-10ms reflexes).",
   "permissions": [
     "storage",

@@ -1,11 +1,12 @@
-// AuraPilot Bridge — Background Service Worker (Manifest V3)
-// Sole component holding the AuraPilot local Bearer token and communicating with 127.0.0.1:47921.
+// AuraPilot Bridge v1.1.0 — Background Service Worker (Manifest V3)
+// Features: strict FIFO sequential action queue, smart inter-step timing,
+// token-safe storage, and universal multi-AI tool execution.
 
 const DEFAULT_CONFIG = {
   port: 47921,
   token: "",
-  autoRun: false,          // Safety default: Ask-First (1-click Run) until user enables Auto-Run
-  autoSendResult: false,   // Optionally paste execution results back into chat box
+  autoRun: false,          // Ask-First safety default
+  autoSendResult: false,   // Optional autonomous feedback loop
   showDock: true,
   enabledSites: {
     "gemini.google.com": true,
@@ -21,16 +22,23 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are now connected to my Mac via **AuraPilot Bridge**.
-Whenever I ask you to see my screen, move my mouse, click, type, play a game, open apps, or control my desktop, respond with one or more fenced \`\`\`aurapilot JSON blocks. Keep them concise and execute immediately.
+const TOOL_SCHEMA_PROMPT = `You are connected to my Mac via **AuraPilot Bridge**.
+Whenever I ask you to see my screen, move my mouse, click, type, play a game, open apps, or control my desktop, respond with one or more fenced \`\`\`aurapilot JSON blocks. Keep replies concise and execute immediately.
 
-Format:
+Example (Spotlight launch):
 \`\`\`aurapilot
-{"tool": "reflex", "command": "walk forward"}
+{"tool":"key","key":"space","modifiers":["cmd"],"waitMs":350}
+\`\`\`
+\`\`\`aurapilot
+{"tool":"type","text":"Minecraft","delayMs":20,"waitMs":200}
+\`\`\`
+\`\`\`aurapilot
+{"tool":"key","key":"return"}
 \`\`\`
 
 Available tools:
-- {"tool":"reflex","command":"<instant action>"}  // <10ms local router! e.g. walk, stop walking, sprint, jump, turn left, turn right, look up, look down, mine, place, click, double click, inventory, escape, copy, paste, undo, save, new tab, close tab, scroll down, scroll up, open Safari, focus Journal, make it day, clear weather, aura on, aura off, purple theme, blue theme, type hello
+- {"tool":"reflex","command":"<instant action>"}  // <10ms local router: walk, stop walking, sprint, jump, turn left, turn right, look up, look down, mine, place, click, double click, inventory, escape, copy, paste, undo, save, new tab, close tab, scroll down, scroll up, open Safari, focus Journal, make it day, clear weather, aura on, aura off, purple theme, blue theme, type hello
+- {"tool":"wait","ms":400}
 - {"tool":"screenshot","maxWidth":1280,"quality":0.75}
 - {"tool":"status"}
 - {"tool":"active_app"}
@@ -40,7 +48,7 @@ Available tools:
 - {"tool":"click","nx":0.5,"ny":0.5,"button":"left","clicks":1}
 - {"tool":"drag","from":{"nx":0.2,"ny":0.5},"to":{"nx":0.8,"ny":0.5},"duration":0.4}
 - {"tool":"scroll","dx":0,"dy":-240}
-- {"tool":"type","text":"Hello!","delayMs":12}
+- {"tool":"type","text":"Hello!","delayMs":16}
 - {"tool":"key","key":"return","modifiers":[]}  // modifiers: cmd, shift, opt, ctrl
 - {"tool":"open_app","name":"FastClient"}
 - {"tool":"app_action","action":"focus","target":"Journal"}  // launch, focus, hide, quit, open_url
@@ -54,7 +62,20 @@ Available tools:
 - {"tool":"session","active":true,"durationSeconds":60,"label":"Browser AI Active"}
 - {"tool":"pause"} / {"tool":"resume"}
 
-Reply briefly acknowledging you are connected to AuraPilot.`;
+Reply briefly confirming you are connected to AuraPilot.`;
+
+// Strict FIFO execution queue so multi-block sequences (Spotlight -> Type -> Return) never race!
+let queueChain = Promise.resolve();
+
+function enqueue(fn) {
+  const job = queueChain.then(fn, fn);
+  queueChain = job.catch(() => {});
+  return job;
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, Math.max(0, Math.min(8000, ms))));
+}
 
 async function getConfig() {
   const data = await chrome.storage.local.get("aurapilotConfig");
@@ -75,10 +96,7 @@ async function saveConfig(partial) {
 async function appendLog(entry) {
   const cfg = await getConfig();
   const list = Array.isArray(cfg.actionLog) ? cfg.actionLog.slice(0, 39) : [];
-  list.unshift({
-    ts: new Date().toISOString().slice(11, 19),
-    ...entry
-  });
+  list.unshift({ ts: new Date().toISOString().slice(11, 19), ...entry });
   await saveConfig({ actionLog: list });
 }
 
@@ -86,7 +104,7 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000) {
   const cfg = await getConfig();
   const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
   if (path !== "/health" && !cfg.token) {
-    throw new Error("AuraPilot token missing. Open the extension popup and paste ~/.aurapilot/token.");
+    throw new Error("Token missing — click the AuraPilot Bridge toolbar icon, paste your token (already copied to clipboard!), and click Save.");
   }
   const headers = {};
   if (cfg.token) headers["Authorization"] = `Bearer ${cfg.token.trim()}`;
@@ -101,9 +119,7 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000) {
   try {
     const res = await fetch(base + path, opts);
     const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-    if (!res.ok) {
-      throw new Error(json.error || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
     return json;
   } finally {
     clearTimeout(timer);
@@ -113,11 +129,17 @@ async function callAuraPilot(method, path, body = null, timeoutMs = 15000) {
 async function dispatchTool(cmdObj) {
   const t0 = performance.now();
   const tool = String(cmdObj.tool || cmdObj.action || "").toLowerCase().trim();
+  const waitMs = Number(cmdObj.waitMs || 0);
   const args = { ...cmdObj };
   delete args.tool;
+  delete args.waitMs;
 
   let result;
   switch (tool) {
+    case "wait":
+      await sleep(Number(args.ms || 300));
+      result = { ok: true, waitedMs: Number(args.ms || 300) };
+      break;
     case "status": result = await callAuraPilot("GET", "/api/status"); break;
     case "active_app": result = await callAuraPilot("GET", "/api/active_app"); break;
     case "apps": result = await callAuraPilot("GET", "/api/apps"); break;
@@ -159,6 +181,13 @@ async function dispatchTool(cmdObj) {
       throw new Error(`Unknown AuraPilot tool: ${tool}`);
   }
 
+  // Smart settle gap so consecutive UI actions (e.g. Cmd+Space -> Type -> Return) never race!
+  const defaultSettle = (tool === "key" && args.key === "space" && (args.modifiers || []).includes("cmd"))
+    ? 360
+    : (tool === "open_app" ? 500 : (tool === "type" ? 160 : 90));
+  const settle = waitMs > 0 ? waitMs : defaultSettle;
+  if (settle > 0 && tool !== "wait") await sleep(settle);
+
   const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
   await appendLog({
     tool,
@@ -172,13 +201,10 @@ async function dispatchTool(cmdObj) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
-      // Only allow messages from our own extension popup or allowed AI site content scripts
-      const isExt = sender.id === chrome.runtime.id;
-      if (!isExt) {
+      if (sender.id !== chrome.runtime.id) {
         sendResponse({ ok: false, error: "Unauthorized sender" });
         return;
       }
-
       switch (msg.type) {
         case "GET_CONFIG": {
           const cfg = await getConfig();
@@ -191,31 +217,32 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         }
         case "HEALTH": {
+          const cfg = await getConfig();
           const health = await callAuraPilot("GET", "/health");
           let status = null;
-          try { status = await callAuraPilot("GET", "/api/status"); } catch (_) {}
-          sendResponse({ ok: true, health, status });
+          let authError = null;
+          if (cfg.token) {
+            try { status = await callAuraPilot("GET", "/api/status"); }
+            catch (e) { authError = String(e.message || e); }
+          }
+          sendResponse({ ok: true, health, status, hasToken: !!cfg.token, authError });
           break;
         }
         case "EXECUTE": {
-          const out = await dispatchTool(msg.command || {});
+          // Run sequentially through FIFO queue!
+          const out = await enqueue(() => dispatchTool(msg.command || {}));
           sendResponse(out);
           break;
         }
-        case "GET_PROMPT": {
+        case "GET_PROMPT":
           sendResponse({ ok: true, prompt: TOOL_SCHEMA_PROMPT });
           break;
-        }
-        case "EMERGENCY_STOP": {
-          const out = await dispatchTool({ tool: "pause" });
-          sendResponse(out);
+        case "EMERGENCY_STOP":
+          sendResponse(await dispatchTool({ tool: "pause" }));
           break;
-        }
-        case "RESUME": {
-          const out = await dispatchTool({ tool: "resume" });
-          sendResponse(out);
+        case "RESUME":
+          sendResponse(await dispatchTool({ tool: "resume" }));
           break;
-        }
         default:
           sendResponse({ ok: false, error: `Unknown message type: ${msg.type}` });
       }

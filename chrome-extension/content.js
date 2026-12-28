@@ -1,9 +1,11 @@
-// AuraPilot Bridge — Universal AI Web Content Script
-// Supports Gemini, Google AI Studio, ChatGPT, Claude, Grok, DeepSeek, and Perplexity.
+// AuraPilot Bridge v1.1.0 — Universal AI Web Content Script
+// Fixes: skips auto-running old chat history on page reload, waits for streaming JSON to settle,
+// shows clear pairing status on dock, and executes new blocks sequentially via background FIFO queue.
 
 (() => {
   const HOST = location.hostname;
   const processed = new WeakSet();
+  const pendingTimers = new WeakMap();
   let cfg = { autoRun: false, autoSendResult: false, showDock: true, enabledSites: {} };
   let toolPrompt = "";
   let dockEl = null;
@@ -20,14 +22,14 @@
 
   function findChatInput() {
     const selectors = [
-      'textarea#prompt-textarea',                 // ChatGPT
-      'div#prompt-textarea[contenteditable]',     // ChatGPT new
-      'rich-textarea div[contenteditable="true"]', // Gemini
-      'div.ql-editor[contenteditable="true"]',    // Gemini alt
-      'div[contenteditable="true"][data-testid]', // Claude
-      'div.ProseMirror[contenteditable="true"]',  // Claude / generic
-      'textarea[placeholder*="Ask"]',             // DeepSeek / Perplexity / Grok
-      'textarea[placeholder*="Message"]',         // Generic
+      'textarea#prompt-textarea',
+      'div#prompt-textarea[contenteditable]',
+      'rich-textarea div[contenteditable="true"]',
+      'div.ql-editor[contenteditable="true"]',
+      'div[contenteditable="true"][data-testid]',
+      'div.ProseMirror[contenteditable="true"]',
+      'textarea[placeholder*="Ask"]',
+      'textarea[placeholder*="Message"]',
       'textarea'
     ];
     for (const sel of selectors) {
@@ -41,7 +43,7 @@
     const input = findChatInput();
     if (!input) {
       navigator.clipboard?.writeText(text).catch(() => {});
-      updateDockStatus("Copied to clipboard (click chat box)", false);
+      updateDockStatus("Copied — paste in chat", true);
       return false;
     }
     input.focus();
@@ -92,9 +94,9 @@
     dockEl.innerHTML = `
       <span class="ap-dot" id="ap-dot"></span>
       <span class="ap-title">AuraPilot</span>
-      <button id="ap-tools" title="Inject AuraPilot tool prompt into chat">Tools</button>
-      <button id="ap-snap" title="Attach live screenshot to chat">Snap</button>
-      <button id="ap-auto" title="Toggle Auto-Run for AI tool blocks">Ask</button>
+      <button id="ap-tools" title="Paste AuraPilot tool instructions into chat (Alt+A)">Tools</button>
+      <button id="ap-snap" title="Attach live screenshot into chat">Snap</button>
+      <button id="ap-auto" title="Auto-execute new AI action blocks">Ask</button>
       <button id="ap-stop" class="ap-stop" title="Emergency Stop (⌃⌥⌘⎋)">Stop</button>
     `;
     document.body.appendChild(dockEl);
@@ -104,19 +106,20 @@
         const res = await send({ type: "GET_PROMPT" });
         toolPrompt = res.prompt || "";
       }
-      const ok = insertTextIntoChat(toolPrompt, false);
-      if (ok) updateDockStatus("Tools pasted — press Send!", true);
+      if (insertTextIntoChat(toolPrompt, false)) {
+        updateDockStatus("Tools pasted — hit Send!", true);
+      }
     };
 
     dockEl.querySelector("#ap-snap").onclick = async () => {
       updateDockStatus("Capturing…", true);
-      const res = await send({ type: "EXECUTE", command: { tool: "screenshot", maxWidth: 1024, quality: 0.72 } });
+      const res = await send({ type: "EXECUTE", command: { tool: "screenshot", maxWidth: 1280, quality: 0.72 } });
       if (!res.ok) {
-        updateDockStatus("Err: " + (res.error || "failed").slice(0, 26), false, true);
+        updateDockStatus(res.error?.includes("Token") ? "Paste token in popup!" : "Snap failed", false, true);
         return;
       }
       const attached = attachImageToChat(res.result.imageBase64);
-      updateDockStatus(attached ? `Snap attached (${res.latencyMs}ms)` : "Snap ready", true);
+      updateDockStatus(attached ? `Snap attached (${res.latencyMs}ms)` : "Snap captured", true);
     };
 
     const autoBtn = dockEl.querySelector("#ap-auto");
@@ -146,15 +149,30 @@
     dot.className = "ap-dot" + (isErr ? " err" : (ok ? " on" : ""));
     title.textContent = `AuraPilot · ${text}`;
     setTimeout(() => {
-      if (title && title.textContent.includes(text)) title.textContent = "AuraPilot";
-    }, 3000);
+      if (title && title.textContent === `AuraPilot · ${text}`) {
+        title.textContent = "AuraPilot";
+        refreshHealth();
+      }
+    }, 3500);
   }
 
   async function refreshHealth() {
     const res = await send({ type: "HEALTH" });
     if (!dockEl) return;
     const dot = dockEl.querySelector("#ap-dot");
-    dot.className = "ap-dot" + (res.ok && res.status?.ok ? " on" : " err");
+    const title = dockEl.querySelector(".ap-title");
+    if (res.ok && res.status?.ok) {
+      dot.className = "ap-dot on";
+      if (title.textContent.includes("Paste token") || title.textContent.includes("Offline")) {
+        title.textContent = "AuraPilot";
+      }
+    } else if (res.ok && !res.hasToken) {
+      dot.className = "ap-dot err";
+      title.textContent = "AuraPilot · Paste token";
+    } else {
+      dot.className = "ap-dot err";
+      title.textContent = "AuraPilot · Offline";
+    }
   }
 
   function tryParseAuraBlock(el) {
@@ -163,7 +181,8 @@
     if (!text.startsWith("{") || !text.endsWith("}")) return null;
 
     const looksTagged = cls.includes("aurapilot") ||
-      (el.parentElement?.textContent || "").toLowerCase().includes("aurapilot") ||
+      (el.closest("pre")?.previousElementSibling?.textContent || "").toLowerCase().includes("aurapilot") ||
+      (el.parentElement?.parentElement?.textContent || "").toLowerCase().slice(0, 80).includes("aurapilot") ||
       text.includes('"tool"');
     if (!looksTagged) return null;
 
@@ -183,6 +202,7 @@
     if (res.ok) {
       runBtn.textContent = `✓ ${res.latencyMs}ms`;
       runBtn.className = "ap-done";
+      card.querySelector(".ap-action-code").textContent = JSON.stringify(cmdObj);
       updateDockStatus(`${cmdObj.tool} (${res.latencyMs}ms)`, true);
       if (cfg.autoSendResult && cmdObj.tool !== "screenshot") {
         const clean = { ok: true, tool: cmdObj.tool, latencyMs: res.latencyMs, detail: res.result?.detail || res.result?.action || "ok" };
@@ -196,11 +216,43 @@
       runBtn.textContent = "Retry";
       runBtn.className = "ap-fail";
       card.querySelector(".ap-action-code").textContent = `Error: ${res.error}`;
-      updateDockStatus("Error", false, true);
+      updateDockStatus(res.error?.includes("Token") ? "Paste token in popup!" : "Error", false, true);
     }
   }
 
-  function scanCodeBlocks() {
+  function attachCard(el, cmdObj, isInitialLoad) {
+    processed.add(el);
+    const container = el.closest("pre") || el;
+    // Also check if Gemini wrapped <pre> inside a code-block div
+    const anchor = container.parentElement?.classList?.contains("code-block") ? container.parentElement : container;
+
+    const card = document.createElement("div");
+    card.className = "ap-action-card";
+    card.innerHTML = `
+      <div class="ap-action-meta">
+        <span class="ap-action-label">AuraPilot Action · ${cmdObj.tool}</span>
+        <span class="ap-action-code"></span>
+      </div>
+      <div class="ap-action-btns">
+        <button class="ap-run-btn">${isInitialLoad ? "▶ Replay" : "▶ Run"}</button>
+        <button class="ap-skip-btn" style="opacity:0.75;">Skip</button>
+      </div>
+    `;
+    card.querySelector(".ap-action-code").textContent = JSON.stringify(cmdObj);
+    anchor.insertAdjacentElement("afterend", card);
+
+    const runBtn = card.querySelector(".ap-run-btn");
+    const skipBtn = card.querySelector(".ap-skip-btn");
+    runBtn.onclick = () => runCommandCard(cmdObj, runBtn, card);
+    skipBtn.onclick = () => card.remove();
+
+    // Only auto-execute brand-new AI messages (NEVER replay old chat history on page refresh!)
+    if (!isInitialLoad && cfg.autoRun) {
+      runCommandCard(cmdObj, runBtn, card);
+    }
+  }
+
+  function scanCodeBlocks(isInitialLoad = false) {
     const blocks = document.querySelectorAll("pre code, pre");
     for (const el of blocks) {
       if (el.tagName === "PRE" && el.querySelector("code")) continue;
@@ -209,30 +261,18 @@
       const cmdObj = tryParseAuraBlock(el);
       if (!cmdObj) continue;
 
-      processed.add(el);
-      const container = el.closest("pre") || el;
-      const card = document.createElement("div");
-      card.className = "ap-action-card";
-      card.innerHTML = `
-        <div class="ap-action-meta">
-          <span class="ap-action-label">AuraPilot Action · ${cmdObj.tool}</span>
-          <span class="ap-action-code"></span>
-        </div>
-        <div class="ap-action-btns">
-          <button class="ap-run-btn">▶ Run</button>
-          <button class="ap-skip-btn" style="opacity:0.75;">Skip</button>
-        </div>
-      `;
-      card.querySelector(".ap-action-code").textContent = JSON.stringify(cmdObj);
-      container.insertAdjacentElement("afterend", card);
-
-      const runBtn = card.querySelector(".ap-run-btn");
-      const skipBtn = card.querySelector(".ap-skip-btn");
-      runBtn.onclick = () => runCommandCard(cmdObj, runBtn, card);
-      skipBtn.onclick = () => card.remove();
-
-      if (cfg.autoRun) {
-        runCommandCard(cmdObj, runBtn, card);
+      if (isInitialLoad) {
+        attachCard(el, cmdObj, true);
+      } else {
+        // Wait 180ms for streaming JSON to finish cleanly before creating/running card
+        if (pendingTimers.has(el)) clearTimeout(pendingTimers.get(el));
+        pendingTimers.set(el, setTimeout(() => {
+          pendingTimers.delete(el);
+          if (!processed.has(el)) {
+            const finalObj = tryParseAuraBlock(el);
+            if (finalObj) attachCard(el, finalObj, false);
+          }
+        }, 180));
       }
     }
   }
@@ -246,25 +286,38 @@
     if (cfg.enabledSites && cfg.enabledSites[HOST] === false) return;
 
     createDock();
-    scanCodeBlocks();
+    // Mark all pre-existing history blocks as Replay-only so refreshing never re-triggers old actions!
+    scanCodeBlocks(true);
 
     let scanTimer = null;
     const observer = new MutationObserver(() => {
       if (scanTimer) return;
       scanTimer = setTimeout(() => {
         scanTimer = null;
-        scanCodeBlocks();
-      }, 120);
+        scanCodeBlocks(false);
+      }, 140);
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    setInterval(refreshHealth, 8000);
+    setInterval(refreshHealth, 4000);
   }
 
-  // Hotkey: Alt+A injects AuraPilot Tool Prompt into the active AI chat
   window.addEventListener("keydown", (e) => {
     if (e.altKey && e.key.toLowerCase() === "a") {
       e.preventDefault();
       if (toolPrompt) insertTextIntoChat(toolPrompt, false);
+    }
+  });
+
+  // Sync live config changes (e.g. saving token in popup updates dock dot instantly!)
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.aurapilotConfig?.newValue) {
+      cfg = changes.aurapilotConfig.newValue;
+      const autoBtn = dockEl?.querySelector("#ap-auto");
+      if (autoBtn) {
+        autoBtn.textContent = cfg.autoRun ? "Auto ON" : "Ask";
+        autoBtn.className = cfg.autoRun ? "ap-auto-on" : "";
+      }
+      refreshHealth();
     }
   });
 
