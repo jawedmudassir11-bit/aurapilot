@@ -3,6 +3,8 @@ package com.lumendesk.stream
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.KeyHealth
 import com.lumendesk.stream.gaming.GameProfiles
+import com.lumendesk.stream.gaming.Match3Solver
+import com.lumendesk.stream.gaming.UniversalGameEngine
 import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.update.AppUpdater
 import com.lumendesk.stream.voice.OfflineReflexEngine
@@ -95,8 +97,43 @@ class CoreTests {
 
     @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 440, localCode = 430))
-        assertFalse(AppUpdater.isNewer(remoteCode = 440, localCode = 440))
-        assertFalse(AppUpdater.isNewer(remoteCode = 420, localCode = 440))
+        assertTrue(AppUpdater.isNewer(remoteCode = 450, localCode = 440))
+        assertFalse(AppUpdater.isNewer(remoteCode = 450, localCode = 450))
+        assertFalse(AppUpdater.isNewer(remoteCode = 430, localCode = 450))
+    }
+
+    @Test
+    fun hindiHinglishReflexesWorkOffline() {
+        assertEquals("flashlight", OfflineReflexEngine.parse("Hey Lumen, flashlight chalu karo")?.action)
+        assertEquals(1, OfflineReflexEngine.parse("Hey Lumen, flashlight chalu karo")?.argInt)
+        assertEquals(80, OfflineReflexEngine.parse("Lumen volume 80 kar do")?.argInt)
+        assertEquals(-20, OfflineReflexEngine.parse("brightness kam karo")?.deltaInt)
+        assertEquals("home", OfflineReflexEngine.parse("ghar jao")?.argStr)
+        assertEquals("camera", OfflineReflexEngine.parse("camera kholo")?.argStr)
+    }
+
+    @Test
+    fun match3SolverFindsFiveMatchOverThreeMatch() {
+        // Row 2 has four reds separated by one gap; row 1 col 2 has red -> swapping (1,2) with (2,2) makes 5-in-a-row!
+        val g = arrayOf(
+            intArrayOf(1, 2, 3, 4, 5),
+            intArrayOf(2, 3, 0, 4, 1),
+            intArrayOf(0, 0, 4, 0, 0),
+            intArrayOf(3, 4, 5, 1, 2),
+            intArrayOf(4, 5, 1, 2, 3)
+        )
+        val moves = Match3Solver.solveGrid(g)
+        assertTrue(moves.isNotEmpty())
+        assertTrue(moves.first().score >= 1000)
+        assertTrue(moves.first().reason.contains("5-match"))
+    }
+
+    @Test
+    fun universalGameEngineDetectsGenresAndValidatesPacks() {
+        assertEquals("sandbox_survival", UniversalGameEngine.autoDetectGenre("com.terraria.game")?.id)
+        assertEquals("match3_puzzle", UniversalGameEngine.autoDetectGenre("com.king.candycrushsaga")?.id)
+        assertEquals("obby_platformer", UniversalGameEngine.autoDetectGenre("com.roblox.client")?.id)
+        assertNotNull(UniversalGameEngine.validatePack("""{"schema":"lumendesk.playbook.v1","gameId":"test"}"""))
+        assertNull(UniversalGameEngine.validatePack("""{"schema":"wrong","gameId":"test"}"""))
     }
 }

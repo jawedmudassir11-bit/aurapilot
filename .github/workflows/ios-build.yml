@@ -1,0 +1,67 @@
+name: Build LumenDesk Stream iOS IPA (Unsigned)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "ios-version.json"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen & generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+
+      - name: Build unsigned iOS Release app
+        run: |
+          cd ios
+          xcodebuild \
+            -project LumenDeskStream.xcodeproj \
+            -scheme LumenDeskStream \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned .ipa (AltStore / Sideloadly)
+        run: |
+          cd ios
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/LumenDeskStream.app Payload/
+          zip -qr LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa Payload
+          ls -lh LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumenDesk-Stream-iOS-v4.5.0-unsigned
+          path: ios/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa
+          retention-days: 90
+
+      - name: Publish unsigned IPA to ios-v4.5.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v4.5.0
+          name: "LumenDesk Stream iOS v4.5.0 (Unsigned IPA)"
+          body: |
+            SwiftUI Apple Liquid Glass iOS companion (`4.5.0`).
+            - **Sideload via AltStore / Sideloadly** (unsigned `.ipa`, no jailbreak required) or open `ios/` in Xcode 16+ to sign with your own Apple ID.
+            - **Honest iOS note:** Apple blocks third-party apps from injecting taps/swipes into other apps — iOS delivers **Live Gemini Coaching, Unlimited API Key Pool + Latency Tester, 8 Universal Genre Brains, Apple Vision OCR, and Mac/Windows Remote Control**.
+          files: ios/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa
+          make_latest: "false"

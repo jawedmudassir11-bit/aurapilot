@@ -1,0 +1,6 @@
+{
+  "versionCode": 450,
+  "versionName": "4.5.0",
+  "ipaUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v4.5.0/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa",
+  "notes": "SwiftUI Apple Liquid Glass iOS companion: Gemini Live 1 + gemini-4-carbon, Unlimited API Key Pool + Latency Tester, ReplayKit Broadcast Upload Extension, Apple Vision OCR, Match-3 Solver, App Intents/Shortcuts, and Mac/Windows Remote Control. (Note: iOS blocks third-party touch injection into other apps; sideload unsigned IPA via AltStore/Sideloadly or sign in Xcode.)"
+}

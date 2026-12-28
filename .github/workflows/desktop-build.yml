@@ -1,0 +1,86 @@
+name: Build Desktop Installers (macOS Universal DMG & Windows EXE)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "Info.plist"
+      - "build.sh"
+      - "windows/**"
+      - "assets/**"
+      - "desktop-version.json"
+      - ".github/workflows/desktop-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-dmg:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal macOS .app & .dmg (Apple Silicon + Intel)
+        run: |
+          chmod +x build.sh
+          UNIVERSAL=1 BUILD_DMG=1 LUMENDESK_VERSION=4.5.0 ./build.sh
+          ls -lh LumenDesk-macOS-v4.5.0-Universal.dmg
+          lipo -info LumenDesk.app/Contents/MacOS/LumenDesk
+
+      - name: Upload macOS DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumenDesk-macOS-v4.5.0-Universal
+          path: LumenDesk-macOS-v4.5.0-Universal.dmg
+          retention-days: 90
+
+      - name: Publish macOS DMG to desktop-v4.5.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v4.5.0
+          name: "LumenDesk Desktop v4.5.0 (macOS Universal DMG + Windows EXE)"
+          body: |
+            Standalone native installers for **LumenDesk 4.5.0**:
+            - **macOS (`LumenDesk-macOS-v4.5.0-Universal.dmg`):** Universal binary (**Apple Silicon M1–M4 + Intel Macs**), 4K 60 FPS SCStream ring buffer, 2×2 Motion Strip, Apple Vision OCR, 8 Universal Genre Brains, API Key Pool + Latency Tester, Liquid Glass UI, and in-app auto-updater. *(Ad-hoc signed: first launch Right-click → Open if Gatekeeper prompts.)*
+            - **Windows (`LumenDesk-Windows-v4.5.0.exe`):** Standalone Windows 10/11 executable (zero Python install needed!), DPI-aware capture + 2×2 Motion Strip, Liquid Glass Studio UI, 8 Universal Genre Brains, and auto-updater check. *(Unsigned: first launch More info → Run anyway if SmartScreen prompts.)*
+          files: LumenDesk-macOS-v4.5.0-Universal.dmg
+          make_latest: "true"
+
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip pyinstaller pillow mss
+
+      - name: Generate Windows .ico & compile standalone EXE
+        shell: pwsh
+        run: |
+          python -c "from PIL import Image; im=Image.open('assets/lumendesk-icon-1024.png').convert('RGBA'); im.save('windows/lumendesk.ico', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+          pyinstaller --onefile --noconsole --name LumenDesk-Windows-v4.5.0 --icon windows/lumendesk.ico --distpath dist windows/lumendesk_win.py
+          Get-Item dist\LumenDesk-Windows-v4.5.0.exe | Select-Object Name, Length
+
+      - name: Upload Windows EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumenDesk-Windows-v4.5.0
+          path: dist/LumenDesk-Windows-v4.5.0.exe
+          retention-days: 90
+
+      - name: Publish Windows EXE to desktop-v4.5.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v4.5.0
+          name: "LumenDesk Desktop v4.5.0 (macOS Universal DMG + Windows EXE)"
+          files: dist/LumenDesk-Windows-v4.5.0.exe
+          make_latest: "true"

@@ -109,6 +109,7 @@ import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.ShizukuHelper
+import com.lumendesk.stream.gaming.UniversalGameEngine
 import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.service.StreamForegroundService
 import com.lumendesk.stream.update.AppUpdater
@@ -542,11 +543,12 @@ private fun LumenDeskStreamApp(
                     if (ui.lastTapInfo.isNotBlank()) {
                         Text("Last verify: ${ui.lastTapInfo}", color = Cyan, fontSize = 11.sp)
                     }
-                    if (ui.privacyShieldActive || ui.thermalStatusText.isNotBlank() || ui.activeGameLabel.isNotBlank()) {
+                    if (ui.privacyShieldActive || ui.thermalStatusText.isNotBlank() || ui.activeGameLabel.isNotBlank() || ui.activeGenreLabel.isNotBlank()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (ui.privacyShieldActive) StatusChip("Privacy Shield ON", Color(0xFFFFB4B4))
                             if (ui.thermalStatusText.isNotBlank()) StatusChip(ui.thermalStatusText, Color(0xFFFFD056))
                             if (ui.activeGameLabel.isNotBlank()) StatusChip("Game: ${ui.activeGameLabel}", Cyan)
+                            if (ui.activeGenreLabel.isNotBlank()) StatusChip("Brain: ${ui.activeGenreLabel}", Sky)
                         }
                     }
                     // Live AI Vision Preview Thumbnail (exact frame Gemini sees!)
@@ -834,6 +836,13 @@ private fun LumenDeskStreamApp(
                     color = Color(0x90E2ECFA),
                     fontSize = 10.5.sp
                 )
+                OptionRow(
+                    "Universal Genre Brain (95%+ of all games)",
+                    listOf("auto") + UniversalGameEngine.GENRES.map { it.id },
+                    settings.genreBrainId
+                ) { gid -> saveSettings(settings.copy(genreBrainId = gid)) }
+                CheckLine("Auto 2×2 Motion Strip (velocity vision for live games)", settings.motionStripAuto) { saveSettings(settings.copy(motionStripAuto = it)) }
+                CheckLine("PC ↔ Phone Sync Bridge (loopback port 47922 / USB adb)", settings.phoneSyncEnabled) { saveSettings(settings.copy(phoneSyncEnabled = it)) }
                 CheckLine("Self-healing auto-retry (zoom → Carbon → re-tap)", settings.selfHealEnabled) { saveSettings(settings.copy(selfHealEnabled = it)) }
                 CheckLine("Privacy Shield (auto-pause banking / UPI / passwords)", settings.privacyShieldEnabled) { saveSettings(settings.copy(privacyShieldEnabled = it)) }
                 if (settings.privacyShieldEnabled) {

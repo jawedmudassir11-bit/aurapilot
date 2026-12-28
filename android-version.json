@@ -1,6 +1,6 @@
 {
-  "versionCode": 440,
-  "versionName": "4.4.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.4.0/LumenDesk-Stream-v4.4.0.apk",
-  "notes": "On-device ML Kit OCR, auto self-healing tap retry, live AI Vision Preview window, Privacy Shield auto-pause, offline <20ms voice reflexes, Notification Reader & Quick Reply, Macro Recorder & App Memory, Adaptive Thermal/Battery Guard, 1-Tap API Key Pool Latency Tester, Pro Gaming Suite (Minecraft, Roblox, Geometry Dash, Candy Crush, COD Mobile coaching + continueStroke joystick + calibration), 45 native tools."
+  "versionCode": 450,
+  "versionName": "4.5.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.5.0/LumenDesk-Stream-v4.5.0.apk",
+  "notes": "Universal Game Engine: 2x2 Motion Strip (velocity/direction in 1 frame), 8 Universal Genre Brains, auto_map_game calibration, Zero-API Match-3 board solver, HUD Telemetry Reader (OCR + HSV HP/mana bars), 3-finger continuous multi_finger_game, Death Replay self-learning memory, Hindi/Hinglish offline voice reflexes, optional USB/Tailscale PC<->Phone sync bridge, Apple-exact Liquid Glass UI, 52 native tools."
 }

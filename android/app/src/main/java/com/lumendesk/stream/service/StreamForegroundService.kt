@@ -25,6 +25,7 @@ import androidx.core.content.IntentCompat
 import com.lumendesk.stream.R
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
 import com.lumendesk.stream.audio.PcmAudioEngine
+import com.lumendesk.stream.capture.MotionStripBuffer
 import com.lumendesk.stream.capture.ScreenGridRenderer
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.MacroAndMemoryStore
@@ -34,12 +35,16 @@ import com.lumendesk.stream.device.DeviceControlEngine
 import com.lumendesk.stream.device.ThermalBatteryGuard
 import com.lumendesk.stream.gaming.GameCalibrationStore
 import com.lumendesk.stream.gaming.GameProfiles
+import com.lumendesk.stream.gaming.HudTelemetryReader
+import com.lumendesk.stream.gaming.Match3Solver
+import com.lumendesk.stream.gaming.UniversalGameEngine
 import com.lumendesk.stream.live.DeepPlannerClient
 import com.lumendesk.stream.live.GeminiLiveClient
 import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.ocr.OfflineOcrEngine
 import com.lumendesk.stream.overlay.LumenRingOverlay
 import com.lumendesk.stream.privacy.PrivacyShield
+import com.lumendesk.stream.sync.PhoneSyncServer
 import com.lumendesk.stream.ui.ConnectionPhase
 import com.lumendesk.stream.ui.MainActivity
 import com.lumendesk.stream.ui.MsgRole
@@ -151,6 +156,9 @@ class StreamForegroundService : Service() {
     private lateinit var deviceControl: DeviceControlEngine
     private lateinit var macroStore: MacroAndMemoryStore
     private lateinit var gameCalStore: GameCalibrationStore
+    private lateinit var hudReader: HudTelemetryReader
+    private val motionBuffer = MotionStripBuffer(5)
+    private var phoneSyncServer: PhoneSyncServer? = null
     private var overlay: LumenRingOverlay? = null
     private var currentSettings = StreamSettings()
     @Volatile private var shuttingDown = false
@@ -177,6 +185,8 @@ class StreamForegroundService : Service() {
         deviceControl = DeviceControlEngine(this)
         macroStore = MacroAndMemoryStore(this)
         gameCalStore = GameCalibrationStore(this)
+        hudReader = HudTelemetryReader(this)
+        phoneSyncServer = PhoneSyncServer(this) { StreamState.state.value.latestPreviewJpeg }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         ensureChannel()
     }
@@ -229,7 +239,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 4.4 live — tap Stop to end")
+        val notif = buildNotification("LumenDesk 4.5 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -275,6 +285,7 @@ class StreamForegroundService : Service() {
             shutdownStream("No valid API keys in pool — add one in Settings.")
             return
         }
+        if (currentSettings.phoneSyncEnabled) phoneSyncServer?.start(47922) else phoneSyncServer?.stop()
         connectLiveWithKey(firstKey)
     }
 
@@ -309,7 +320,7 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 45 tools",
+                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 52 tools",
                         framesSent = 0,
                         isMuted = false
                     )
@@ -496,9 +507,10 @@ class StreamForegroundService : Service() {
                     forceNextFrame = true
                 }
 
-                // Auto-detect game playbook label for status display
+                // Auto-detect game playbook & universal genre brain
                 val detectedGame = GameProfiles.detectForPackage(fgPkg)
-                StreamState.update { it.copy(activeGameLabel = detectedGame?.title.orEmpty()) }
+                val detectedGenre = UniversalGameEngine.byId(currentSettings.genreBrainId) ?: UniversalGameEngine.autoDetectGenre(fgPkg)
+                StreamState.update { it.copy(activeGameLabel = detectedGame?.title.orEmpty(), activeGenreLabel = detectedGenre?.title.orEmpty()) }
 
                 // Adaptive Thermal & Battery Guard
                 val baseFps = currentSettings.fps.coerceIn(0.5f, 2f)
@@ -513,26 +525,34 @@ class StreamForegroundService : Service() {
                 if (raw != null) {
                     val streamBmp = downscaleForAiStream(raw, effEdge)
                     try {
+                        motionBuffer.push(streamBmp)
                         val now = System.currentTimeMillis()
                         val thumb = ScreenGridRenderer.extractLumaThumb(streamBmp)
                         val diff = ScreenGridRenderer.diffPct(lastSentThumb, thumb)
                         val heartbeatDue = (now - lastSentAtMs) >= 4200L
                         if (forceNextFrame || heartbeatDue || diff >= 1.2f) {
-                            val marks = if (currentSettings.somEnabled) {
-                                LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
-                            } else emptyList()
-                            val rendered = ScreenGridRenderer.render(
-                                source = streamBmp,
-                                drawGrid = currentSettings.gridEnabled,
-                                marks = marks
-                            )
-                            val jpeg = ScreenGridRenderer.encodeJpeg(rendered, currentSettings.jpegQuality)
-                            rendered.recycle()
-                            liveClient?.sendVideoJpeg(jpeg)
-                            lastSentThumb = thumb
-                            lastSentAtMs = now
-                            forceNextFrame = false
-                            StreamState.update { it.copy(framesSent = it.framesSent + 1, latestPreviewJpeg = jpeg) }
+                            val jpeg = if (currentSettings.motionStripAuto) {
+                                motionBuffer.buildStripJpeg(currentSettings.jpegQuality) ?: ByteArray(0)
+                            } else {
+                                val marks = if (currentSettings.somEnabled) {
+                                    LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
+                                } else emptyList()
+                                val rendered = ScreenGridRenderer.render(
+                                    source = streamBmp,
+                                    drawGrid = currentSettings.gridEnabled,
+                                    marks = marks
+                                )
+                                val out = ScreenGridRenderer.encodeJpeg(rendered, currentSettings.jpegQuality)
+                                rendered.recycle()
+                                out
+                            }
+                            if (jpeg.isNotEmpty()) {
+                                liveClient?.sendVideoJpeg(jpeg)
+                                lastSentThumb = thumb
+                                lastSentAtMs = now
+                                forceNextFrame = false
+                                StreamState.update { it.copy(framesSent = it.framesSent + 1, latestPreviewJpeg = jpeg) }
+                            }
                         }
                     } finally {
                         if (streamBmp != raw) streamBmp.recycle()
@@ -645,6 +665,72 @@ class StreamForegroundService : Service() {
         val a11y = LumenAccessibilityService.instance
         forceNextFrame = true
         return when (name) {
+            "get_motion_strip" -> {
+                val strip = motionBuffer.buildStripJpeg(82)
+                    ?: return JSONObject().put("ok", false).put("error", "Not enough frames yet.")
+                liveClient?.sendVideoJpeg(strip)
+                StreamState.update { it.copy(framesSent = it.framesSent + 1, latestPreviewJpeg = strip) }
+                JSONObject().put("ok", true).put("note", "2x2 temporal motion strip sent into live video stream (t-3, t-2, t-1, NOW).")
+            }
+            "solve_match3_board" -> {
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                try {
+                    Match3Solver.solveFromBitmap(
+                        snap,
+                        rows = args.optInt("rows", 9),
+                        cols = args.optInt("cols", 9),
+                        leftNx = args.optDouble("left_nx", 0.05).toFloat(),
+                        topNx = args.optDouble("top_ny", 0.24).toFloat(),
+                        rightNx = args.optDouble("right_nx", 0.95).toFloat(),
+                        bottomNx = args.optDouble("bottom_ny", 0.78).toFloat()
+                    )
+                } finally {
+                    snap.recycle()
+                }
+            }
+            "save_hud_region" -> hudReader.saveRegion(
+                args.optString("game", currentSettings.gameProfileId),
+                args.optString("name", "hp"),
+                args.optDouble("left_nx", 0.05).toFloat(),
+                args.optDouble("top_ny", 0.04).toFloat(),
+                args.optDouble("right_nx", 0.35).toFloat(),
+                args.optDouble("bottom_ny", 0.09).toFloat(),
+                args.optString("mode", "ocr")
+            )
+            "read_hud_telemetry" -> {
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                try {
+                    hudReader.readAll(args.optString("game", currentSettings.gameProfileId), snap)
+                } finally {
+                    snap.recycle()
+                }
+            }
+            "auto_map_game" -> {
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                val gameId = args.optString("game", LumenAccessibilityService.instance?.foregroundPackage().orEmpty().ifBlank { "custom" })
+                val ocr = try { OfflineOcrEngine.scanJson(snap, 40) } finally { snap.recycle() }
+                val plan = if (currentSettings.plannerEnabled) {
+                    runPlanner("Auto-map game controls for '$gameId'. OCR labels: $ocr. Return concise JSON of approximate normalized button coords for joystick, jump, primary, inventory, chat, pause, score/hp HUD regions.")
+                } else JSONObject().put("ok", true).put("ocr", ocr)
+                plan.put("game", gameId).put("ocrCount", ocr.optInt("count"))
+            }
+            "analyze_death_replay" -> {
+                val frames = motionBuffer.recentJpegs(5)
+                val last = frames.lastOrNull() ?: return JSONObject().put("ok", false).put("error", "No recent replay frames.")
+                val gameId = args.optString("game", currentSettings.gameProfileId)
+                val strip = motionBuffer.buildStripJpeg(82) ?: last
+                val res = deepPlanner.analyzeAndPlan(
+                    currentSettings.plannerModel,
+                    "Death/Fail Replay for '$gameId'. Inspect this 2x2 sequence right before failure and give ONE short concrete lesson (<140 chars) to avoid repeating this mistake.",
+                    strip,
+                    "{}"
+                )
+                if (res.optBoolean("ok")) {
+                    val lesson = res.optString("plan").replace("\n", " ").take(180)
+                    macroStore.rememberNote(gameId, lesson)
+                    res.put("savedToMemory", true).put("game", gameId)
+                } else res
+            }
             "ocr_scan" -> {
                 val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
                 try { OfflineOcrEngine.scanJson(snap, 35) } finally { snap.recycle() }
@@ -770,6 +856,25 @@ class StreamForegroundService : Service() {
                         val res = JSONObject().put("ok", ok).put("matched", hit.text).put("nx", hit.centerNx).put("ny", hit.centerNy).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                         maybeSelfHealTap(a11y, hit.centerNx, hit.centerNy, diff)?.let { res.put("heal", it) }
                         res
+                    }
+                    "multi_finger_game" -> {
+                        val gameId = currentSettings.gameProfileId.takeIf { it != "auto" } ?: "minecraft"
+                        val cal = gameCalStore.getControl(gameId, "joystick")
+                        val jx = if (args.has("joy_nx")) args.optDouble("joy_nx").toFloat() else (cal?.first ?: 0.16f)
+                        val jy = if (args.has("joy_ny")) args.optDouble("joy_ny").toFloat() else (cal?.second ?: 0.72f)
+                        val ok = a11y.multiFingerGame(
+                            joyCx = jx, joyCy = jy,
+                            dirX = args.optDouble("dir_x", 0.0).toFloat(),
+                            dirY = args.optDouble("dir_y", -0.14).toFloat(),
+                            lookFromNx = args.optDouble("look_from_nx", 0.65).toFloat(),
+                            lookFromNy = args.optDouble("look_from_ny", 0.50).toFloat(),
+                            lookDx = args.optDouble("look_dx", 0.0).toFloat(),
+                            lookDy = args.optDouble("look_dy", 0.0).toFloat(),
+                            tapNx = if (args.has("tap_nx")) args.optDouble("tap_nx").toFloat() else null,
+                            tapNy = if (args.has("tap_ny")) args.optDouble("tap_ny").toFloat() else null,
+                            durationMs = args.optLong("durationMs", 520L)
+                        )
+                        JSONObject().put("ok", ok)
                     }
                     "hold_joystick" -> {
                         val gameId = currentSettings.gameProfileId.takeIf { it != "auto" } ?: "minecraft"
@@ -939,6 +1044,8 @@ class StreamForegroundService : Service() {
         imageReader = null
         try { mediaProjection?.stop() } catch (_: Throwable) {}
         mediaProjection = null
+        motionBuffer.clear()
+        phoneSyncServer?.stop()
         captureThread?.quitSafely()
         captureThread = null
         captureHandler = null
@@ -977,7 +1084,7 @@ class StreamForegroundService : Service() {
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 4.4")
+            .setContentTitle("LumenDesk Stream 4.5")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

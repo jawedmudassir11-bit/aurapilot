@@ -720,19 +720,94 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "4.2.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "4.5.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
             return
 
-        if path in ("/", "/live"):
-            html = f"<html><body style='background:#0c1018;color:#fff;font-family:Segoe UI,sans-serif;padding:24px'><h2>LumenDesk 4.0 Windows</h2><p>Running on 127.0.0.1:{PORT}. Open the Chrome Extension (LumenDesk Bridge) for the full Liquid Glass Live Viewport.</p><img src='/frame.jpg?grid=1&token={urllib.parse.quote(TOKEN)}' style='max-width:95%;border-radius:14px;border:1px solid rgba(255,255,255,0.2)'/></body></html>".encode("utf-8")
+        if path in ("/", "/live", "/studio"):
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><title>LumenDesk 4.5.0 Studio</title>
+<style>
+:root{{--bg:#121620;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7}}
+*{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',sans-serif}}
+body{{background:radial-gradient(circle at 18% 0%,rgba(56,97,232,.25),transparent 42%),radial-gradient(circle at 86% 22%,rgba(33,216,247,.16),transparent 42%),var(--bg);color:#fff;min-height:100vh;padding:24px}}
+.wrap{{max-width:1100px;margin:0 auto;display:grid;gap:16px}}
+.glass{{background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid rgba(137,201,248,.26);border-radius:22px;padding:18px;backdrop-filter:blur(26px) saturate(160%);box-shadow:0 18px 46px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.22)}}
+.row{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}
+.brand{{font-size:22px;font-weight:700}}.brand span{{color:var(--sky)}}
+.pill{{padding:7px 14px;border-radius:999px;background:linear-gradient(135deg,#3861e8,#1894f5,#21d8f7);color:#fff;text-decoration:none;font-size:12px;font-weight:600;border:none;cursor:pointer}}
+.pill.ghost{{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}}
+img{{width:100%;border-radius:16px;border:1px solid rgba(137,201,248,.28);margin-top:10px;background:#0a0d14}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}}
+.chip{{padding:10px 12px;border-radius:14px;background:rgba(12,16,24,.6);border:1px solid rgba(255,255,255,.1);font-size:12px;color:rgba(235,244,255,.86)}}
+</style></head><body><div class='wrap'>
+<div class='glass row'><div class='brand'>Lumen<span>Desk</span> 4.5.0 · Windows</div>
+<div class='row'><a class='pill' href='/api/update_check?token={urllib.parse.quote(TOKEN)}'>Check Updates</a>
+<button class='pill ghost' onclick="fetch('/api/motion_strip?token={urllib.parse.quote(TOKEN)}').then(r=>r.json()).then(d=>{{if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64}})">2×2 Motion Strip</button>
+<button class='pill ghost' onclick="location.reload()">Refresh Feed</button></div></div>
+<div class='glass'><div class='row'><div><strong>Live Precision Viewport</strong> · <code>127.0.0.1:{PORT}</code></div><div style='font-size:12px;color:var(--sky)'>Kill Switch: Ctrl + Alt + Shift + Esc</div></div>
+<img id='view' src='/frame.jpg?grid=1&maxWidth=1920&token={urllib.parse.quote(TOKEN)}' alt='Live Screen'/></div>
+<div class='glass'><strong>8 Universal Genre Brains (Zero Cheats / Zero Aimbots)</strong><div class='grid'>
+<div class='chip'><b>Sandbox & Survival</b><br/>Minecraft, Terraria, Stardew</div>
+<div class='chip'><b>Match-3 & Puzzle</b><br/>Candy Crush, Royal Match, 2048</div>
+<div class='chip'><b>Turn-Based & Strategy</b><br/>Chess, Civ, Slay the Spire</div>
+<div class='chip'><b>Obby & Platformer</b><br/>Roblox obbies, runners</div>
+<div class='chip'><b>Tycoon & Sim</b><br/>ROI upgrade loops & idle</div>
+<div class='chip'><b>Single-Player Action</b><br/>Stamina/HP watch & dodge</div>
+<div class='chip'><b>Racing Coach</b><br/>Apex, braking & tuning</div>
+<div class='chip'><b>Rhythm Coach</b><br/>Geometry Dash practice mode</div>
+</div></div></div></body></html>""".encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(html)))
             self.end_headers()
             self.wfile.write(html)
+            return
+
+        if path == "/api/genres":
+            self._send_json({"ok": True, "genres": [
+                {"id": "sandbox_survival", "title": "Sandbox & Survival"},
+                {"id": "match3_puzzle", "title": "Match-3 & Puzzle"},
+                {"id": "turn_based_board", "title": "Turn-Based & Strategy"},
+                {"id": "obby_platformer", "title": "Obby & Platformer"},
+                {"id": "tycoon_idle", "title": "Tycoon, Sim & Idle"},
+                {"id": "action_arpg_sp", "title": "Single-Player Action"},
+                {"id": "racing_coach", "title": "Racing Coach"},
+                {"id": "rhythm_coach", "title": "Rhythm Coach"},
+            ]})
+            return
+
+        if path == "/api/motion_strip":
+            try:
+                frames = []
+                for _ in range(4):
+                    d, _ = capture_frame("jpeg", 960, 0.72, None, grid=False)
+                    if Image is not None:
+                        frames.append(Image.open(io.BytesIO(d)).convert("RGB"))
+                    time.sleep(0.08)
+                if not frames:
+                    raise RuntimeError("Pillow required for motion strip")
+                cw, ch = 480, max(220, int(frames[0].height / max(1, frames[0].width) * 480))
+                out = Image.new("RGB", (cw * 2, ch * 2), (12, 16, 24))
+                for i, im in enumerate(frames[:4]):
+                    im = im.resize((cw, ch))
+                    out.paste(im, ((i % 2) * cw, (i // 2) * ch))
+                buf = io.BytesIO()
+                out.save(buf, format="JPEG", quality=78)
+                self._send_json({"ok": True, "format": "jpeg", "imageBase64": base64.b64encode(buf.getvalue()).decode("ascii")})
+            except Exception as e:
+                self._send_json({"ok": False, "error": str(e)}, 500)
+            return
+
+        if path == "/api/update_check":
+            try:
+                import urllib.request
+                with urllib.request.urlopen("https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json", timeout=8) as r:
+                    info = json.loads(r.read().decode("utf-8"))
+                self._send_json({"ok": True, "current": "4.5.0", "updateAvailable": int(info.get("versionCode", 0)) > 450, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
+            except Exception as e:
+                self._send_json({"ok": False, "error": str(e)}, 500)
             return
 
         if path in ("/frame.jpg", "/frame.png"):
@@ -788,7 +863,7 @@ class AuraHandler(BaseHTTPRequestHandler):
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "4.2.0",
+                "version": "4.5.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -978,13 +1053,22 @@ class AuraHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    if "--version" in sys.argv:
+        print("LumenDesk 4.5.0 (Windows)")
+        return
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.2.0", "platform": "windows"}, indent=2), encoding="utf-8")
+    SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "4.5.0", "platform": "windows"}, indent=2), encoding="utf-8")
     start_overlay_thread()
     start_kill_switch_thread()
-    print(f"LumenDesk 4.0 Windows running at http://127.0.0.1:{PORT}")
+    print(f"LumenDesk 4.5.0 Windows running at http://127.0.0.1:{PORT}")
     print(f"Token stored at: {TOKEN_PATH}")
     print("Emergency Kill Switch: Ctrl + Alt + Shift + Esc")
+    if "--no-browser" not in sys.argv and IS_WIN:
+        try:
+            import webbrowser
+            threading.Timer(0.9, lambda: webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")).start()
+        except Exception:
+            pass
     ThreadingHTTPServer(("127.0.0.1", PORT), AuraHandler).serve_forever()
 
 

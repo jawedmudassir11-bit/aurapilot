@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import CoreGraphics
+import AppKit
 
 final class HTTPServer {
     static let shared = HTTPServer()
@@ -119,7 +120,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "4.2.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "4.5.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
             return
         }
 
@@ -180,6 +181,52 @@ final class HTTPServer {
                 return
             case "/api/windows":
                 sendJSON(conn: conn, obj: ["ok": true, "windows": AppManager.shared.visibleWindowsJSON()])
+                return
+            case "/api/genres":
+                sendJSON(conn: conn, obj: ["ok": true, "genres": UniversalDesktopGames.jsonArray()])
+                return
+            case "/api/update_check":
+                DesktopUpdater.shared.check(silent: false)
+                let avail = DesktopUpdater.shared.available
+                sendJSON(conn: conn, obj: [
+                    "ok": true,
+                    "current": DesktopUpdater.localVersionName,
+                    "updateAvailable": avail != nil,
+                    "latest": avail?.versionName ?? DesktopUpdater.localVersionName,
+                    "macDmgUrl": avail?.macDmgUrl ?? ""
+                ])
+                return
+            case "/api/motion_strip":
+                if let jpg = DesktopMotionBuffer.shared.buildStripJPEG(quality: 0.78) {
+                    sendJSON(conn: conn, obj: [
+                        "ok": true,
+                        "format": "jpeg",
+                        "imageBase64": jpg.base64EncodedString(),
+                        "note": "2x2 temporal motion strip (t-3, t-2, t-1, NOW)"
+                    ])
+                } else {
+                    sendJSON(conn: conn, status: "404 Not Found", obj: ["ok": false, "error": "Motion buffer warming up — fetch /frame.jpg first."])
+                }
+                return
+            case "/api/ocr":
+                if let cg = ScreenCapturer.shared.latestRawCGImage() {
+                    let items = DesktopVisionOCR.recognize(image: cg)
+                    sendJSON(conn: conn, obj: ["ok": true, "count": items.count, "items": items])
+                } else {
+                    ScreenCapturer.shared.captureFrame(format: "jpeg", maxWidth: 1920, quality: 0.85, includeOverlay: false, displayID: nil, drawGrid: false) { [weak self] res in
+                        switch res {
+                        case .success(let (data, _)):
+                            if let src = NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                                let items = DesktopVisionOCR.recognize(image: src)
+                                self?.sendJSON(conn: conn, obj: ["ok": true, "count": items.count, "items": items])
+                            } else {
+                                self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": "OCR decode failed"])
+                            }
+                        case .failure(let err):
+                            self?.sendJSON(conn: conn, status: "403 Forbidden", obj: ["ok": false, "error": err.localizedDescription])
+                        }
+                    }
+                }
                 return
             case "/api/clipboard":
                 sendJSON(conn: conn, obj: ["ok": true, "text": AppManager.shared.readClipboard()])

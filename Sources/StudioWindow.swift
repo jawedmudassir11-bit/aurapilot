@@ -326,14 +326,17 @@ struct StudioRootView: View {
                 .padding(.bottom, 14)
             }
             .background(
-                LinearGradient(
-                    colors: [
-                        Color(nsColor: NSColor(srgbRed: 0.082, green: 0.115, blue: 0.165, alpha: 1.0)),
-                        Color(nsColor: NSColor(srgbRed: 0.068, green: 0.092, blue: 0.132, alpha: 1.0))
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    LinearGradient(
+                        colors: [
+                            Color(nsColor: NSColor(srgbRed: 0.082, green: 0.115, blue: 0.165, alpha: 0.72)),
+                            Color(nsColor: NSColor(srgbRed: 0.068, green: 0.092, blue: 0.132, alpha: 0.80))
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             )
             .navigationSplitViewColumnWidth(min: 196, ideal: 214, max: 236)
         } detail: {
@@ -1118,7 +1121,11 @@ private struct WorkAppsView: View {
 private struct SafetyMCPView: View {
     @ObservedObject var vm: StudioViewModel
     @ObservedObject var voice: AudioAndVoiceEngine
+    @ObservedObject private var updater = DesktopUpdater.shared
+    @ObservedObject private var keyPool = DesktopKeyPool.shared
     @State private var copied = false
+    @State private var newKeysText = ""
+    @State private var testingKeys = false
 
     var body: some View {
         CardBox(title: "macOS Permissions (Step-by-Step)", icon: "lock.shield.fill") {
@@ -1165,6 +1172,62 @@ private struct SafetyMCPView: View {
             Text("Tip: If LumenDesk doesn't appear in System Settings, click Reveal in Finder and drag LumenDesk.app straight into the list.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+        }
+
+        CardBox(title: "In-App Auto-Updater (LumenDesk 4.5.0 Universal)", icon: "arrow.down.circle.fill") {
+            HStack {
+                Text(updater.statusText).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Check Updates") { updater.check(silent: false) }
+                    .buttonStyle(.bordered)
+                if updater.available != nil {
+                    Button(updater.busy ? "Downloading…" : "Download & Open DMG") {
+                        updater.downloadAndOpenDmg()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(updater.busy)
+                }
+            }
+            Text("4K 60 FPS SCStream ring buffer + 2×2 Motion Strip (`/api/motion_strip`) + Apple Vision OCR (`/api/ocr`) + 8 Universal Genre Brains (fair play).")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+
+        CardBox(title: "API Key Pool & Latency Tester (\(keyPool.entries.count) saved)", icon: "key.fill") {
+            HStack {
+                TextField("Paste 1 or multiple AI Studio keys (local 0600)", text: $newKeysText)
+                    .textFieldStyle(.roundedBorder)
+                Button("Add") {
+                    keyPool.addBulk(newKeysText)
+                    newKeysText = ""
+                }
+                .buttonStyle(.borderedProminent)
+                Button(testingKeys ? "Testing…" : "Test All") {
+                    testingKeys = true
+                    keyPool.benchmarkAll { testingKeys = false }
+                }
+                .buttonStyle(.bordered)
+                .disabled(testingKeys || keyPool.entries.isEmpty)
+            }
+            ForEach(keyPool.entries) { e in
+                HStack {
+                    Text(e.masked).font(.caption.monospaced())
+                    Spacer()
+                    Text(e.latencyMs > 0 ? "\(e.status) · \(e.latencyMs)ms" : e.status)
+                        .font(.caption2.bold())
+                        .foregroundStyle(e.status == "READY" ? .cyan : .orange)
+                    Button("Remove") { keyPool.remove(e.key) }.font(.caption2)
+                }
+            }
+        }
+
+        CardBox(title: "Universal Game Genre Brains (Zero Cheats)", icon: "gamecontroller.fill") {
+            ForEach(UniversalDesktopGames.all) { g in
+                HStack(alignment: .top) {
+                    Text(g.title).font(.caption.bold()).frame(width: 150, alignment: .leading)
+                    Text(g.summary).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
         }
 
         CardBox(title: "Emergency Safety Controls", icon: "exclamationmark.octagon.fill") {

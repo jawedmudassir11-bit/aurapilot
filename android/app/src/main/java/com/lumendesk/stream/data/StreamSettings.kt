@@ -28,6 +28,9 @@ data class StreamSettings(
     val toolsEnabled: Boolean = true,
     val minecraftPro: Boolean = false,
     val gameProfileId: String = "auto",
+    val genreBrainId: String = "auto",
+    val motionStripAuto: Boolean = false,
+    val phoneSyncEnabled: Boolean = false,
     val selfHealEnabled: Boolean = true,
     val privacyShieldEnabled: Boolean = true,
     val thermalGuardEnabled: Boolean = true,
@@ -78,6 +81,9 @@ class SettingsStore(context: Context) {
             toolsEnabled = prefs.getBoolean("tools_enabled", true),
             minecraftPro = prefs.getBoolean("minecraft_pro", false),
             gameProfileId = prefs.getString("game_profile_id", "auto").orEmpty().ifBlank { "auto" },
+            genreBrainId = prefs.getString("genre_brain_id", "auto").orEmpty().ifBlank { "auto" },
+            motionStripAuto = prefs.getBoolean("motion_strip_auto", false),
+            phoneSyncEnabled = prefs.getBoolean("phone_sync_enabled", false),
             selfHealEnabled = prefs.getBoolean("self_heal_enabled", true),
             privacyShieldEnabled = prefs.getBoolean("privacy_shield_enabled", true),
             thermalGuardEnabled = prefs.getBoolean("thermal_guard_enabled", true),
@@ -116,6 +122,9 @@ class SettingsStore(context: Context) {
             .putBoolean("tools_enabled", s.toolsEnabled)
             .putBoolean("minecraft_pro", s.minecraftPro)
             .putString("game_profile_id", s.gameProfileId)
+            .putString("genre_brain_id", s.genreBrainId)
+            .putBoolean("motion_strip_auto", s.motionStripAuto)
+            .putBoolean("phone_sync_enabled", s.phoneSyncEnabled)
             .putBoolean("self_heal_enabled", s.selfHealEnabled)
             .putBoolean("privacy_shield_enabled", s.privacyShieldEnabled)
             .putBoolean("thermal_guard_enabled", s.thermalGuardEnabled)

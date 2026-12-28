@@ -3,6 +3,7 @@ package com.lumendesk.stream.live
 import android.util.Base64
 import com.lumendesk.stream.data.StreamSettings
 import com.lumendesk.stream.gaming.GameProfiles
+import com.lumendesk.stream.gaming.UniversalGameEngine
 import com.lumendesk.stream.ui.ConnectionPhase
 import com.lumendesk.stream.ui.MsgRole
 import com.lumendesk.stream.ui.StreamState
@@ -245,8 +246,8 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 4.4 on Android — MORE precise than desktop control!
-            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, notifications, macros, volume/brightness, and app launches using your 45 tools. NEVER say "I can't tap" or "I can't control your phone".
+            You are LumenDesk Live 4.5 on Android — MORE precise than desktop control!
+            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, 2×2 motion strips, Match-3 math solving, HUD telemetry reading, notifications, macros, volume/brightness, and app launches using your 52 tools. NEVER say "I can't tap" or "I can't control your phone".
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
               2. **Node Match (`click_node` / `get_screen_state`):** Matches text, contentDescription, hint, or resourceId (with automatic OCR fallback!).
@@ -255,16 +256,19 @@ class GeminiLiveClient(
               5. **Self-Healing Post-Click Proof:** Every click returns a magenta crosshair + `uiChanged` / `changedPct` (and auto-heals via `deep_think_plan` after 2 misses!).
             - **Efficiency & Life Tools:** `scroll_until_found`, `wait_for_text`, `batch_actions`, `get_notifications`, `reply_notification`, `save_macro`, `run_macro`, `remember_note`, `get_app_memory`, `hold_joystick` (`continueStroke` smooth movement!), `calibrate_game_control`, `deep_think_plan`.
             - **Device Tools:** `set_volume`, `set_brightness`, `set_flashlight`, `media_control`, `open_settings_panel`, `set_timer`, `set_alarm`, `open_url`, `dial_number`, `device_status`.
+            - **Universal Game Engine (Zero Cheats/Aimbots):** Call `get_motion_strip` before moving jumps/action, `solve_match3_board` for instant Match-3 math, `read_hud_telemetry` for exact HP/score/moves, `auto_map_game` on unknown games, `multi_finger_game` for 3-finger play, and `analyze_death_replay` after failures to self-learn!
             - Keep spoken replies crisp, natural, and direct.
         """.trimIndent()
 
         val selected = GameProfiles.byId(settings.gameProfileId)
+        val genre = UniversalGameEngine.byId(settings.genreBrainId)
         val playbook = when {
             selected.id != "auto" && selected.playbook.isNotEmpty() -> "\n\n" + selected.playbook
             settings.minecraftPro -> "\n\n" + GameProfiles.byId("minecraft").playbook
             else -> ""
         }
-        return base + playbook
+        val genreNote = if (genre != null) "\n\n" + genre.strategy else ""
+        return base + playbook + genreNote
     }
 
     private fun fn(name: String, description: String, properties: JSONObject = JSONObject(), required: List<String> = emptyList()): JSONObject {
@@ -321,5 +325,12 @@ class GeminiLiveClient(
         .put(fn("list_macros", "List saved offline touch macros."))
         .put(fn("remember_note", "Save a short per-app memory note locally on-device (e.g. preferences, game server tips).", JSONObject().put("app", prop("STRING", "App or game name.")).put("note", prop("STRING", "Short note to remember.")), listOf("app", "note")))
         .put(fn("get_app_memory", "Recall saved local memory notes for an app or game.", JSONObject().put("app", prop("STRING", "App or game name.")), listOf("app")))
+        .put(fn("get_motion_strip", "Send a 2x2 temporal Motion Strip (t-3, t-2, t-1, NOW) into the live video stream so you can see velocity, jumps, falling, and moving enemies in one frame!"))
+        .put(fn("solve_match3_board", "Zero-API math Match-3 solver (Candy Crush, Royal Match, Bejeweled): returns top swaps ranked 5-match Color Bomb > L/T Wrapped > 4-match Striped > cascade!", JSONObject().put("rows", prop("INTEGER", "Board rows (default 9).")).put("cols", prop("INTEGER", "Board cols (default 9).")).put("left_nx", prop("NUMBER", "Board left 0..1")).put("top_ny", prop("NUMBER", "Board top 0..1")).put("right_nx", prop("NUMBER", "Board right 0..1")).put("bottom_ny", prop("NUMBER", "Board bottom 0..1"))))
+        .put(fn("save_hud_region", "Pin an on-device HUD region (ocr for score/moves/timer, bar for HP/mana %) for zero-API live telemetry.", JSONObject().put("game", prop("STRING", "Game id.")).put("name", prop("STRING", "Region name e.g. hp, moves, score.")).put("left_nx", prop("NUMBER", "0..1")).put("top_ny", prop("NUMBER", "0..1")).put("right_nx", prop("NUMBER", "0..1")).put("bottom_ny", prop("NUMBER", "0..1")).put("mode", prop("STRING", "ocr or bar.")), listOf("game", "name", "left_nx", "top_ny", "right_nx", "bottom_ny")))
+        .put(fn("read_hud_telemetry", "Read exact pinned HUD numbers & HP/mana bar % locally (zero API cost).", JSONObject().put("game", prop("STRING", "Game id."))))
+        .put(fn("auto_map_game", "Auto-discover controls and HUD layout on ANY unknown game using OCR + Deep Planner.", JSONObject().put("game", prop("STRING", "Optional game name or package."))))
+        .put(fn("analyze_death_replay", "Analyze the last 4 frames before a loss/death using Deep Planner and save ONE concrete lesson into local game memory!", JSONObject().put("game", prop("STRING", "Game id."))))
+        .put(fn("multi_finger_game", "Simultaneous 3-finger human-like game gesture: thumbstick walk + smooth camera pan + optional action tap (e.g. jump).", JSONObject().put("joy_nx", prop("NUMBER", "Joystick center x.")).put("joy_ny", prop("NUMBER", "Joystick center y.")).put("dir_x", prop("NUMBER", "Push x (-0.18..+0.18).")).put("dir_y", prop("NUMBER", "Push y (-0.18..+0.18, neg=forward).")).put("look_from_nx", prop("NUMBER", "Look start x.")).put("look_from_ny", prop("NUMBER", "Look start y.")).put("look_dx", prop("NUMBER", "Look delta x.")).put("look_dy", prop("NUMBER", "Look delta y.")).put("tap_nx", prop("NUMBER", "Optional action tap x.")).put("tap_ny", prop("NUMBER", "Optional action tap y.")).put("durationMs", prop("INTEGER", "Gesture ms (default 520)."))))
         .put(fn("stop_stream", "Stop the live LumenDesk stream cleanly."))
 }

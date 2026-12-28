@@ -90,6 +90,57 @@ class LumenAccessibilityService : AccessibilityService() {
         return dispatchStrokeObject(stroke2)
     }
 
+    /**
+     * Simultaneous 3-finger human-like game input:
+     * Finger 1 = continuous thumbstick hold, Finger 2 = smooth camera look pan, Finger 3 = optional action tap (e.g. jump).
+     */
+    suspend fun multiFingerGame(
+        joyCx: Float, joyCy: Float, dirX: Float, dirY: Float,
+        lookFromNx: Float, lookFromNy: Float, lookDx: Float, lookDy: Float,
+        tapNx: Float? = null, tapNy: Float? = null,
+        durationMs: Long = 520L
+    ): Boolean {
+        val (w, h) = realScreenPx()
+        val dur = durationMs.coerceIn(180L, 3000L)
+        val b = GestureDescription.Builder()
+
+        val jx = joyCx.coerceIn(0.04f, 0.96f) * w
+        val jy = joyCy.coerceIn(0.04f, 0.96f) * h
+        val jtx = (joyCx + dirX.coerceIn(-0.18f, 0.18f)).coerceIn(0.02f, 0.98f) * w
+        val jty = (joyCy + dirY.coerceIn(-0.18f, 0.18f)).coerceIn(0.02f, 0.98f) * h
+        val pJoy = Path().apply { moveTo(jx, jy); lineTo(jtx, jty) }
+        b.addStroke(GestureDescription.StrokeDescription(pJoy, 0L, dur, false))
+
+        if (kotlin.math.abs(lookDx) > 0.005f || kotlin.math.abs(lookDy) > 0.005f) {
+            val lx = lookFromNx.coerceIn(0.05f, 0.95f) * w
+            val ly = lookFromNy.coerceIn(0.05f, 0.95f) * h
+            val ltx = (lookFromNx + lookDx.coerceIn(-0.45f, 0.45f)).coerceIn(0.02f, 0.98f) * w
+            val lty = (lookFromNy + lookDy.coerceIn(-0.45f, 0.45f)).coerceIn(0.02f, 0.98f) * h
+            val pLook = Path().apply { moveTo(lx, ly); lineTo(ltx, lty) }
+            b.addStroke(GestureDescription.StrokeDescription(pLook, 0L, dur, false))
+        }
+        if (tapNx != null && tapNy != null) {
+            val ax = tapNx.coerceIn(0.02f, 0.98f) * w
+            val ay = tapNy.coerceIn(0.02f, 0.98f) * h
+            val pTap = Path().apply { moveTo(ax, ay); lineTo(ax + 0.5f, ay) }
+            b.addStroke(GestureDescription.StrokeDescription(pTap, (dur * 0.25f).toLong().coerceAtLeast(30L), 70L, false))
+        }
+        val built = b.build()
+        return suspendCancellableCoroutine { cont ->
+            mainHandler.post {
+                val ok = dispatchGesture(built, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(true)
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(false)
+                    }
+                }, null)
+                if (!ok && cont.isActive) cont.resume(false)
+            }
+        }
+    }
+
     private suspend fun dispatchStrokeObject(stroke: GestureDescription.StrokeDescription): Boolean {
         return suspendCancellableCoroutine { cont ->
             val desc = GestureDescription.Builder().addStroke(stroke).build()

@@ -1,0 +1,7 @@
+{
+  "versionCode": 450,
+  "versionName": "4.5.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v4.5.0/LumenDesk-macOS-v4.5.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v4.5.0/LumenDesk-Windows-v4.5.0.exe",
+  "notes": "4K 60 FPS local capture ring buffer, 2x2 Motion Strip, Apple Vision OCR, 8 Universal Genre Brains, Unlimited API Key Pool + Latency Tester, Apple-exact Liquid Glass UI, Universal macOS DMG (Apple Silicon + Intel), Standalone Windows EXE, and in-app auto-updater."
+}

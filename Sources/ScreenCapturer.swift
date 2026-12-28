@@ -129,6 +129,7 @@ final class ScreenCapturer {
     private let captureQueue = DispatchQueue(label: "com.lumendesk.capture", qos: .userInitiated)
     private let sampleQueue = DispatchQueue(label: "com.lumendesk.scstream.samples", qos: .userInteractive)
     private var _streamFPS: Double = 15.0
+    private var _lastMotionPushTime: Date = .distantPast
 
     // Auto-sleep persistent SCStream after 6s with zero HTTP reads (0% idle CPU, zero thermal throttling!)
     private let idleSleepSeconds: TimeInterval = 6.0
@@ -145,6 +146,15 @@ final class ScreenCapturer {
     func lastFrameDiffPct() -> Double {
         lock.lock(); defer { lock.unlock() }
         return _lastDiffPct
+    }
+
+    func latestRawCGImage(displayID: CGDirectDisplayID? = nil) -> CGImage? {
+        let did = displayID ?? CGMainDisplayID()
+        lock.lock(); defer { lock.unlock() }
+        if let h = _holders.values.first(where: { $0.displayID == did && $0.latestImage != nil }) {
+            return h.latestImage
+        }
+        return _holders.values.first(where: { $0.latestImage != nil })?.latestImage
     }
 
     func activeStreamCount() -> Int {
@@ -241,10 +251,10 @@ final class ScreenCapturer {
             }
             let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
 
-            // Cap buffer width to 1920 for smooth 60 FPS with minimal memory & heat
+            // True 4K 60 FPS hardware ring buffer (auto-sleeps after 6s idle to keep laptop cool!)
             let srcW = max(1, Int(display.width))
             let srcH = max(1, Int(display.height))
-            let capW = min(srcW, 1920)
+            let capW = min(srcW, 3840)
             let capH = max(1, Int((Double(srcH) * Double(capW) / Double(srcW)).rounded()))
 
             let cfg = SCStreamConfiguration()
@@ -259,11 +269,18 @@ final class ScreenCapturer {
             let output = LiveStreamOutput(
                 onFrame: { [weak self, weak holder] cgImg in
                     guard let self = self, let holder = holder else { return }
+                    let now = Date()
+                    var pushMotion = false
                     self.lock.lock()
                     holder.latestImage = cgImg
-                    holder.latestTime = Date()
+                    holder.latestTime = now
                     holder.frameSeq &+= 1
+                    if now.timeIntervalSince(self._lastMotionPushTime) >= 0.18 {
+                        self._lastMotionPushTime = now
+                        pushMotion = true
+                    }
                     self.lock.unlock()
+                    if pushMotion { DesktopMotionBuffer.shared.push(cgImg) }
                 },
                 onStop: { [weak self, weak holder] _ in
                     guard let self = self, let holder = holder else { return }
