@@ -26,7 +26,12 @@ data class StreamSettings(
     val typingSpeedMs: Int = 32,
     val micEnabled: Boolean = true,
     val toolsEnabled: Boolean = true,
-    val minecraftPro: Boolean = false
+    val minecraftPro: Boolean = false,
+    val gameProfileId: String = "auto",
+    val selfHealEnabled: Boolean = true,
+    val privacyShieldEnabled: Boolean = true,
+    val thermalGuardEnabled: Boolean = true,
+    val customPrivacyKeywords: String = ""
 )
 
 class SettingsStore(context: Context) {
@@ -71,7 +76,12 @@ class SettingsStore(context: Context) {
             typingSpeedMs = prefs.getInt("typing_speed_ms", 32).coerceIn(0, 120),
             micEnabled = prefs.getBoolean("mic_enabled", true),
             toolsEnabled = prefs.getBoolean("tools_enabled", true),
-            minecraftPro = prefs.getBoolean("minecraft_pro", false)
+            minecraftPro = prefs.getBoolean("minecraft_pro", false),
+            gameProfileId = prefs.getString("game_profile_id", "auto").orEmpty().ifBlank { "auto" },
+            selfHealEnabled = prefs.getBoolean("self_heal_enabled", true),
+            privacyShieldEnabled = prefs.getBoolean("privacy_shield_enabled", true),
+            thermalGuardEnabled = prefs.getBoolean("thermal_guard_enabled", true),
+            customPrivacyKeywords = prefs.getString("custom_privacy_kw", "").orEmpty()
         )
     }
 
@@ -105,6 +115,11 @@ class SettingsStore(context: Context) {
             .putBoolean("mic_enabled", s.micEnabled)
             .putBoolean("tools_enabled", s.toolsEnabled)
             .putBoolean("minecraft_pro", s.minecraftPro)
+            .putString("game_profile_id", s.gameProfileId)
+            .putBoolean("self_heal_enabled", s.selfHealEnabled)
+            .putBoolean("privacy_shield_enabled", s.privacyShieldEnabled)
+            .putBoolean("thermal_guard_enabled", s.thermalGuardEnabled)
+            .putString("custom_privacy_kw", s.customPrivacyKeywords)
             .apply()
     }
 }

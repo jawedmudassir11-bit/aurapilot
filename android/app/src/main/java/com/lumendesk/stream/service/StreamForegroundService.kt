@@ -27,12 +27,19 @@ import com.lumendesk.stream.accessibility.LumenAccessibilityService
 import com.lumendesk.stream.audio.PcmAudioEngine
 import com.lumendesk.stream.capture.ScreenGridRenderer
 import com.lumendesk.stream.data.ApiKeyPool
+import com.lumendesk.stream.data.MacroAndMemoryStore
 import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
 import com.lumendesk.stream.device.DeviceControlEngine
+import com.lumendesk.stream.device.ThermalBatteryGuard
+import com.lumendesk.stream.gaming.GameCalibrationStore
+import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.live.DeepPlannerClient
 import com.lumendesk.stream.live.GeminiLiveClient
+import com.lumendesk.stream.notifications.LumenNotificationService
+import com.lumendesk.stream.ocr.OfflineOcrEngine
 import com.lumendesk.stream.overlay.LumenRingOverlay
+import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.ui.ConnectionPhase
 import com.lumendesk.stream.ui.MainActivity
 import com.lumendesk.stream.ui.MsgRole
@@ -142,10 +149,14 @@ class StreamForegroundService : Service() {
     private var liveClient: GeminiLiveClient? = null
     private val deepPlanner = DeepPlannerClient()
     private lateinit var deviceControl: DeviceControlEngine
+    private lateinit var macroStore: MacroAndMemoryStore
+    private lateinit var gameCalStore: GameCalibrationStore
     private var overlay: LumenRingOverlay? = null
     private var currentSettings = StreamSettings()
     @Volatile private var shuttingDown = false
     private var failoverAttempts = 0
+    private var consecutiveMisses = 0
+    private var privacyBlockedNow = false
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
@@ -164,6 +175,8 @@ class StreamForegroundService : Service() {
         super.onCreate()
         activeInstance = this
         deviceControl = DeviceControlEngine(this)
+        macroStore = MacroAndMemoryStore(this)
+        gameCalStore = GameCalibrationStore(this)
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         ensureChannel()
     }
@@ -216,7 +229,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 4.3 live — tap Stop to end")
+        val notif = buildNotification("LumenDesk 4.4 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -296,7 +309,7 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 34 tools",
+                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 45 tools",
                         framesSent = 0,
                         isMuted = false
                     )
@@ -461,11 +474,44 @@ class StreamForegroundService : Service() {
         lastSentAtMs = 0L
         forceNextFrame = true
         videoLoopJob = scope.launch {
-            val intervalMs = (1000f / currentSettings.fps.coerceIn(0.5f, 2f)).toLong()
             while (isActive && liveClient?.isReady() == true) {
+                val fgPkg = LumenAccessibilityService.instance?.foregroundPackage().orEmpty()
+                val customKw = currentSettings.customPrivacyKeywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                val isSensitive = currentSettings.privacyShieldEnabled && PrivacyShield.isSensitivePackage(fgPkg, customKw)
+                if (isSensitive) {
+                    if (!privacyBlockedNow) {
+                        privacyBlockedNow = true
+                        overlay?.hideRing()
+                        overlay?.setStatusBadge("Privacy Shield")
+                        StreamState.update { it.copy(privacyShieldActive = true, isRingActive = false) }
+                        StreamState.addMessage(MsgRole.SYS, "Privacy Shield paused screen frames for sensitive app ($fgPkg).")
+                    }
+                    delay(900L)
+                    continue
+                } else if (privacyBlockedNow) {
+                    privacyBlockedNow = false
+                    if (currentSettings.ringEnabled) overlay?.showRing()
+                    overlay?.setStatusBadge("LumenDesk")
+                    StreamState.update { it.copy(privacyShieldActive = false, isRingActive = currentSettings.ringEnabled) }
+                    forceNextFrame = true
+                }
+
+                // Auto-detect game playbook label for status display
+                val detectedGame = GameProfiles.detectForPackage(fgPkg)
+                StreamState.update { it.copy(activeGameLabel = detectedGame?.title.orEmpty()) }
+
+                // Adaptive Thermal & Battery Guard
+                val baseFps = currentSettings.fps.coerceIn(0.5f, 2f)
+                val therm = if (currentSettings.thermalGuardEnabled) {
+                    ThermalBatteryGuard.evaluate(this@StreamForegroundService, baseFps, 1080)
+                } else null
+                val effFps = therm?.effectiveFps ?: baseFps
+                val effEdge = therm?.effectiveMaxEdge ?: 1080
+                StreamState.update { it.copy(thermalStatusText = if (therm?.throttled == true) therm.reason else "") }
+
                 val raw = snapshotBitmap()
                 if (raw != null) {
-                    val streamBmp = downscaleForAiStream(raw, 1080)
+                    val streamBmp = downscaleForAiStream(raw, effEdge)
                     try {
                         val now = System.currentTimeMillis()
                         val thumb = ScreenGridRenderer.extractLumaThumb(streamBmp)
@@ -486,14 +532,14 @@ class StreamForegroundService : Service() {
                             lastSentThumb = thumb
                             lastSentAtMs = now
                             forceNextFrame = false
-                            StreamState.update { it.copy(framesSent = it.framesSent + 1) }
+                            StreamState.update { it.copy(framesSent = it.framesSent + 1, latestPreviewJpeg = jpeg) }
                         }
                     } finally {
                         if (streamBmp != raw) streamBmp.recycle()
                         raw.recycle()
                     }
                 }
-                delay(intervalMs)
+                delay((1000f / effFps).toLong())
             }
         }
     }
@@ -524,6 +570,7 @@ class StreamForegroundService : Service() {
             StreamState.update {
                 it.copy(
                     framesSent = it.framesSent + 1,
+                    latestPreviewJpeg = jpeg,
                     lastTapInfo = "$label ($pxX,$pxY) Δ${String.format(Locale.US, "%.1f", changed)}%"
                 )
             }
@@ -555,10 +602,79 @@ class StreamForegroundService : Service() {
         return deepPlanner.analyzeAndPlan(currentSettings.plannerModel, goal, jpeg, marksJson)
     }
 
+    /** Self-Healing Tap Helper: after 2 consecutive no-change taps, runs 540x540 zoom_crop -> gemini-4-carbon correction -> retries ONCE! */
+    private suspend fun maybeSelfHealTap(a11y: LumenAccessibilityService, lastNx: Float, lastNy: Float, changedPct: Float): JSONObject? {
+        if (changedPct >= 0.7f) {
+            consecutiveMisses = 0
+            return null
+        }
+        consecutiveMisses += 1
+        if (!currentSettings.selfHealEnabled || !currentSettings.plannerEnabled || consecutiveMisses < 2) return null
+        consecutiveMisses = 0
+
+        val raw = snapshotBitmap() ?: return null
+        return try {
+            overlay?.setStatusBadge("Self-Healing…")
+            val crop = ScreenGridRenderer.zoomCrop(raw, lastNx, lastNy, 0.24f, 540)
+            val cropJpeg = ScreenGridRenderer.encodeJpeg(crop, 85)
+            crop.recycle()
+            val plan = deepPlanner.analyzeAndPlan(
+                currentSettings.plannerModel,
+                "The previous tap at (${String.format(Locale.US, "%.3f", lastNx)}, ${String.format(Locale.US, "%.3f", lastNy)}) did NOT change the screen. Read the 0.02 ruler ticks on this 3x zoomed crop and reply ONLY with JSON {\"nx\":0.000,\"ny\":0.000} pointing at the exact center of the intended button.",
+                cropJpeg,
+                "{}"
+            )
+            if (!plan.optBoolean("ok")) return null
+            val txt = plan.optString("plan")
+            val m = Regex("\"nx\"\\s*:\\s*(0\\.\\d+)[^}]*\"ny\"\\s*:\\s*(0\\.\\d+)").find(txt) ?: return null
+            val fixNx = m.groupValues[1].toFloatOrNull() ?: return null
+            val fixNy = m.groupValues[2].toFloatOrNull() ?: return null
+            val before2 = snapshotThumb()
+            val (ok2, px2, py2) = a11y.tapNormalized(fixNx, fixNy, 1, 75L)
+            if (currentSettings.ripplesEnabled) overlay?.showTapRipple(px2, py2, "Healed")
+            delay(280L)
+            val d2 = verifyAfterClick(before2, fixNx, fixNy, px2, py2, "HEAL")
+            StreamState.addMessage(MsgRole.TOOL, "Self-heal retry → (${String.format(Locale.US, "%.3f", fixNx)},${String.format(Locale.US, "%.3f", fixNy)}) Δ$d2%")
+            JSONObject().put("selfHealed", ok2).put("nx", fixNx).put("ny", fixNy).put("changedPct", d2)
+        } finally {
+            raw.recycle()
+        }
+    }
+
     private suspend fun executeTool(name: String, args: JSONObject): JSONObject {
         val a11y = LumenAccessibilityService.instance
         forceNextFrame = true
         return when (name) {
+            "ocr_scan" -> {
+                val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                try { OfflineOcrEngine.scanJson(snap, 35) } finally { snap.recycle() }
+            }
+            "get_notifications" -> LumenNotificationService.recentJson(15)
+            "reply_notification" -> LumenNotificationService.replyTo(args.optInt("id", -1), args.optString("text"))
+            "save_macro" -> macroStore.saveMacro(args.optString("name"), args.optJSONArray("steps") ?: JSONArray())
+            "list_macros" -> macroStore.listMacrosJson()
+            "run_macro" -> {
+                val nm = args.optString("name")
+                val steps = macroStore.getMacro(nm) ?: return JSONObject().put("ok", false).put("error", "Macro '$nm' not found.")
+                val out = JSONArray()
+                for (i in 0 until steps.length().coerceAtMost(20)) {
+                    val s = steps.optJSONObject(i) ?: continue
+                    val t = s.optString("tool")
+                    if (t.isNotEmpty() && t != "run_macro") {
+                        out.put(executeTool(t, s))
+                        delay(120L)
+                    }
+                }
+                JSONObject().put("ok", true).put("macro", nm).put("stepsRun", out.length())
+            }
+            "remember_note" -> macroStore.rememberNote(args.optString("app"), args.optString("note"))
+            "get_app_memory" -> macroStore.getAppMemory(args.optString("app"))
+            "calibrate_game_control" -> gameCalStore.saveControl(
+                args.optString("game", "minecraft"),
+                args.optString("control", "jump"),
+                args.optDouble("nx", 0.5).toFloat(),
+                args.optDouble("ny", 0.5).toFloat()
+            )
             // System & Device ("do everything" — zero Accessibility required!)
             "set_volume" -> deviceControl.setVolume(
                 stream = args.optString("stream", "media"),
@@ -641,16 +757,54 @@ class StreamForegroundService : Service() {
                         }
                         res
                     }
-                    "click_node" -> {
+                    "click_ocr_text" -> {
+                        val q = args.optString("query")
+                        val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
+                        val hit = try { OfflineOcrEngine.findBest(snap, q) } finally { snap.recycle() }
+                        if (hit == null) return JSONObject().put("ok", false).put("error", "OCR could not find '$q' on screen.")
                         val before = snapshotThumb()
-                        val res = a11y.clickNodeByText(args.optString("query"))
+                        val (ok, pxX, pxY) = a11y.tapNormalized(hit.centerNx, hit.centerNy, 1, 70L)
+                        if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "OCR")
+                        delay(280L)
+                        val diff = verifyAfterClick(before, hit.centerNx, hit.centerNy, pxX, pxY, "OCR")
+                        val res = JSONObject().put("ok", ok).put("matched", hit.text).put("nx", hit.centerNx).put("ny", hit.centerNy).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
+                        maybeSelfHealTap(a11y, hit.centerNx, hit.centerNy, diff)?.let { res.put("heal", it) }
+                        res
+                    }
+                    "hold_joystick" -> {
+                        val gameId = currentSettings.gameProfileId.takeIf { it != "auto" } ?: "minecraft"
+                        val cal = gameCalStore.getControl(gameId, "joystick")
+                        val cx = if (args.has("center_nx")) args.optDouble("center_nx").toFloat() else (cal?.first ?: 0.16f)
+                        val cy = if (args.has("center_ny")) args.optDouble("center_ny").toFloat() else (cal?.second ?: 0.72f)
+                        val ok = a11y.holdJoystick(
+                            cx, cy,
+                            args.optDouble("dir_x", 0.0).toFloat(),
+                            args.optDouble("dir_y", -0.14).toFloat(),
+                            args.optLong("durationMs", 1000L)
+                        )
+                        JSONObject().put("ok", ok).put("centerNx", cx).put("centerNy", cy)
+                    }
+                    "click_node" -> {
+                        val q = args.optString("query")
+                        val before = snapshotThumb()
+                        var res = a11y.clickNodeByText(q)
+                        // Automatic zero-API on-device ML Kit OCR fallback when Accessibility node is missing!
+                        if (!res.optBoolean("ok")) {
+                            val snap = snapshotBitmap()
+                            val hit = if (snap != null) try { OfflineOcrEngine.findBest(snap, q) } finally { snap.recycle() } else null
+                            if (hit != null) {
+                                val (okOcr, pxX, pxY) = a11y.tapNormalized(hit.centerNx, hit.centerNy, 1, 70L)
+                                res = JSONObject().put("ok", okOcr).put("matched", hit.text).put("method", "ocr_fallback").put("xPx", pxX).put("yPx", pxY).put("nx", hit.centerNx).put("ny", hit.centerNy)
+                            }
+                        }
                         if (res.optBoolean("ok")) {
                             val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
                             val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
-                            if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Click node")
+                            if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Click")
                             delay(280L)
                             val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "NODE")
                             res.put("changedPct", diff).put("uiChanged", diff >= 0.7f)
+                            maybeSelfHealTap(a11y, nx, ny, diff)?.let { res.put("heal", it) }
                         }
                         res
                     }
@@ -662,7 +816,9 @@ class StreamForegroundService : Service() {
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap")
                         delay(280L)
                         val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "TAP")
-                        JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
+                        val res = JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
+                        maybeSelfHealTap(a11y, nx, ny, diff)?.let { res.put("heal", it) }
+                        res
                     }
                     "double_tap" -> {
                         val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
@@ -821,7 +977,7 @@ class StreamForegroundService : Service() {
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 4.3")
+            .setContentTitle("LumenDesk Stream 4.4")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

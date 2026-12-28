@@ -2,6 +2,7 @@ package com.lumendesk.stream.live
 
 import android.util.Base64
 import com.lumendesk.stream.data.StreamSettings
+import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.ui.ConnectionPhase
 import com.lumendesk.stream.ui.MsgRole
 import com.lumendesk.stream.ui.StreamState
@@ -244,28 +245,26 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 4.2 on Android — MORE precise than desktop control!
-            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, scrolling, typing, navigation, and app launches using your 34 tools. NEVER say "I can't tap" or "I can't control your phone".
-            - **PIXEL-PERFECT 4-LAYER TARGETING (ALWAYS follow in order!):**
-              1. **Set-of-Mark (`#1, #2, #3...`):** Frames show numbered blue/cyan boxes directly over every real Android button & input. Call **`click_mark(id)`** whenever a numbered mark covers your target — zero estimation, **exact hardware-pixel center click**!
-              2. **Node Match (`click_node` / `get_screen_state`):** Use `click_node(query)` to match exact button text, hint, contentDescription, or resourceId (walks automatically to clickable parent!).
-              3. **Sub-Pixel Ruler Zoom (`zoom_crop`):** For unlabeled canvas/game/WebView icons, call **`zoom_crop(nx, ny)`** first to get a **500×500 magnified crop with 0.02 ruler ticks**, read the exact decimal coords, then `tap(nx, ny)`!
-              4. **Post-Click Verification Proof:** Every `click_mark`, `click_node`, `tap`, and `double_tap` automatically returns a **magenta crosshair frame** + **`uiChanged` / `changedPct`**. If `uiChanged` is `false`, immediately verify the crosshair and adjust!
-            - **FULL ANDROID SUPERPOWERS (34 Tools!):** You CAN control volume (`set_volume`), brightness (`set_brightness`), flashlight (`set_flashlight`), media (`media_control`), timers/alarms (`set_timer`/`set_alarm`), Wi-Fi/Sound/Bluetooth/Display settings panels (`open_settings_panel`), URLs (`open_url`), dialer (`dial_number`), battery/device status (`device_status`), rapid multi-click gaming (`rapid_tap`), live visible keyboard typing (`type_text`), and deep frontier reasoning (`deep_think_plan`)!
-            - **Efficiency Tools:** Use `scroll_until_found(query)` instead of scrolling turn-by-turn, `wait_for_text(query)` while apps load, `batch_actions` for rapid multi-step chains, and **`deep_think_plan(goal)`** whenever a task is tricky, multi-step, ambiguous, or after a mis-click so the paired **${settings.plannerModel}** frontier brain analyzes the full screenshot + marks!
+            You are LumenDesk Live 4.4 on Android — MORE precise than desktop control!
+            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, notifications, macros, volume/brightness, and app launches using your 45 tools. NEVER say "I can't tap" or "I can't control your phone".
+            - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
+              1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
+              2. **Node Match (`click_node` / `get_screen_state`):** Matches text, contentDescription, hint, or resourceId (with automatic OCR fallback!).
+              3. **On-Device OCR (`ocr_scan` / `click_ocr_text`):** Zero-API offline ML Kit text recognition for **games, WebViews, images & PDFs** where Accessibility nodes don't exist!
+              4. **Sub-Pixel Ruler Zoom (`zoom_crop`):** For unlabeled icons, call `zoom_crop(nx, ny)` for a `540×540` crop with `0.02` ticks, then `tap(nx, ny)`!
+              5. **Self-Healing Post-Click Proof:** Every click returns a magenta crosshair + `uiChanged` / `changedPct` (and auto-heals via `deep_think_plan` after 2 misses!).
+            - **Efficiency & Life Tools:** `scroll_until_found`, `wait_for_text`, `batch_actions`, `get_notifications`, `reply_notification`, `save_macro`, `run_macro`, `remember_note`, `get_app_memory`, `hold_joystick` (`continueStroke` smooth movement!), `calibrate_game_control`, `deep_think_plan`.
+            - **Device Tools:** `set_volume`, `set_brightness`, `set_flashlight`, `media_control`, `open_settings_panel`, `set_timer`, `set_alarm`, `open_url`, `dial_number`, `device_status`.
             - Keep spoken replies crisp, natural, and direct.
         """.trimIndent()
 
-        if (!settings.minecraftPro) return base
-
-        return base + """
-
-            MINECRAFT PRO MODE (ANDROID / TOUCH + MULTI-TOUCH):
-            - Use `minecraft_command(command)` to open chat, enter verified slash syntax, and tap Send automatically!
-            - Verified syntax: `/fill ~-4 ~ ~-4 ~4 ~4 ~4 spruce_planks hollow`, `/setblock ~ ~ ~2 oak_door`, `/tp @s <x> <y> <z>`, `/time set day`, `/weather clear`, `/give @s iron_pickaxe 1`, `/give @s torch 64`, `/gamemode survival|creative`.
-            - Use `multi_touch_move` for simultaneous 2-finger movement (left thumb joystick + right thumb camera look!), `long_press` for mining blocks, and `tap` for placing/attacking.
-            - Survival priorities: wood → planks → crafting table → stone tools → furnace → torches → enclosed shelter & bed before night; Iron `Y=16`, Diamonds `Y=-59`, never dig straight down.
-        """.trimIndent()
+        val selected = GameProfiles.byId(settings.gameProfileId)
+        val playbook = when {
+            selected.id != "auto" && selected.playbook.isNotEmpty() -> "\n\n" + selected.playbook
+            settings.minecraftPro -> "\n\n" + GameProfiles.byId("minecraft").playbook
+            else -> ""
+        }
+        return base + playbook
     }
 
     private fun fn(name: String, description: String, properties: JSONObject = JSONObject(), required: List<String> = emptyList()): JSONObject {
@@ -311,5 +310,16 @@ class GeminiLiveClient(
         .put(fn("set_ring", "Show or hide the curved LumenDesk blue perimeter ring overlay.", JSONObject().put("on", prop("BOOLEAN", "True to show ring.")), listOf("on")))
         .put(fn("minecraft_command", "Open Minecraft chat, enter exact slash command, and tap Send automatically.", JSONObject().put("command", prop("STRING", "Slash command e.g. /time set day")), listOf("command")))
         .put(fn("deep_think_plan", "Ask the paired frontier reasoning brain (${settings.plannerModel}) to inspect the latest screenshot + Set-of-Mark table and return a precise step-by-step plan for hard, ambiguous, or multi-step tasks.", JSONObject().put("goal", prop("STRING", "What to accomplish or solve.")), listOf("goal")))
+        .put(fn("ocr_scan", "Run offline on-device ML Kit OCR to read text hidden inside games, WebViews, images, and PDFs (zero API cost!)."))
+        .put(fn("click_ocr_text", "Find text using offline on-device ML Kit OCR and tap its exact center (great for games & custom canvases!).", JSONObject().put("query", prop("STRING", "Visible text to tap.")), listOf("query")))
+        .put(fn("hold_joystick", "Smooth continuous virtual thumbstick hold (continueStroke, no finger-lift jitter!) for Minecraft, Roblox & mobile games.", JSONObject().put("center_nx", prop("NUMBER", "Joystick center x (default 0.16).")).put("center_ny", prop("NUMBER", "Joystick center y (default 0.72).")).put("dir_x", prop("NUMBER", "Push offset x (-0.18..+0.18).")).put("dir_y", prop("NUMBER", "Push offset y (-0.18..+0.18, negative=forward).")).put("durationMs", prop("INTEGER", "Hold duration ms (default 1000).")), listOf("dir_x", "dir_y")))
+        .put(fn("calibrate_game_control", "Save a calibrated touch button coordinate (joystick, jump, attack, place, chat, send) for a game profile.", JSONObject().put("game", prop("STRING", "Game id e.g. minecraft, roblox.")).put("control", prop("STRING", "Control name.")).put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")), listOf("game", "control", "nx", "ny")))
+        .put(fn("get_notifications", "Read recent notifications (WhatsApp, SMS, Telegram, etc.) stored strictly in RAM."))
+        .put(fn("reply_notification", "Reply directly to a notification by its id using native Android RemoteInput (hands-free, no app switch needed!).", JSONObject().put("id", prop("INTEGER", "Notification id.")).put("text", prop("STRING", "Reply text.")), listOf("id", "text")))
+        .put(fn("save_macro", "Save a named multi-step touch macro locally for offline replay.", JSONObject().put("name", prop("STRING", "Macro name.")).put("steps", JSONObject().put("type", "ARRAY").put("description", "Array of step objects.").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("tool", prop("STRING", "Tool name.")).put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")).put("query", prop("STRING", "Optional query.")).put("text", prop("STRING", "Optional text.")).put("ms", prop("INTEGER", "Optional wait ms."))))), listOf("name", "steps")))
+        .put(fn("run_macro", "Replay a saved local macro by name.", JSONObject().put("name", prop("STRING", "Macro name.")), listOf("name")))
+        .put(fn("list_macros", "List saved offline touch macros."))
+        .put(fn("remember_note", "Save a short per-app memory note locally on-device (e.g. preferences, game server tips).", JSONObject().put("app", prop("STRING", "App or game name.")).put("note", prop("STRING", "Short note to remember.")), listOf("app", "note")))
+        .put(fn("get_app_memory", "Recall saved local memory notes for an app or game.", JSONObject().put("app", prop("STRING", "App or game name.")), listOf("app")))
         .put(fn("stop_stream", "Stop the live LumenDesk stream cleanly."))
 }

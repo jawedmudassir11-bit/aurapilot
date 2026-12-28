@@ -59,29 +59,28 @@ jobs:
 
       - name: Rename & Verify APK Signature
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v4.3.0.apk
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v4.4.0.apk
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v4.3.0.apk
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v4.4.0.apk
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v4.3.0
-          path: android/LumenDesk-Stream-v4.3.0.apk
+          name: LumenDesk-Stream-Android-v4.4.0
+          path: android/LumenDesk-Stream-v4.4.0.apk
           retention-days: 90
 
       - name: Publish Public Release Asset (direct website & in-app auto-updater download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v4.3.0
-          name: "LumenDesk Stream Android v4.3.0"
+          tag_name: android-v4.4.0
+          name: "LumenDesk Stream Android v4.4.0"
           body: |
-            Standalone **LumenDesk Stream `4.3.0`** APK for Android 8.0–15 — **persistently signed for future in-place auto-updates**!
-            - **Apple-Style Liquid Glass UI:** Layered obsidian frost, specular rims, pulsing orb, separate **Voice Volume slider (`0%–150%` + `+11 dB` boost)** on the loud bottom speaker (`USAGE_MEDIA`).
-            - **Hands-Free Wake Word:** Toggle **"Hey Lumen" / "Lumen"** on-device wake word (zero API cost while waiting) + Standby fast-resume.
-            - **Precision Rotation Fix + 4K Native Capture:** Dynamically rebuilds `VirtualDisplay` on portrait/landscape changes, adds `0.5px` / `68ms` game-compatible taps, `rapid_tap` multi-clicking, live keyboard typing HUD, and `720p / 1080p / 1440p / Native 4K` capture buffer.
-            - **34 Native Tools ("Do Everything"):** volume, brightness, flashlight, media keys, timers/alarms, Wi-Fi/Sound/Bluetooth panels, dialer, URLs, battery telemetry, Set-of-Mark `#IDs`, `deep_think_plan` (`gemini-4-carbon`), and unlimited API key pool.
-            - **Upgrade Note:** Moving from `4.2.0` to `4.3.0` requires **one final reinstall** to adopt the persistent signing key; **all future updates update in-place inside the app** keeping your keys & settings!
-          files: android/LumenDesk-Stream-v4.3.0.apk
+            In-place update over `4.3.0` (signed with the **same persistent certificate** — keeps all API keys & settings!).
+            - **Vision & Reliability:** Offline **ML Kit OCR** (`ocr_scan` / `click_ocr_text` + automatic fallback in `click_node`), **Self-Healing Tap Loop** (`zoom_crop` → `gemini-4-carbon` re-tap), and **Live AI Vision Preview** thumbnail inside the app.
+            - **Automation & Safety:** **Privacy Shield** (auto-pauses on banking/UPI/password apps), **Offline `<20ms` Voice Reflexes** (`"Hey Lumen, flashlight on"` / `"volume 80"`), **Notification Reader & Quick Reply**, and **Local Macro Recorder + App Memory**.
+            - **Pro Gaming Suite (Fair Play):** Pre-loaded playbooks & calibrated controls for **Minecraft**, **Roblox**, **Geometry Dash**, **Candy Crush**, and **Call of Duty Mobile** (coaching & menu mode only — no cheats/aimbots), plus smooth **`continueStroke` joystick** and optional Shizuku check.
+            - **Diagnostics & Performance:** **Adaptive Thermal & Battery Guard**, **1-Tap API Key Pool Latency Tester** (sorts fastest key first), and **45 native Android tools**.
+          files: android/LumenDesk-Stream-v4.4.0.apk
           make_latest: "false"

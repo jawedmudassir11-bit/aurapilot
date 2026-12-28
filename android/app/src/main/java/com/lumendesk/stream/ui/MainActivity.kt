@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -89,6 +90,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -104,11 +107,22 @@ import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.KeyHealth
 import com.lumendesk.stream.data.SettingsStore
 import com.lumendesk.stream.data.StreamSettings
+import com.lumendesk.stream.gaming.GameProfiles
+import com.lumendesk.stream.gaming.ShizukuHelper
+import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.service.StreamForegroundService
 import com.lumendesk.stream.update.AppUpdater
 import com.lumendesk.stream.update.UpdateInfo
 import com.lumendesk.stream.voice.WakeWordService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 // Apple-style Liquid Glass Obsidian Palette (matches LumenDesk logo exactly)
@@ -178,18 +192,20 @@ private fun refreshPermissions(context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     } else true
     val bright = Settings.System.canWrite(context)
+    val notifAcc = LumenNotificationService.isConnected()
     StreamState.update {
         it.copy(
             isOverlayReady = overlay,
             isAccessibilityReady = a11y,
             isMicReady = mic,
             isNotificationReady = notif,
-            isBrightnessReady = bright
+            isBrightnessReady = bright,
+            isNotifAccessReady = notifAcc
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun LumenDeskStreamApp(
     wakeTriggered: Boolean,
@@ -526,6 +542,46 @@ private fun LumenDeskStreamApp(
                     if (ui.lastTapInfo.isNotBlank()) {
                         Text("Last verify: ${ui.lastTapInfo}", color = Cyan, fontSize = 11.sp)
                     }
+                    if (ui.privacyShieldActive || ui.thermalStatusText.isNotBlank() || ui.activeGameLabel.isNotBlank()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (ui.privacyShieldActive) StatusChip("Privacy Shield ON", Color(0xFFFFB4B4))
+                            if (ui.thermalStatusText.isNotBlank()) StatusChip(ui.thermalStatusText, Color(0xFFFFD056))
+                            if (ui.activeGameLabel.isNotBlank()) StatusChip("Game: ${ui.activeGameLabel}", Cyan)
+                        }
+                    }
+                    // Live AI Vision Preview Thumbnail (exact frame Gemini sees!)
+                    ui.latestPreviewJpeg?.let { bytes ->
+                        val previewBmp = remember(bytes) {
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                        if (previewBmp != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(104.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(0.8.dp, Hairline, RoundedCornerShape(14.dp))
+                            ) {
+                                Image(
+                                    bitmap = previewBmp,
+                                    contentDescription = "Exact AI Vision Frame",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Text(
+                                    "AI Vision · ${ui.detectedMarks} #marks",
+                                    color = Color.White,
+                                    fontSize = 9.5.sp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(Color(0xBB10141C))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Compact guided permissions (auto-hides once all 5 granted)
@@ -548,6 +604,9 @@ private fun LumenDeskStreamApp(
                         }
                         PermRow("Modify Brightness (system settings)", ui.isBrightnessReady) {
                             ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                        }
+                        PermRow("Notification Reader (WhatsApp/SMS reply)", ui.isNotifAccessReady) {
+                            ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         }
                         Text("Android 13–15: if Accessibility says Restricted, open App Info → ⋮ → Allow restricted settings.", color = Color(0x90E2ECFA), fontSize = 10.5.sp)
                     }
@@ -692,7 +751,7 @@ private fun LumenDeskStreamApp(
                         Text("#${st.index} ${st.masked}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text(
                             when (st.health) {
-                                KeyHealth.READY -> if (st.isActive) "ACTIVE" else "READY"
+                                KeyHealth.READY -> if (st.latencyMs > 0) "${st.latencyMs}ms" else if (st.isActive) "ACTIVE" else "READY"
                                 KeyHealth.COOLDOWN -> "WAIT ${st.cooldownSecsLeft}s"
                                 KeyHealth.INVALID -> "INVALID"
                             },
@@ -708,10 +767,17 @@ private fun LumenDeskStreamApp(
                     }
                 }
                 if (poolStatuses.isNotEmpty()) {
-                    Row {
-                        TextButton(onClick = { ApiKeyPool.resetHealth(); keyRefreshTick++ }) { Text("Reset Key Health", color = Sky, fontSize = 11.5.sp) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                benchmarkAllKeys()
+                                val sorted = ApiKeyPool.sortByLatency()
+                                saveSettings(settings.copy(apiKeys = sorted))
+                            }
+                        }) { Text("Test All Keys", color = Cyan, fontSize = 11.5.sp) }
+                        TextButton(onClick = { ApiKeyPool.resetHealth(); keyRefreshTick++ }) { Text("Reset Health", color = Sky, fontSize = 11.5.sp) }
                         if (isLive && poolStatuses.size > 1) {
-                            TextButton(onClick = { StreamForegroundService.switchKey(); keyRefreshTick++ }) { Text("Next Key", color = Cyan, fontSize = 11.5.sp) }
+                            TextButton(onClick = { StreamForegroundService.switchKey(); keyRefreshTick++ }) { Text("Next Key", color = Sky, fontSize = 11.5.sp) }
                         }
                     }
                 }
@@ -756,7 +822,34 @@ private fun LumenDeskStreamApp(
                 OptionRow("Voice", listOf("Fola", "Puck", "Kore", "Aoede", "Charon"), settings.voice) { saveSettings(settings.copy(voice = it)) }
                 OptionRow("Mode", listOf("AUDIO", "TEXT"), settings.modality) { saveSettings(settings.copy(modality = it)) }
 
-                CheckLine("Wake word: Say \"Hey Lumen\" to activate", settings.wakeWordEnabled) {
+                OptionRow(
+                    "Pro Game Mode Playbook",
+                    GameProfiles.ALL.map { it.id },
+                    settings.gameProfileId
+                ) { id ->
+                    saveSettings(settings.copy(gameProfileId = id, minecraftPro = id == "minecraft"))
+                }
+                Text(
+                    "Shizuku detected: ${if (ShizukuHelper.isInstalled(ctx)) "YES (fair-play mode)" else "No (optional)"} · COD Mobile runs coaching & menu mode only (no cheats).",
+                    color = Color(0x90E2ECFA),
+                    fontSize = 10.5.sp
+                )
+                CheckLine("Self-healing auto-retry (zoom → Carbon → re-tap)", settings.selfHealEnabled) { saveSettings(settings.copy(selfHealEnabled = it)) }
+                CheckLine("Privacy Shield (auto-pause banking / UPI / passwords)", settings.privacyShieldEnabled) { saveSettings(settings.copy(privacyShieldEnabled = it)) }
+                if (settings.privacyShieldEnabled) {
+                    OutlinedTextField(
+                        value = settings.customPrivacyKeywords,
+                        onValueChange = { saveSettings(settings.copy(customPrivacyKeywords = it)) },
+                        singleLine = true,
+                        label = { Text("Extra Privacy Shield package keywords (comma-sep)") },
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = textFieldColors()
+                    )
+                }
+                CheckLine("Adaptive Thermal & Battery Guard (stay cool)", settings.thermalGuardEnabled) { saveSettings(settings.copy(thermalGuardEnabled = it)) }
+                PermRow("Notification Reader (WhatsApp/SMS reply)", ui.isNotifAccessReady) {
+                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+                CheckLine("Wake word: Say \"Hey Lumen\" (+ offline reflexes)", settings.wakeWordEnabled) {
                     saveSettings(settings.copy(wakeWordEnabled = it))
                     if (it && ui.isMicReady) WakeWordService.start(ctx) else WakeWordService.stop(ctx)
                 }
@@ -766,12 +859,48 @@ private fun LumenDeskStreamApp(
                 CheckLine("Show 10×10 Precision Grid to AI", settings.gridEnabled) { saveSettings(settings.copy(gridEnabled = it)) }
                 CheckLine("Live tap ripple & crosshair overlay", settings.ripplesEnabled) { saveSettings(settings.copy(ripplesEnabled = it)) }
                 CheckLine("Always glow curved blue perimeter ring", settings.ringEnabled) { saveSettings(settings.copy(ringEnabled = it)) }
-                CheckLine("Minecraft Pro Mode (slash cmds & multi-touch)", settings.minecraftPro) { saveSettings(settings.copy(minecraftPro = it)) }
                 CheckLine("Remember API keys on device only", settings.rememberKeys) { saveSettings(settings.copy(rememberKeys = it)) }
                 Spacer(Modifier.height(18.dp))
             }
         }
     }
+}
+
+@Composable
+private fun StatusChip(text: String, color: Color) {
+    Text(
+        text, color = color, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(99.dp))
+            .background(Color(0xAA0C1018))
+            .border(0.8.dp, color.copy(alpha = 0.45f), RoundedCornerShape(99.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
+}
+
+/** 1-Tap parallel API Key Pool latency tester against lightweight /v1beta/models endpoint. */
+private suspend fun benchmarkAllKeys() = withContext(Dispatchers.IO) {
+    val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+    ApiKeyPool.snapshotKeys().map { key ->
+        async {
+            val t0 = System.currentTimeMillis()
+            try {
+                val enc = URLEncoder.encode(key, "UTF-8")
+                val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=$enc").build()
+                http.newCall(req).execute().use { resp ->
+                    val rtt = (System.currentTimeMillis() - t0).toInt().coerceAtLeast(1)
+                    if (resp.isSuccessful) {
+                        ApiKeyPool.markSuccess(key)
+                        ApiKeyPool.recordLatency(key, rtt)
+                    } else {
+                        ApiKeyPool.markFailure(key, "HTTP ${resp.code}", httpCode = resp.code)
+                    }
+                }
+            } catch (e: Throwable) {
+                ApiKeyPool.markFailure(key, e.message ?: "Network error")
+            }
+        }
+    }.awaitAll()
 }
 
 @Composable

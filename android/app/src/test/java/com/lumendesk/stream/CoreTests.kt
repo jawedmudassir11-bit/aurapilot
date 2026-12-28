@@ -2,7 +2,10 @@ package com.lumendesk.stream
 
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.KeyHealth
+import com.lumendesk.stream.gaming.GameProfiles
+import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.update.AppUpdater
+import com.lumendesk.stream.voice.OfflineReflexEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,12 +28,16 @@ class CoreTests {
     }
 
     @Test
-    fun apiKeyPoolRotatesAroundRateLimitedKey() {
-        ApiKeyPool.syncFromList(listOf("AIzaFirstKey00001", "AIzaSecondKey0002", "AIzaThirdKey00003"))
-        assertEquals("AIzaFirstKey00001", ApiKeyPool.currentHealthyKey())
-        val rotated = ApiKeyPool.markFailure("AIzaFirstKey00001", "429 RESOURCE_EXHAUSTED", httpCode = 429)
+    fun apiKeyPoolRotatesAroundRateLimitedKeyAndSortsByLatency() {
+        ApiKeyPool.syncFromList(listOf("AIzaSlowKey00001", "AIzaFastKey00002", "AIzaMidKey000003"))
+        ApiKeyPool.recordLatency("AIzaSlowKey00001", 450)
+        ApiKeyPool.recordLatency("AIzaFastKey00002", 80)
+        ApiKeyPool.recordLatency("AIzaMidKey000003", 190)
+        val sorted = ApiKeyPool.sortByLatency()
+        assertEquals("AIzaFastKey00002", sorted.first())
+        val rotated = ApiKeyPool.markFailure("AIzaFastKey00002", "429 RESOURCE_EXHAUSTED", httpCode = 429)
         assertTrue(rotated)
-        assertEquals("AIzaSecondKey0002", ApiKeyPool.currentHealthyKey())
+        assertEquals("AIzaMidKey000003", ApiKeyPool.currentHealthyKey())
         assertEquals(KeyHealth.COOLDOWN, ApiKeyPool.statuses().first().health)
     }
 
@@ -47,9 +54,49 @@ class CoreTests {
     }
 
     @Test
+    fun privacyShieldBlocksSensitiveAppsOnly() {
+        assertTrue(PrivacyShield.isSensitivePackage("com.google.android.apps.nbu.paisa.user"))
+        assertTrue(PrivacyShield.isSensitivePackage("com.phonepe.app"))
+        assertTrue(PrivacyShield.isSensitivePackage("com.x8bit.bitwarden"))
+        assertTrue(PrivacyShield.isSensitivePackage("com.custom.vault", listOf("custom.vault")))
+        assertFalse(PrivacyShield.isSensitivePackage("com.mojang.minecraftpe"))
+        assertFalse(PrivacyShield.isSensitivePackage("com.roblox.client"))
+    }
+
+    @Test
+    fun offlineReflexEngineParsesVoiceCommands() {
+        val f = OfflineReflexEngine.parse("Hey Lumen, flashlight on")
+        assertEquals("flashlight", f?.action)
+        assertEquals(1, f?.argInt)
+
+        val v = OfflineReflexEngine.parse("Lumen volume 75")
+        assertEquals("volume", v?.action)
+        assertEquals(75, v?.argInt)
+
+        val b = OfflineReflexEngine.parse("brightness max")
+        assertEquals("brightness", b?.action)
+        assertEquals(100, b?.argInt)
+
+        val app = OfflineReflexEngine.parse("open Camera")
+        assertEquals("open_app", app?.action)
+        assertEquals("camera", app?.argStr)
+
+        assertNull(OfflineReflexEngine.parse("explain quantum entanglement"))
+    }
+
+    @Test
+    fun gameProfilesDetectAllFiveRequestedGames() {
+        assertEquals("minecraft", GameProfiles.detectForPackage("com.mojang.minecraftpe")?.id)
+        assertEquals("roblox", GameProfiles.detectForPackage("com.roblox.client")?.id)
+        assertEquals("geometry_dash", GameProfiles.detectForPackage("com.robtopx.geometryjump")?.id)
+        assertEquals("candy_crush", GameProfiles.detectForPackage("com.king.candycrushsaga")?.id)
+        assertEquals("cod_mobile", GameProfiles.detectForPackage("com.activision.callofduty.shooter")?.id)
+    }
+
+    @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 431, localCode = 430))
-        assertFalse(AppUpdater.isNewer(remoteCode = 430, localCode = 430))
-        assertFalse(AppUpdater.isNewer(remoteCode = 420, localCode = 430))
+        assertTrue(AppUpdater.isNewer(remoteCode = 440, localCode = 430))
+        assertFalse(AppUpdater.isNewer(remoteCode = 440, localCode = 440))
+        assertFalse(AppUpdater.isNewer(remoteCode = 420, localCode = 440))
     }
 }

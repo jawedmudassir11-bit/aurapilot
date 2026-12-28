@@ -59,6 +59,54 @@ class LumenAccessibilityService : AccessibilityService() {
         return sz.widthPx to sz.heightPx
     }
 
+    fun foregroundPackage(): String = rootInActiveWindow?.packageName?.toString().orEmpty()
+
+    /**
+     * Smooth continuous thumbstick hold using StrokeDescription.willContinue + continueStroke
+     * so mobile games (Minecraft, Roblox) don't see finger-lift jitter between movement segments!
+     */
+    suspend fun holdJoystick(
+        centerNx: Float,
+        centerNy: Float,
+        dirX: Float,
+        dirY: Float,
+        durationMs: Long = 1000L
+    ): Boolean {
+        val (w, h) = realScreenPx()
+        val sx = centerNx.coerceIn(0.05f, 0.95f) * w
+        val sy = centerNy.coerceIn(0.05f, 0.95f) * h
+        val tx = (centerNx + dirX.coerceIn(-0.18f, 0.18f)).coerceIn(0.02f, 0.98f) * w
+        val ty = (centerNy + dirY.coerceIn(-0.18f, 0.18f)).coerceIn(0.02f, 0.98f) * h
+        val total = durationMs.coerceIn(200L, 4000L)
+        val seg = (total / 2L).coerceAtLeast(120L)
+
+        val pMove = Path().apply { moveTo(sx, sy); lineTo(tx, ty) }
+        val stroke1 = GestureDescription.StrokeDescription(pMove, 0L, seg, true)
+        val ok1 = dispatchStrokeObject(stroke1)
+        if (!ok1) return false
+
+        val pHold = Path().apply { moveTo(tx, ty); lineTo(tx + 0.5f, ty) }
+        val stroke2 = stroke1.continueStroke(pHold, 0L, seg, false)
+        return dispatchStrokeObject(stroke2)
+    }
+
+    private suspend fun dispatchStrokeObject(stroke: GestureDescription.StrokeDescription): Boolean {
+        return suspendCancellableCoroutine { cont ->
+            val desc = GestureDescription.Builder().addStroke(stroke).build()
+            mainHandler.post {
+                val started = dispatchGesture(desc, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(true)
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(false)
+                    }
+                }, null)
+                if (!started && cont.isActive) cont.resume(false)
+            }
+        }
+    }
+
     /** Captures up to 60 exact interactive UI marks (including unlabeled icon buttons!) mapped 1:1 to real pixels. */
     fun collectUiMarks(maxMarks: Int = 60): List<UiMark> {
         val root = rootInActiveWindow ?: return emptyList()

@@ -1,6 +1,6 @@
 {
-  "versionCode": 430,
-  "versionName": "4.3.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.3.0/LumenDesk-Stream-v4.3.0.apk",
-  "notes": "Liquid Glass UI, loud speaker + separate volume slider (+11 dB boost), Hey Lumen wake word, dynamic rotation fix for pixel-perfect clicks, rapid multi-click gaming, live typing HUD, 4K native capture buffer, volume/brightness/flashlight/timers (34 tools), persistent signing for in-place auto-updates."
+  "versionCode": 440,
+  "versionName": "4.4.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v4.4.0/LumenDesk-Stream-v4.4.0.apk",
+  "notes": "On-device ML Kit OCR, auto self-healing tap retry, live AI Vision Preview window, Privacy Shield auto-pause, offline <20ms voice reflexes, Notification Reader & Quick Reply, Macro Recorder & App Memory, Adaptive Thermal/Battery Guard, 1-Tap API Key Pool Latency Tester, Pro Gaming Suite (Minecraft, Roblox, Geometry Dash, Candy Crush, COD Mobile coaching + continueStroke joystick + calibration), 45 native tools."
 }

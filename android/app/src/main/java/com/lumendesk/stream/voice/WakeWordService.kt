@@ -18,8 +18,11 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import com.lumendesk.stream.R
+import com.lumendesk.stream.accessibility.LumenAccessibilityService
+import com.lumendesk.stream.device.DeviceControlEngine
 import com.lumendesk.stream.service.StreamForegroundService
 import com.lumendesk.stream.ui.MainActivity
 import com.lumendesk.stream.ui.MsgRole
@@ -66,6 +69,8 @@ class WakeWordService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private lateinit var deviceControl: DeviceControlEngine
     private var pausedForStream = false
     private var active = false
     private var lastTriggerAt = 0L
@@ -74,6 +79,12 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        deviceControl = DeviceControlEngine(this)
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                try { tts?.language = Locale.US } catch (_: Throwable) {}
+            }
+        }
         ensureChannel()
     }
 
@@ -164,15 +175,25 @@ class WakeWordService : Service() {
 
     private fun checkMatch(bundle: Bundle?): Boolean {
         val list = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return false
-        val hit = list.any { phrase ->
+        val hitPhrase = list.firstOrNull { phrase ->
             val p = phrase.lowercase(Locale.US)
             p.contains("hey lumen") || p.contains("hi lumen") || p.contains("ok lumen") ||
                 p.contains("okay lumen") || Regex("\\blumen\\b").containsMatchIn(p)
-        }
-        if (!hit) return false
+        } ?: return false
+
         val now = System.currentTimeMillis()
-        if (now - lastTriggerAt < 4000L) return true
+        if (now - lastTriggerAt < 2800L) return true
         lastTriggerAt = now
+
+        // First try ZERO-API offline <20ms reflex (e.g. "Hey Lumen, flashlight on" / "volume 80" / "battery")!
+        val reflex = OfflineReflexEngine.parse(hitPhrase)
+        if (reflex != null) {
+            val reply = executeOfflineReflex(reflex)
+            StreamState.addMessage(MsgRole.TOOL, "⚡ Offline Reflex: $reply")
+            try { tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "ld_reflex") } catch (_: Throwable) {}
+            scheduleListen(1100L)
+            return true
+        }
 
         try {
             ToneGenerator(AudioManager.STREAM_MUSIC, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 160)
@@ -194,6 +215,26 @@ class WakeWordService : Service() {
         return true
     }
 
+    private fun executeOfflineReflex(r: ReflexIntent): String {
+        val a11y = LumenAccessibilityService.instance
+        return when (r.action) {
+            "flashlight" -> { deviceControl.setFlashlight(r.argInt == 1); r.speakReply }
+            "volume" -> { deviceControl.setVolume(r.argStr, r.argInt, r.deltaInt); r.speakReply }
+            "brightness" -> {
+                val res = deviceControl.setBrightness(r.argInt, r.deltaInt)
+                if (res.optBoolean("ok")) r.speakReply else "Grant brightness permission first."
+            }
+            "media" -> { deviceControl.mediaControl(r.argStr); r.speakReply }
+            "nav" -> { a11y?.performNav(r.argStr); r.speakReply }
+            "open_app" -> { a11y?.openAppByName(r.argStr); r.speakReply }
+            "battery" -> {
+                val st = deviceControl.deviceStatus()
+                "Battery is ${st.optInt("batteryPct")} percent."
+            }
+            else -> r.speakReply
+        }
+    }
+
     private fun destroyRecognizer() {
         handler.removeCallbacks(listenRunnable)
         handler.post {
@@ -206,6 +247,8 @@ class WakeWordService : Service() {
         active = false
         isRunning = false
         destroyRecognizer()
+        try { tts?.shutdown() } catch (_: Throwable) {}
+        tts = null
         super.onDestroy()
     }
 

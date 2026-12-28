@@ -12,8 +12,8 @@ android {
         applicationId = "com.lumendesk.stream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 430
-        versionName = "4.3.0"
+        versionCode = 440
+        versionName = "4.4.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -83,5 +83,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
 }

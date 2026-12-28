@@ -7,6 +7,7 @@ data class KeyStatus(
     val masked: String,
     val health: KeyHealth,
     val cooldownSecsLeft: Int,
+    val latencyMs: Int,
     val lastError: String,
     val isActive: Boolean
 )
@@ -22,6 +23,7 @@ object ApiKeyPool {
     private val cooldownUntil = mutableMapOf<String, Long>()
     private val invalidSet = mutableSetOf<String>()
     private val lastErrorMap = mutableMapOf<String, String>()
+    private val latencyMap = mutableMapOf<String, Int>()
     private var activeIndex = 0
 
     fun syncFromList(list: List<String>) = synchronized(lock) {
@@ -31,9 +33,29 @@ object ApiKeyPool {
         cooldownUntil.keys.retainAll(cleaned.toSet())
         invalidSet.retainAll(cleaned.toSet())
         lastErrorMap.keys.retainAll(cleaned.toSet())
+        latencyMap.keys.retainAll(cleaned.toSet())
         if (keys.isEmpty()) activeIndex = 0
         else activeIndex = activeIndex.coerceIn(0, keys.lastIndex)
     }
+
+    fun recordLatency(key: String, rttMs: Int) = synchronized(lock) {
+        latencyMap[key] = rttMs.coerceAtLeast(1)
+    }
+
+    /** Sorts keys so the fastest healthy key is always tried first! */
+    fun sortByLatency(): List<String> = synchronized(lock) {
+        keys.sortBy { k ->
+            when {
+                k in invalidSet -> Int.MAX_VALUE
+                (cooldownUntil[k] ?: 0L) > System.currentTimeMillis() -> Int.MAX_VALUE / 2
+                else -> latencyMap[k] ?: (Int.MAX_VALUE / 4)
+            }
+        }
+        activeIndex = 0
+        keys.toList()
+    }
+
+    fun snapshotKeys(): List<String> = synchronized(lock) { keys.toList() }
 
     fun parseBulkKeys(raw: String): List<String> =
         raw.split(Regex("[\\s,;]+"))
@@ -136,6 +158,7 @@ object ApiKeyPool {
                 masked = mask(k),
                 health = health,
                 cooldownSecsLeft = secs,
+                latencyMs = latencyMap[k] ?: 0,
                 lastError = lastErrorMap[k].orEmpty(),
                 isActive = idx == activeIndex
             )

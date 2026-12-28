@@ -13,7 +13,7 @@ if %errorlevel% neq 0 (
 if exist "%~dp0install.py" (
   python "%~dp0install.py"
 ) else (
-  powershell -NoProfile -Command "Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/install.py' -OutFile '$env:TEMP\lumendesk_install.py'"
+  powershell -NoProfile -Command "Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/install.py' -OutFile \"%TEMP%\lumendesk_install.py\""
   python "%TEMP%\lumendesk_install.py"
 )
 echo.
