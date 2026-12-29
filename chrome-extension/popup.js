@@ -12,6 +12,14 @@ const SITE_LABELS = {
   "www.perplexity.ai": "Perplexity"
 };
 
+function cleanToken(raw) {
+  let t = String(raw || "").replace(/[\ufeff\u200b]/g, "").trim().replace(/^["']+|["']+$/g, "").trim();
+  if (t.toLowerCase().startsWith("bearer ")) {
+    t = t.slice(7).trim().replace(/^["']+|["']+$/g, "").trim();
+  }
+  return t;
+}
+
 function send(msg) {
   return new Promise((resolve) => chrome.runtime.sendMessage(msg, (r) => resolve(r || { ok: false })));
 }
@@ -66,19 +74,27 @@ async function refresh() {
     populateDisplays(h.status);
   } else if (h.ok && h.health?.ok) {
     orb.className = "orb err";
-    txt.textContent = h.hasToken ? "Invalid token — re-paste & Save" : "Online — expand Local Connection to pair";
+    txt.textContent = h.hasToken
+      ? `Token rejected on port ${h.port || currentCfg?.port || 47921} — click Copy Token in Studio & re-Save`
+      : `Online (port ${h.port || 47921}) — paste your token below to pair`;
     pasteBtn.style.display = "block";
+    const det = document.getElementById("connDetails");
+    if (det) det.open = true;
   } else {
     orb.className = "orb err";
-    txt.textContent = "Offline — launch LumenDesk app";
+    txt.textContent = "Offline — launch LumenDesk app (ports 47921–47926)";
     pasteBtn.style.display = "none";
   }
 }
 
 document.getElementById("pasteConnectBtn").onclick = async () => {
   try {
-    const clip = (await navigator.clipboard.readText()).trim();
-    if (!clip || clip.length < 24) return;
+    const clip = cleanToken(await navigator.clipboard.readText());
+    if (!clip || clip.length < 24) {
+      document.getElementById("connText").textContent = "Clipboard doesn't have a valid token yet — click Copy Token first.";
+      document.getElementById("tokenInput").focus();
+      return;
+    }
     document.getElementById("tokenInput").value = clip;
     await send({ type: "SAVE_CONFIG", payload: { port: Number(document.getElementById("portInput").value) || 47921, token: clip } });
     refresh();
@@ -180,7 +196,9 @@ document.getElementById("reflexBtn").onclick = runReflex;
 document.getElementById("reflexInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runReflex(); });
 
 document.getElementById("saveConnBtn").onclick = async () => {
-  await send({ type: "SAVE_CONFIG", payload: { port: Number(document.getElementById("portInput").value) || 47921, token: document.getElementById("tokenInput").value.trim() } });
+  const tok = cleanToken(document.getElementById("tokenInput").value);
+  document.getElementById("tokenInput").value = tok;
+  await send({ type: "SAVE_CONFIG", payload: { port: Number(document.getElementById("portInput").value) || 47921, token: tok } });
   refresh();
 };
 
@@ -232,7 +250,7 @@ document.getElementById("copyMcpBtn").onclick = async (e) => {
 (() => {
   const verEl = document.getElementById("extVer");
   if (verEl && chrome.runtime?.getManifest) {
-    verEl.textContent = chrome.runtime.getManifest().version || "5.4.1";
+    verEl.textContent = chrome.runtime.getManifest().version || "5.5.0";
   }
   const cmds = {
     copyMacTokBtn: {
@@ -313,7 +331,8 @@ async function pullPopupFrame() {
   const t0 = performance.now();
 
   try {
-    if (!currentCfg?.token) {
+    const tok = cleanToken(currentCfg?.token);
+    if (!tok) {
       emptyEl.style.display = "block";
       img.style.display = "none";
       emptyEl.textContent = "Open Local Connection below to pair.";
@@ -324,7 +343,7 @@ async function pullPopupFrame() {
     const did = document.getElementById("displaySelect").value;
     const qs = `/frame.jpg?maxWidth=640&quality=0.60&includeOverlay=true&grid=${showGrid ? "1" : "0"}${did ? `&displayId=${did}` : ""}`;
     const res = await fetch(`http://127.0.0.1:${port}${qs}`, {
-      headers: { Authorization: `Bearer ${currentCfg.token.trim()}` },
+      headers: { Authorization: `Bearer ${tok}` },
       cache: "no-store"
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -301,15 +301,24 @@ function resetTurnBubbles() {
   modelBubble = null;
 }
 
+function cleanToken(raw) {
+  let t = String(raw || "").replace(/[\ufeff\u200b]/g, "").trim().replace(/^["']+|["']+$/g, "").trim();
+  if (t.toLowerCase().startsWith("bearer ")) {
+    t = t.slice(7).trim().replace(/^["']+|["']+$/g, "").trim();
+  }
+  return t;
+}
+
 function apBase() {
   return `http://127.0.0.1:${Number(apCfg.port) || 47921}`;
 }
 
 async function apFetch(method, path, body = null, timeoutMs = 12000) {
-  if (!apCfg.token) {
-    throw new Error("LumenDesk token missing — open the extension popup, paste ~/.lumendesk/token, and click Save.");
+  const tok = cleanToken(apCfg.token);
+  if (!tok) {
+    throw new Error("LumenDesk token missing — open the extension popup, paste token, and click Save.");
   }
-  const headers = { Authorization: `Bearer ${apCfg.token.trim()}` };
+  const headers = { Authorization: `Bearer ${tok}` };
   const opts = { method, headers };
   if (body !== null && method === "POST") {
     headers["Content-Type"] = "application/json";
@@ -414,9 +423,10 @@ async function previewPump() {
   const hud = $("screenHud");
   const t0 = performance.now();
   try {
-    if (!apCfg.token) {
+    const tok = cleanToken(apCfg.token);
+    if (!tok) {
       empty.style.display = "block";
-      empty.textContent = "Paste ~/.lumendesk/token in the LumenDesk popup first.";
+      empty.textContent = "Paste your token in the LumenDesk popup first.";
       img.classList.remove("ready");
       hud.textContent = "No token";
     } else {
@@ -426,7 +436,7 @@ async function previewPump() {
       const grid = $("gridChk") && $("gridChk").checked ? "1" : "0";
       const qs = `/frame.jpg?maxWidth=${maxWidth}&quality=${quality}&includeOverlay=${inc}&grid=${grid}${did ? `&displayId=${did}` : ""}`;
       const res = await fetch(apBase() + qs, {
-        headers: { Authorization: `Bearer ${apCfg.token.trim()}` },
+        headers: { Authorization: `Bearer ${tok}` },
         cache: "no-store"
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1179,5 +1189,14 @@ $("reflexForm").onsubmit = async (e) => {
 };
 
 window.addEventListener("beforeunload", () => stopLive(false));
+
+chrome.storage?.onChanged?.addListener((changes, area) => {
+  if (area !== "local") return;
+  const next = changes.lumendeskConfig?.newValue || changes.aurapilotConfig?.newValue;
+  if (next) {
+    apCfg = { ...apCfg, ...next };
+    loadInitialConfig().catch(() => {});
+  }
+});
 
 loadInitialConfig().catch((e) => setStatus(String(e.message || e), "err")).finally(() => previewPump());

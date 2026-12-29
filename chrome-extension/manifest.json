@@ -2,16 +2,16 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "5.4.1",
-  "description": "Zero-API macOS & Windows desktop control bridge with Adaptive Speaker Barge-In & 1-tap Interrupt (talk over speakers with zero voice loopback!), 4K 60 FPS capture ring buffer, 2x2 Motion Strip, Vision OCR, 8 Universal Genre Brains, API Key Pool, and Liquid Glass UI.",
+  "version": "5.5.0",
+  "description": "Zero-API macOS & Windows desktop control bridge with CORS/PNA fix, auto-port scan (47921-47926), 1-click Mac/Win token & setup copy buttons, aspect-exact viewport clicks, Server VAD, Adaptive Speaker Barge-In, and 4K/60 preview.",
   "permissions": [
     "storage",
     "activeTab",
     "clipboardWrite"
   ],
   "host_permissions": [
-    "http://127.0.0.1:47921/*",
-    "http://localhost:47921/*"
+    "http://127.0.0.1/*",
+    "http://localhost/*"
   ],
   "action": {
     "default_popup": "popup.html",

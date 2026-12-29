@@ -3,10 +3,10 @@
   "versionName": "5.4.0",
   "macVersionCode": 540,
   "macVersionName": "5.4.0",
-  "winVersionCode": 540,
-  "winVersionName": "5.4.0",
+  "winVersionCode": 550,
+  "winVersionName": "5.5.0",
   "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-Windows-v5.4.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-Windows-v5.4.0-Portable.zip",
-  "notes": "Precision Click 5.4.0: fixes multi-monitor display metadata clobbering, adds CGWarpMouseCursorPosition (macOS Retina + dual-display) & SendInput VIRTUALDESK fallback (Windows mixed DPI), removes stale '4.2' UI labels dynamically, and includes 1-click silent DMG update + quarantine cleanup!"
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0-Portable.zip",
+  "notes": "Windows 5.5.0 fixes Chrome Extension connection completely! Adds CORS OPTIONS preflight + Private Network Access headers, BOM/Bearer token cleanup, 1-click Copy Extension Token button in Studio, missing /api/studio /api/app_action /api/game/* routes, and auto-port scan (47921-47926) in Chrome Bridge v5.5. (macOS stays cleanly on 5.4.0 — zero fake update loop!)"
 }

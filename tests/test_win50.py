@@ -18,6 +18,10 @@ def test_safety_gate_and_audit():
     assert len(win.STATE.audit_log) == 1
     assert len(win.STATE.timeline) == 1
 
+def test_token_cleaning():
+    assert win._clean_token("\ufeff  Bearer \"abc123def456\" \r\n") == "abc123def456"
+    assert win._clean_token("'xyz789'") == "xyz789"
+
 def test_live_http_health_and_studio():
     import json, threading, urllib.request
     srv = win.ThreadingHTTPServer(("127.0.0.1", 0), win.AuraHandler)
@@ -25,12 +29,25 @@ def test_live_http_health_and_studio():
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     try:
+        # Health + CORS header check
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
             body = json.loads(r.read().decode("utf-8"))
-            assert body["ok"] is True and body["version"] == "5.4.0"
+            assert body["ok"] is True and body["version"] == "5.5.0"
+            assert r.headers.get("Access-Control-Allow-Origin") == "*"
+        # OPTIONS preflight (critical for Chrome Extension & HTTPS AI sites!)
+        opt_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", method="OPTIONS", headers={"Origin": "chrome-extension://abc"})
+        with urllib.request.urlopen(opt_req, timeout=3) as r:
+            assert r.status == 204
+            assert r.headers.get("Access-Control-Allow-Origin") == "chrome-extension://abc"
+            assert r.headers.get("Access-Control-Allow-Private-Network") == "true"
+        # Bearer token with whitespace/quotes still authenticates cleanly
+        auth_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Authorization": f"Bearer \"{win.TOKEN}\" "})
+        with urllib.request.urlopen(auth_req, timeout=3) as r:
+            st = json.loads(r.read().decode("utf-8"))
+            assert st["ok"] is True and st["version"] == "5.5.0"
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
             html = r.read().decode("utf-8")
-            assert "Lumen" in html and "5.4.0" in html and "installUpd" in html
+            assert "Lumen" in html and "5.5.0" in html and "copyTok" in html
     finally:
         srv.shutdown()
         srv.server_close()
@@ -38,5 +55,6 @@ def test_live_http_health_and_studio():
 if __name__ == "__main__":
     test_privacy_shield()
     test_safety_gate_and_audit()
+    test_token_cleaning()
     test_live_http_health_and_studio()
     print("test_win50 OK")

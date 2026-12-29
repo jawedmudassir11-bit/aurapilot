@@ -1,4 +1,4 @@
-// LumenDesk Bridge v4.2.0 — Background Service Worker (Zero-API Default + Precision Grounding)
+// LumenDesk Bridge v5.5.0 — Background Service Worker (Zero-API Default + Auto-Port Scan + Windows/macOS Parity)
 // Works identically on macOS LumenDesk.app and Windows lumendesk_win.py at 127.0.0.1:47921.
 // Features: strict FIFO queue, displayId-locked clicks, 10x10 Precision Grid, 3x Zoom-Verify,
 // local Workflow Macro Recorder, auto-retry on transient errors, and zero API key requirement.
@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 4.2** (works on macOS & Windows — zero API keys needed!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 5.5** (works on macOS & Windows — zero API keys needed!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
@@ -97,12 +97,22 @@ async function getConfig() {
   return { ...DEFAULT_CONFIG, ...(data.aurapilotConfig || {}), ...(data.lumendeskConfig || {}) };
 }
 
+function cleanToken(raw) {
+  let t = String(raw || "").replace(/[\ufeff\u200b]/g, "").trim().replace(/^["']+|["']+$/g, "").trim();
+  if (t.toLowerCase().startsWith("bearer ")) {
+    t = t.slice(7).trim().replace(/^["']+|["']+$/g, "").trim();
+  }
+  return t;
+}
+
 async function saveConfig(partial) {
   const cur = await getConfig();
+  const patch = { ...partial };
+  if (typeof patch.token === "string") patch.token = cleanToken(patch.token);
   const next = {
     ...cur,
-    ...partial,
-    enabledSites: { ...cur.enabledSites, ...(partial.enabledSites || {}) }
+    ...patch,
+    enabledSites: { ...cur.enabledSites, ...(patch.enabledSites || {}) }
   };
   await chrome.storage.local.set({ lumendeskConfig: next, aurapilotConfig: next });
   return next;
@@ -118,11 +128,12 @@ async function appendLog(entry) {
 async function callAuraPilot(method, path, body = null, timeoutMs = 15000, retries = 1) {
   const cfg = await getConfig();
   const base = `http://127.0.0.1:${Number(cfg.port) || 47921}`;
-  if (path !== "/health" && !cfg.token) {
+  const tok = cleanToken(cfg.token);
+  if (path !== "/health" && !tok) {
     throw new Error("Token missing — open LumenDesk popup, paste token, and click Save.");
   }
   const headers = {};
-  if (cfg.token) headers["Authorization"] = `Bearer ${cfg.token.trim()}`;
+  if (tok) headers["Authorization"] = `Bearer ${tok}`;
   const opts = { method, headers };
   if (body !== null && method === "POST") {
     headers["Content-Type"] = "application/json";
@@ -315,14 +326,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         case "HEALTH": {
           const cfg = await getConfig();
-          const health = await callAuraPilot("GET", "/health", null, 4000, 0);
+          const preferredPort = Number(cfg.port) || 47921;
+          const ports = [preferredPort, ...[47921, 47922, 47923, 47924, 47925, 47926].filter((p) => p !== preferredPort)];
+          let health = null;
+          let foundPort = preferredPort;
+          let lastErr = null;
+          for (const p of ports) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 1400);
+            try {
+              const r = await fetch(`http://127.0.0.1:${p}/health`, { signal: ctrl.signal, cache: "no-store" });
+              const j = await r.json().catch(() => null);
+              if (r.ok && j?.ok && String(j?.name || "").toLowerCase().includes("lumen")) {
+                health = j;
+                foundPort = p;
+                break;
+              }
+            } catch (e) { lastErr = e; }
+            finally { clearTimeout(timer); }
+          }
+          if (!health) throw (lastErr || new Error("LumenDesk not reachable on ports 47921-47926"));
+          if (foundPort !== preferredPort) await saveConfig({ port: foundPort });
           let status = null;
           let authError = null;
-          if (cfg.token) {
+          const tok = cleanToken(cfg.token);
+          if (tok) {
             try { status = await callAuraPilot("GET", "/api/status", null, 4000, 0); }
             catch (e) { authError = String(e.message || e); }
           }
-          sendResponse({ ok: true, health, status, hasToken: !!cfg.token, authError });
+          sendResponse({ ok: true, health, status, port: foundPort, hasToken: !!tok, authError });
           break;
         }
         case "LIVE_FRAME": {
@@ -342,10 +374,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const ctrl = new AbortController();
           const timer = setTimeout(() => ctrl.abort(), 5000);
           try {
-            const resp = await fetch(base + qs, {
-              headers: { Authorization: `Bearer ${cfg.token.trim()}` },
-              signal: ctrl.signal
-            });
+          const resp = await fetch(base + qs, {
+            headers: { Authorization: `Bearer ${cleanToken(cfg.token)}` },
+            signal: ctrl.signal
+          });
             if (!resp.ok) {
               const errTxt = await resp.text().catch(() => `HTTP ${resp.status}`);
               throw new Error(errTxt.slice(0, 80) || `HTTP ${resp.status}`);

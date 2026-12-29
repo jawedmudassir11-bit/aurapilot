@@ -55,15 +55,23 @@ TOKEN_PATH = CONFIG_DIR / "token"
 SERVER_INFO_PATH = CONFIG_DIR / "server.json"
 
 
+def _clean_token(raw: str) -> str:
+    t = (raw or "").replace("\ufeff", "").replace("\u200b", "").strip()
+    t = t.strip('"').strip("'").strip()
+    if t.lower().startswith("bearer "):
+        t = t[7:].strip().strip('"').strip("'").strip()
+    return t
+
+
 def load_or_create_token() -> str:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     if TOKEN_PATH.exists():
-        tok = TOKEN_PATH.read_text(encoding="utf-8").strip()
+        tok = _clean_token(TOKEN_PATH.read_text(encoding="utf-8-sig", errors="ignore"))
         if len(tok) >= 24:
             return tok
     legacy = pathlib.Path.home() / ".aurapilot" / "token"
     if legacy.exists():
-        tok = legacy.read_text(encoding="utf-8").strip()
+        tok = _clean_token(legacy.read_text(encoding="utf-8-sig", errors="ignore"))
         if len(tok) >= 24:
             TOKEN_PATH.write_text(tok, encoding="utf-8")
             return tok
@@ -791,21 +799,37 @@ class AuraHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
+    def _add_cors(self) -> None:
+        origin = self.headers.get("Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", origin if origin else "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, Cache-Control, Pragma")
+        self.send_header("Access-Control-Expose-Headers", "X-LumenDesk-Display-Id, X-LumenDesk-Bounds, X-LumenDesk-Width, X-LumenDesk-Height, X-LumenDesk-Diff, X-LumenDesk-Source")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Vary", "Origin")
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self._add_cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _send_json(self, obj: Dict[str, Any], code: int = 200) -> None:
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._add_cors()
         self.end_headers()
         self.wfile.write(body)
 
     def _auth_ok(self, query: Dict[str, List[str]]) -> bool:
         auth = self.headers.get("Authorization", "")
         if auth.lower().startswith("bearer "):
-            if secrets.compare_digest(auth[7:].strip(), TOKEN):
+            if secrets.compare_digest(_clean_token(auth[7:]), TOKEN):
                 return True
-        qtok = (query.get("token") or [""])[0]
+        qtok = _clean_token((query.get("token") or [""])[0])
         if qtok and secrets.compare_digest(qtok, TOKEN):
             return True
         return False
@@ -815,7 +839,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.4.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.5.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -823,7 +847,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.4.0 Studio</title>
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.5.0 Studio</title>
 <style>
 :root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
 *{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
@@ -845,7 +869,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
 .badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 5.4.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 5.5.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
   <div class='row'>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
@@ -875,7 +899,8 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
         <select id='voiceSel' onchange='saveScopes()' style='flex:1'><option value='balanced'>Voice: Balanced</option><option value='gaming'>Voice: Gaming Callouts</option><option value='study'>Voice: Study Detail</option></select>
       </div>
       <div class='row' style='margin-top:8px'>
-        <button class='pill ghost' onclick='probeOllama()'>Probe Ollama Offline AI</button>
+        <button class='pill primary' onclick='copyTok()'>Copy Extension Token</button>
+        <button class='pill ghost' onclick='probeOllama()'>Probe Ollama</button>
         <button class='pill ghost' onclick='showPair()'>Show Pairing Info</button>
         <button class='pill ghost' id='updBtn' onclick='installUpd()' style='display:none'>Download Update</button>
       </div>
@@ -906,7 +931,8 @@ function clickView(e){{const r=e.target.getBoundingClientRect();const nx=(e.clie
 function toggleAuto(){{autoOn=!autoOn;document.getElementById('autoBtn').textContent='Live Auto: '+(autoOn?'ON':'OFF');}}
 async function motionStrip(){{autoOn=false;document.getElementById('autoBtn').textContent='Live Auto: OFF';const d=await api('GET','/api/motion_strip');if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64;}}
 async function saveScopes(){{await api('POST','/api/scopes',{{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value}});document.getElementById('hubOut').textContent='Saved security & voice profile.';}}
-async function probeOllama(){{const d=await api('GET','/api/ollama');document.getElementById('hubOut').textContent=d.ok?('Ollama Online: '+(d.models||[]).join(', ')):'Ollama offline — install ollama.com for $0 local AI';}}
+async function copyTok(){{try{{await navigator.clipboard.writeText(T);document.getElementById('hubOut').textContent='Token copied! Paste into Chrome Extension -> Save.';}}catch(e){{prompt('Copy this token:',T);}}}}
+async function probeOllama(){{const d=await api('GET','/api/ollama');document.getElementById('hubOut').textContent=d.ok?('Ollama Online: '+(d.models||[]).join(', ')):'Ollama offline';}}
 async function showPair(){{const d=await api('GET','/api/pair_info');document.getElementById('hubOut').textContent='Pair URI: '+d.scheme+' (use ~/.lumendesk/token)';}}
 async function checkUpd(){{const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.ok?(d.updateAvailable?('Update v'+d.latest+' ready!'):('Up to date (v'+d.current+')')):(d.error||'Update check failed');document.getElementById('updBtn').style.display=d.updateAvailable?'inline-flex':'none';}}
 async function installUpd(){{document.getElementById('hubOut').textContent='Downloading update to Downloads…';const d=await api('POST','/api/update_install',{{}});document.getElementById('hubOut').textContent=d.ok?('Saved '+d.path+' — opened in Explorer!'):('Update error: '+(d.error||'failed'));}}
@@ -965,7 +991,7 @@ refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "5.4.0", "updateAvailable": rem_code > 540 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "5.5.0", "updateAvailable": rem_code > 550 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1016,6 +1042,8 @@ refreshLog();
                 self.send_header("X-LumenDesk-Width", str(meta["imageWidth"]))
                 self.send_header("X-LumenDesk-Height", str(meta["imageHeight"]))
                 self.send_header("X-LumenDesk-Diff", str(meta["frameDiffPct"]))
+                self.send_header("X-LumenDesk-Source", "mss" if mss is not None else "grab")
+                self._add_cors()
                 self.end_headers()
                 self.wfile.write(data)
             except Exception as e:
@@ -1049,7 +1077,7 @@ refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "5.4.0",
+                "version": "5.5.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1257,10 +1285,61 @@ refreshLog();
                 press_key_combo(str(body["key"]), list(body.get("modifiers") or []), int(body.get("repeat", 1)))
                 STATE.log("key", f"Key {body['key']}", "typing")
                 self._send_json({"ok": True}); return
+            if path == "/api/studio":
+                if IS_WIN:
+                    webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+                self._send_json({"ok": True, "url": f"http://127.0.0.1:{PORT}/studio"}); return
+            if path == "/api/config":
+                if "manualGlow" in body:
+                    STATE.manual_glow = bool(body["manualGlow"])
+                if body.get("openStudio") and IS_WIN:
+                    webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+                self._send_json({"ok": True, "port": PORT, "platform": "windows"}); return
+            if path == "/api/app_action":
+                act = str(body.get("action", "")).lower()
+                tgt = str(body.get("target", "")).strip()
+                if act == "open_url" and tgt.startswith(("http://", "https://")):
+                    webbrowser.open(tgt)
+                elif act in ("launch", "focus") and IS_WIN and tgt:
+                    try:
+                        os.startfile(tgt)  # type: ignore[attr-defined]
+                    except Exception:
+                        if not any(ch in tgt for ch in '&|;<>^"`'):
+                            subprocess.Popen(["cmd", "/c", "start", "", tgt], shell=False)
+                self._send_json({"ok": True, "action": act, "target": tgt}); return
+            if path == "/api/game/key_down":
+                k = str(body["key"]).lower()
+                vk = VK_MAP.get(k)
+                if vk is None: raise ValueError("Unknown key")
+                send_vk(vk, False); STATE.held_keys.add(k)
+                self._send_json({"ok": True, "heldKeys": sorted(STATE.held_keys)}); return
+            if path == "/api/game/key_up":
+                k = str(body["key"]).lower()
+                vk = VK_MAP.get(k)
+                if vk is None: raise ValueError("Unknown key")
+                send_vk(vk, True); STATE.held_keys.discard(k)
+                self._send_json({"ok": True, "heldKeys": sorted(STATE.held_keys)}); return
+            if path == "/api/game/combo":
+                keys = [str(x).lower() for x in (body.get("keys") or [])]
+                vks = [VK_MAP[k] for k in keys if k in VK_MAP]
+                for vk in vks: send_vk(vk, False)
+                time.sleep(float(body.get("durationMs", 300)) / 1000.0)
+                for vk in reversed(vks): send_vk(vk, True)
+                self._send_json({"ok": True, "keys": keys}); return
+            if path == "/api/voice/listen":
+                self._send_json({"ok": True, "note": "Voice mic supported in Chrome Bridge Live Stream."}); return
+            if path == "/api/voice/speak":
+                self._send_json({"ok": True, "text": str(body.get("text", ""))}); return
+            if path == "/api/voice/latest":
+                self._send_json({"ok": True, "text": ""}); return
             if path == "/api/open_app":
-                name = str(body.get("name", ""))
+                name = str(body.get("name", "")).strip()
                 if IS_WIN and name:
-                    subprocess.Popen(["cmd", "/c", "start", "", name], shell=False)
+                    try:
+                        os.startfile(name)  # type: ignore[attr-defined]
+                    except Exception:
+                        if not any(ch in name for ch in '&|;<>^"`'):
+                            subprocess.Popen(["cmd", "/c", "start", "", name], shell=False)
                 STATE.log("open_app", f"Opening {name}", "active")
                 self._send_json({"ok": True, "name": name}); return
             if path == "/api/reflex":
@@ -1319,7 +1398,7 @@ def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 5.4.0 (Windows)")
+        _log("LumenDesk 5.5.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1327,16 +1406,15 @@ def main() -> None:
         if _is_already_running(PORT):
             _log(f"LumenDesk already running on port {PORT} — opening Studio.")
             if "--no-browser" not in sys.argv and IS_WIN:
-                import webbrowser
                 webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
             return
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.4.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.5.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 5.4.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 5.5.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -1348,7 +1426,6 @@ def main() -> None:
             time.sleep(0.1)
 
         if "--no-browser" not in sys.argv and IS_WIN:
-            import webbrowser
             webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
 
         while srv_thread.is_alive():
@@ -1357,7 +1434,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 5.4.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 5.5.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)
