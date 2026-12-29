@@ -1,5 +1,5 @@
 PackageIdentifier: LumenDesk.LumenDesk
-PackageVersion: 5.4.0
+PackageVersion: 5.5.0
 PackageLocale: en-US
 Publisher: LumenDesk
 PackageName: LumenDesk
@@ -9,7 +9,7 @@ ShortDescription: Liquid Glass AI desktop control, OCR, Motion Strip & Universal
 Installers:
   - Architecture: x64
     InstallerType: portable
-    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-Windows-v5.4.0.exe
-    InstallerSha256: F43F2053C46B7FD0F7941A9173ADE9F4543D5C5397307F144555E8DD02A22030
+    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0.exe
+    InstallerSha256: D21B4942F7BD8B8A36E5A67FB86077A6CE449C6ECA0B43784CF7F35A2582DEBC
 ManifestType: singleton
 ManifestVersion: 1.6.0
