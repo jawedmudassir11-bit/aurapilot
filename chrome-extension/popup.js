@@ -227,6 +227,47 @@ document.getElementById("copyMcpBtn").onclick = async (e) => {
   e.target.textContent = "Copied!";
   setTimeout(() => (e.target.textContent = "Copy MCP JSON"), 1300);
 };
+
+// Dynamic version badge + 1-click Copy Token & Setup commands for macOS & Windows
+(() => {
+  const verEl = document.getElementById("extVer");
+  if (verEl && chrome.runtime?.getManifest) {
+    verEl.textContent = chrome.runtime.getManifest().version || "5.4.1";
+  }
+  const cmds = {
+    copyMacTokBtn: {
+      label: "Copy Mac Token Cmd",
+      text: "cat ~/.lumendesk/token | tr -d '\\n' | pbcopy",
+      hint: "Copied! Run in Terminal, then click Paste Token & Connect."
+    },
+    copyWinTokBtn: {
+      label: "Copy Win Token Cmd",
+      text: "(Get-Content \"$env:USERPROFILE\\.lumendesk\\token\" -Raw).Trim() | Set-Clipboard",
+      hint: "Copied! Run in PowerShell, then click Paste Token & Connect."
+    },
+    copyMacSetupBtn: {
+      label: "Copy Mac Setup Cmd",
+      text: "curl -fsSL https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/install.py -o /tmp/ld.py && python3 /tmp/ld.py",
+      hint: "Copied! Run in Mac Terminal to install & start LumenDesk."
+    },
+    copyWinSetupBtn: {
+      label: "Copy Win Setup Cmd",
+      text: "irm https://raw.githubusercontent.com/jawedmudassir11-bit/aurapilot/main/install.py -OutFile $env:TEMP\\ld.py; python $env:TEMP\\ld.py",
+      hint: "Copied! Run in Windows PowerShell to install & start LumenDesk."
+    }
+  };
+  const hintEl = document.getElementById("copyCmdHint");
+  for (const [id, info] of Object.entries(cmds)) {
+    const btn = document.getElementById(id);
+    if (!btn) continue;
+    btn.onclick = async () => {
+      await navigator.clipboard.writeText(info.text);
+      btn.textContent = "Copied ✓";
+      if (hintEl) hintEl.textContent = info.hint;
+      setTimeout(() => { btn.textContent = info.label; }, 1600);
+    };
+  }
+})();
 document.getElementById("openHudBtn").onclick = () => {
   if (!currentCfg?.token) return;
   chrome.tabs.create({ url: `http://127.0.0.1:${currentCfg.port || 47921}/live?token=${encodeURIComponent(currentCfg.token)}` });
@@ -324,8 +365,25 @@ document.getElementById("pauseLiveBtn").onclick = (e) => {
 };
 
 const liveImg = document.getElementById("livePreview");
+function getRenderedRect(img) {
+  const r = img.getBoundingClientRect();
+  const nw = img.naturalWidth || 0;
+  const nh = img.naturalHeight || 0;
+  if (!nw || !nh || !r.width || !r.height) return r;
+  const boxRatio = r.width / r.height;
+  const imgRatio = nw / nh;
+  let w = r.width, h = r.height, left = r.left, top = r.top;
+  if (imgRatio > boxRatio) {
+    h = r.width / imgRatio;
+    top = r.top + (r.height - h) / 2;
+  } else {
+    w = r.height * imgRatio;
+    left = r.left + (r.width - w) / 2;
+  }
+  return { left, top, width: w, height: h };
+}
 function sendImgClick(e, button, clicks) {
-  const r = liveImg.getBoundingClientRect();
+  const r = getRenderedRect(liveImg);
   const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
   const cmd = { tool: "click", nx, ny, button, clicks, displayId: activeDisplayId || undefined };

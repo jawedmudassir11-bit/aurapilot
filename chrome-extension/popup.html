@@ -15,7 +15,7 @@
       </svg>
       <div id="orb" class="orb" style="display:none;"></div>
       <div>
-        <h1><span>Lumen</span><span style="color:#89c9f8">Desk</span> <span style="font-size:10px;font-weight:500;color:rgba(226,236,250,0.55)">4.2.0</span></h1>
+        <h1><span>Lumen</span><span style="color:#89c9f8">Desk</span> <span id="extVer" style="font-size:10px;font-weight:500;color:rgba(226,236,250,0.55)">5.4.1</span></h1>
         <div id="connText" class="sub">Checking local engine…</div>
       </div>
     </div>
@@ -103,7 +103,13 @@
           <button id="saveConnBtn" class="primary">Save</button>
         </div>
         <button id="pasteConnectBtn" style="display:none;" class="primary">Paste Token &amp; Connect</button>
-        <div class="hint">Mac: <code>cat ~/.lumendesk/token | pbcopy</code> &nbsp;·&nbsp; Win: <code>%USERPROFILE%\.lumendesk\token</code></div>
+        <div class="hint" id="copyCmdHint">1-Click Copy Token &amp; Setup Commands:</div>
+        <div class="grid">
+          <button id="copyMacTokBtn">Copy Mac Token Cmd</button>
+          <button id="copyWinTokBtn">Copy Win Token Cmd</button>
+          <button id="copyMacSetupBtn">Copy Mac Setup Cmd</button>
+          <button id="copyWinSetupBtn">Copy Win Setup Cmd</button>
+        </div>
         <div class="grid">
           <button id="openHudBtn">Web Live HUD</button>
           <button id="copyMcpBtn">Copy MCP JSON</button>

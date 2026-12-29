@@ -16,7 +16,7 @@ Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS
 | **macOS 14+ (Universal)** | [`LumenDesk-macOS-v5.4.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **exact dual-display clicks** + dynamic UI + 1-click update |
 | **Android 8–15 (APK)** | [`LumenDesk-Stream-v5.5.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.5.0/LumenDesk-Stream-v5.5.0.apk) | Signed APK — **crash fixes, 2.5× faster, 20×20 graph, `game_burst` (64 tools)** |
 | **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v5.5.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.5.0/LumenDesk-Stream-v5.5.0.aab) | Signed with the **exact same persistent keystore** as the APK |
-| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v5.4.zip`](./downloads/lumendesk-bridge-v5.4.zip) | Manifest V3 bridge — aspect-exact viewport clicks + Server VAD + barge-in |
+| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v5.4.1.zip`](./downloads/lumendesk-bridge-v5.4.1.zip) | Manifest V3 bridge — 1-click Mac/Win copy commands, exact viewport clicks, VAD + barge-in |
 | **iOS 17+ Companion** | [`ios/`](./ios/README.md) · [`ios-v5.0.0` IPA](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa) | SwiftUI source, single-engine `AVAudioEngine` AEC, `AppIntents`, AltStore feed |
 
 ---
