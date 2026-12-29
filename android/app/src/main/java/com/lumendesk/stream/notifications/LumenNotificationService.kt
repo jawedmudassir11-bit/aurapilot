@@ -8,6 +8,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import com.lumendesk.stream.privacy.PrivacyShield
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,8 +42,11 @@ class LumenNotificationService : NotificationListenerService() {
         fun isConnected(): Boolean = instance != null
 
         fun latestSpeakableSummary(): String {
-            val top = synchronized(lock) { items.take(2).toList() }
-            if (top.isEmpty()) return "No recent notifications."
+            val top = synchronized(lock) {
+                items.filter { !PrivacyShield.isBankingOrPaymentPackage(it.pkg) && !PrivacyShield.containsOtpOrBankSecret("${it.title} ${it.text}") }
+                    .take(2).toList()
+            }
+            if (top.isEmpty()) return "No recent non-sensitive notifications."
             return top.joinToString(". ") { n ->
                 val app = n.pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
                 "From ${n.title.ifBlank { app }}: ${n.text.take(120)}"
@@ -111,6 +115,11 @@ class LumenNotificationService : NotificationListenerService() {
         }
         val replyAct = compatActions.firstOrNull { !it.remoteInputs.isNullOrEmpty() && it.actionIntent != null }
 
+        val pkgLow = sbn.packageName.lowercase()
+        // Never cache or read aloud banking/UPI/password-manager alerts or OTPs/PINs!
+        if (PrivacyShield.isSensitivePackage(pkgLow) || PrivacyShield.containsOtpOrBankSecret("$title $text")) {
+            return
+        }
         val item = CachedNotif(nextId++, sbn.packageName, title.take(60), text.take(240), sbn.postTime, replyAct)
         synchronized(lock) {
             items.addFirst(item)
@@ -119,7 +128,6 @@ class LumenNotificationService : NotificationListenerService() {
         val listener = onDrivingNotification
         val now = System.currentTimeMillis()
         if (listener != null && now - lastAnnouncedAt >= 4000L) {
-            val pkgLow = sbn.packageName.lowercase()
             val isComm = pkgLow.contains("whatsapp") || pkgLow.contains("sms") || pkgLow.contains("mms") ||
                 pkgLow.contains("messaging") || pkgLow.contains("telegram") || pkgLow.contains("dialer") ||
                 pkgLow.contains("telecom") || pkgLow.contains("phone") || replyAct != null

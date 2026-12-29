@@ -77,6 +77,7 @@ class StreamForegroundService : Service() {
         const val ACTION_START = "com.lumendesk.stream.START"
         const val ACTION_START_DRIVING = "com.lumendesk.stream.START_DRIVING"
         const val ACTION_EXIT_DRIVING = "com.lumendesk.stream.EXIT_DRIVING"
+        const val ACTION_BANK_PAUSE = "com.lumendesk.stream.BANK_PAUSE"
         const val ACTION_STOP = "com.lumendesk.stream.STOP"
         const val ACTION_STANDBY = "com.lumendesk.stream.STANDBY"
         const val ACTION_RESUME_WAKE = "com.lumendesk.stream.RESUME_WAKE"
@@ -253,6 +254,10 @@ class StreamForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { shutdownStream("Live stream stopped."); return START_NOT_STICKY }
+            ACTION_BANK_PAUSE -> {
+                LumenAccessibilityService.disableForBanking(this)
+                return START_STICKY
+            }
             ACTION_EXIT_DRIVING -> {
                 if (drivingAudioOnly) shutdownStream("Exited Driving Mode.")
                 else setDrivingFlag(false)
@@ -667,14 +672,19 @@ class StreamForegroundService : Service() {
             while (isActive && liveClient?.isReady() == true) {
                 val fgPkg = LumenAccessibilityService.instance?.foregroundPackage().orEmpty()
                 val customKw = currentSettings.customPrivacyKeywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                val isSensitive = currentSettings.privacyShieldEnabled && PrivacyShield.isSensitivePackage(fgPkg, customKw)
+                // Hard banking/UPI lock is ALWAYS active regardless of Privacy Shield checkbox!
+                val isBanking = PrivacyShield.isBankingOrPaymentPackage(fgPkg, customKw)
+                val isSensitive = isBanking || (currentSettings.privacyShieldEnabled && PrivacyShield.isSensitivePackage(fgPkg, customKw))
                 if (isSensitive) {
                     if (!privacyBlockedNow) {
                         privacyBlockedNow = true
                         overlay?.hideRing()
-                        overlay?.setStatusBadge("Privacy Shield")
+                        overlay?.setStatusBadge(if (isBanking) "Bank Lock" else "Privacy Shield")
                         StreamState.update { it.copy(privacyShieldActive = true, isRingActive = false) }
-                        StreamState.addMessage(MsgRole.SYS, "Privacy Shield paused screen frames for sensitive app ($fgPkg).")
+                        StreamState.addMessage(MsgRole.SYS, if (isBanking) "Bank Lock active — screen capture & controls blocked ($fgPkg)." else "Privacy Shield paused screen frames for sensitive app ($fgPkg).")
+                        if (isBanking && currentSettings.autoDisableA11yForBanking) {
+                            LumenAccessibilityService.disableForBanking(this@StreamForegroundService, fgPkg)
+                        }
                     }
                     delay(900L)
                     continue
@@ -839,6 +849,18 @@ class StreamForegroundService : Service() {
 
     private suspend fun executeTool(name: String, args: JSONObject): JSONObject {
         val a11y = LumenAccessibilityService.instance
+        // NON-BYPASSABLE HARD BANKING/UPI LOCK: LumenDesk NEVER interacts with banking or UPI apps!
+        val fgPkgNow = a11y?.foregroundPackage().orEmpty()
+        val customKwNow = currentSettings.customPrivacyKeywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val nonBankSafeTools = setOf("device_status", "drive_summary", "get_device_health", "set_volume", "media_control", "stop_stream", "set_driving_mode", "answer_call", "end_call", "set_speakerphone", "sos_location")
+        if (name !in nonBankSafeTools && PrivacyShield.isBankingOrPaymentPackage(fgPkgNow, customKwNow)) {
+            CostAndScopeEngine.logAudit(name, false, "Blocked by HARD BANKING LOCK ($fgPkgNow)")
+            return JSONObject().put("ok", false).put("blockedBy", "BANKING_LOCK").put("error", "LumenDesk strictly refuses to read, capture, or touch banking/UPI apps.")
+        }
+        if (name == "open_app" && PrivacyShield.isBankingAppName(args.optString("name"))) {
+            CostAndScopeEngine.logAudit(name, false, "Blocked opening banking app: ${args.optString("name")}")
+            return JSONObject().put("ok", false).put("blockedBy", "BANKING_LOCK").put("error", "LumenDesk never opens or operates online banking/UPI apps.")
+        }
         forceNextFrame = true
         val scopeEnum = PermissionScope.values().firstOrNull { it.id == currentSettings.permissionScope } ?: PermissionScope.FULL
         if (!CostAndScopeEngine.isToolAllowed(scopeEnum, name)) {
@@ -1353,13 +1375,15 @@ class StreamForegroundService : Service() {
         val openPi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val intPi = PendingIntent.getService(this, 2, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_INTERRUPT }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val bankPi = PendingIntent.getService(this, 3, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_BANK_PAUSE }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle(if (drivingActive) "LumenDesk 6.0 Driving Mode" else "LumenDesk Stream 6.0")
+            .setContentTitle(if (drivingActive) "LumenDesk 6.1 Driving Mode" else "LumenDesk Stream 6.1")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)
             .addAction(0, "Talk", intPi)
+            .addAction(0, "Bank Pause", bankPi)
             .addAction(0, "Stop", stopPi)
             .build()
     }

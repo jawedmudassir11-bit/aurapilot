@@ -59,37 +59,36 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v6.0.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v6.0.0.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v6.1.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v6.1.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v6.0.0.apk
-          jarsigner -verify -certs LumenDesk-Stream-v6.0.0.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v6.0.0.apk LumenDesk-Stream-v6.0.0.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v6.1.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v6.1.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v6.1.0.apk LumenDesk-Stream-v6.1.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v6.0.0
+          name: LumenDesk-Stream-Android-v6.1.0
           path: |
-            android/LumenDesk-Stream-v6.0.0.apk
-            android/LumenDesk-Stream-v6.0.0.aab
+            android/LumenDesk-Stream-v6.1.0.apk
+            android/LumenDesk-Stream-v6.1.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v6.0.0
-          name: "LumenDesk Stream Android v6.0.0 (Car BT Auto-Prompt + SOS Draft + Diagnostics + 72 Tools)"
+          tag_name: android-v6.1.0
+          name: "LumenDesk Stream Android v6.1.0 (Hard Banking Lock + Bank Safe Auto-Pause)"
           body: |
-            In-place update over `4.3.0–5.6.0` — **both `.apk` and `.aab` signed with the same persistent cert!**
-            - **Driving Mode 6.0 Upgrades:** Added **Car Bluetooth Auto-Prompt** (`CarBluetoothReceiver` — heads-up Driving Mode tap when car stereo connects), **Emergency SOS Location Draft** (`sos_location` — opens SMS draft with Google Maps GPS pin, NEVER sends without confirmation!), and **1-Sentence Drive Summary** (`drive_summary` — battery, volume, BT audio, notifications).
-            - **Health Diagnostics & Playbook Gallery Importer:** Added `get_device_health` tool + **Run Diagnostics** and **Import Playbooks** buttons inside Settings (pulls straight from `playbooks/gallery.json` on GitHub Pages!).
-            - **Includes all 5.6.0 Driving & Assistant features** (`72` tools total, zero local AI!): Voice-Only Driving HUD, `TelecomManager` call controls, Maps `navigate_to`, Digital Assistant (`ACTION_ASSIST`), `Lumen Drive` Quick Tile, NFC deep link, strict 2-word `"Hey Lumen"`, 20×20 graph & `game_burst`.
+            In-place update over `4.3.0–6.0.0` — **both `.apk` and `.aab` signed with the same persistent cert!**
+            - **Hard Banking & UPI Lock (ALWAYS ON — non-disableable!):** LumenDesk refuses to read, capture, announce OTPs/PINs/CVVs, launch, or tap inside ANY Indian or global banking/UPI app (`GPay`, `PhonePe`, `Paytm`, `BHIM`, `YONO SBI`, `HDFC`, `ICICI`, `Axis`, `Kotak`, `PNB`, `CRED`, `PayPal`, etc.).
+            - **Fixes "Disable Accessibility to use UPI / Bank" Error:** Auto-calls official Android **`disableSelf()`** (zero root/ADB!) when a bank/UPI app opens — plus 1-tap **`Bank Safe`** pill button, notification **`Bank Pause`** action, and **`Bank Safe` Quick Settings tile** — and posts a 1-tap **"Tap to re-enable"** notification when you finish banking!
           files: |
-            android/LumenDesk-Stream-v6.0.0.apk
-            android/LumenDesk-Stream-v6.0.0.aab
+            android/LumenDesk-Stream-v6.1.0.apk
+            android/LumenDesk-Stream-v6.1.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

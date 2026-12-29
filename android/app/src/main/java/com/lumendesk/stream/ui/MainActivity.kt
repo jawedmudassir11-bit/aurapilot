@@ -625,6 +625,20 @@ private fun LumenDeskStreamApp(
                                     Text("Drive", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                                 }
                             }
+                            if (ui.isAccessibilityReady) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(Color(0x26D9384E))
+                                        .border(1.dp, DangerRed, RoundedCornerShape(99.dp))
+                                        .clickable { LumenAccessibilityService.disableForBanking(ctx) }
+                                        .padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Bank Safe", color = Color(0xFFFFD6DC), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                                }
+                            }
                         } else {
                             Button(
                                 onClick = { StreamForegroundService.stopStream(ctx) },
@@ -1007,7 +1021,12 @@ private fun LumenDeskStreamApp(
                     color = Color(0x99E2ECFA), fontSize = 10.5.sp
                 )
                 CheckLine("Self-healing auto-retry (zoom → Carbon → re-tap)", settings.selfHealEnabled) { saveSettings(settings.copy(selfHealEnabled = it)) }
-                CheckLine("Privacy Shield (auto-pause banking / UPI / passwords)", settings.privacyShieldEnabled) { saveSettings(settings.copy(privacyShieldEnabled = it)) }
+                CheckLine("Privacy Shield (auto-pause password managers)", settings.privacyShieldEnabled) { saveSettings(settings.copy(privacyShieldEnabled = it)) }
+                CheckLine("Bank Safe: Auto-turn OFF Accessibility on UPI/Bank apps", settings.autoDisableA11yForBanking) { saveSettings(settings.copy(autoDisableA11yForBanking = it)) }
+                Text(
+                    "Hard Banking Lock is ALWAYS ON — LumenDesk never reads, captures, announces OTPs, opens, or taps inside banking/UPI apps. Use the 'Bank Safe' pill or Quick Settings tile before opening PhonePe/GPay/YONO/HDFC (Android requires 1 tap to turn Accessibility back ON afterward).",
+                    color = Color(0xA6FFD6DC), fontSize = 10.2.sp
+                )
                 if (settings.privacyShieldEnabled) {
                     OutlinedTextField(
                         value = settings.customPrivacyKeywords,

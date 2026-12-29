@@ -46,7 +46,8 @@ data class StreamSettings(
     val drivingPauseVideo: Boolean = true,
     val strictTwoWordWake: Boolean = false,
     val carBtAutoPrompt: Boolean = true,
-    val carBtKeywords: String = ""
+    val carBtKeywords: String = "",
+    val autoDisableA11yForBanking: Boolean = true
 )
 
 class SettingsStore(context: Context) {
@@ -111,7 +112,8 @@ class SettingsStore(context: Context) {
             drivingPauseVideo = prefs.getBoolean("driving_pause_video", true),
             strictTwoWordWake = prefs.getBoolean("strict_two_word_wake", false),
             carBtAutoPrompt = prefs.getBoolean("car_bt_auto_prompt", true),
-            carBtKeywords = prefs.getString("car_bt_keywords", "").orEmpty()
+            carBtKeywords = prefs.getString("car_bt_keywords", "").orEmpty(),
+            autoDisableA11yForBanking = prefs.getBoolean("auto_disable_a11y_banking", true)
         )
     }
 
@@ -165,6 +167,7 @@ class SettingsStore(context: Context) {
             .putBoolean("strict_two_word_wake", s.strictTwoWordWake)
             .putBoolean("car_bt_auto_prompt", s.carBtAutoPrompt)
             .putString("car_bt_keywords", s.carBtKeywords)
+            .putBoolean("auto_disable_a11y_banking", s.autoDisableA11yForBanking)
             .apply()
     }
 }

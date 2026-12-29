@@ -1,7 +1,7 @@
 {
-  "versionCode": 600,
-  "versionName": "6.0.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.0.0/LumenDesk-Stream-v6.0.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.0.0/LumenDesk-Stream-v6.0.0.aab",
-  "notes": "LumenDesk 6.0.0 Android (72 tools, zero local AI): Car Bluetooth Driving Mode auto-prompt, Emergency SOS SMS draft with Google Maps GPS pin (never auto-sends!), 1-sentence drive_summary, get_device_health diagnostics, 1-tap Community Playbook Gallery Importer, plus full 5.6 Driving Mode HUD, TelecomManager call control, Maps nav, Digital Assistant (ACTION_ASSIST) & Quick Settings tile!"
+  "versionCode": 610,
+  "versionName": "6.1.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.1.0/LumenDesk-Stream-v6.1.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.1.0/LumenDesk-Stream-v6.1.0.aab",
+  "notes": "Banking & UPI Safe 6.1.0 (72 tools, zero local AI): non-bypassable Hard Banking Lock (NEVER reads/captures/opens/taps banking or UPI apps, NEVER reads OTPs/PINs aloud!), auto-disables Accessibility via official disableSelf() the instant PhonePe/GPay/Paytm/YONO/HDFC/ICICI/Axis/Kotak opens (plus 1-tap 'Bank Safe' pill, notification 'Bank Pause' button & Quick Settings tile + 'Tap to re-enable' notification!)."
 }

@@ -2,6 +2,9 @@ package com.lumendesk.stream.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,9 +15,15 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.app.NotificationCompat
+import com.lumendesk.stream.R
 import com.lumendesk.stream.capture.UiMark
+import com.lumendesk.stream.data.SettingsStore
+import com.lumendesk.stream.privacy.PrivacyShield
+import com.lumendesk.stream.ui.MsgRole
 import com.lumendesk.stream.ui.StreamState
 import com.lumendesk.stream.util.ScreenMetricsHelper
 import kotlinx.coroutines.delay
@@ -28,11 +37,28 @@ import kotlin.math.roundToInt
 class LumenAccessibilityService : AccessibilityService() {
 
     companion object {
+        private const val BANK_CHANNEL_ID = "lumendesk_bank_safe_channel"
+        private const val BANK_NOTIF_ID = 4220
+
         @Volatile
         var instance: LumenAccessibilityService? = null
             private set
 
         fun isConnected(): Boolean = instance != null
+
+        /** Programmatically turns OFF LumenDesk's OWN Accessibility Service (API 24+, zero root/ADB!) so UPI/Bank apps work! */
+        fun disableForBanking(context: Context, reasonPkg: String = ""): Boolean {
+            val svc = instance ?: return false
+            svc.postReenableNotification(context, reasonPkg)
+            StreamState.addMessage(
+                MsgRole.SYS,
+                "Bank Safe: Accessibility turned OFF${if (reasonPkg.isNotBlank()) " for $reasonPkg" else ""}. Tap notification when done to re-enable."
+            )
+            svc.disableSelf()
+            instance = null
+            StreamState.update { it.copy(isAccessibilityReady = false) }
+            return true
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -45,7 +71,50 @@ class LumenAccessibilityService : AccessibilityService() {
         StreamState.update { it.copy(isAccessibilityReady = true) }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg.isEmpty() || pkg == packageName) return
+        val customKw = try {
+            SettingsStore(this).load().customPrivacyKeywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        } catch (_: Throwable) { emptyList() }
+        if (PrivacyShield.isBankingOrPaymentPackage(pkg, customKw)) {
+            val autoOff = try { SettingsStore(this).load().autoDisableA11yForBanking } catch (_: Throwable) { true }
+            if (autoOff) {
+                disableForBanking(this, pkg)
+            }
+        }
+    }
+
+    private fun postReenableNotification(context: Context, reasonPkg: String) {
+        try {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(BANK_CHANNEL_ID, "Bank Safe Accessibility Toggle", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+            val openA11y = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val pi = PendingIntent.getActivity(
+                context, BANK_NOTIF_ID, openA11y,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val text = if (reasonPkg.isNotBlank()) {
+                "Paused for banking/UPI safety ($reasonPkg). Tap after payment to turn back ON."
+            } else {
+                "Paused so UPI & banking apps open cleanly. Tap when done to turn back ON."
+            }
+            val notif = NotificationCompat.Builder(context, BANK_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_lumendesk_mark)
+                .setContentTitle("LumenDesk Bank Safe — Accessibility OFF")
+                .setContentText(text)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(BANK_NOTIF_ID, notif)
+        } catch (_: Throwable) {}
+    }
     override fun onInterrupt() {}
 
     override fun onDestroy() {
@@ -172,9 +241,10 @@ class LumenAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Captures up to 60 exact interactive UI marks (including unlabeled icon buttons!) mapped 1:1 to real pixels. */
+    /** Captures up to 60 exact interactive UI marks (HARD-BLOCKED on banking/UPI apps!) mapped 1:1 to real pixels. */
     fun collectUiMarks(maxMarks: Int = 60): List<UiMark> {
         val root = rootInActiveWindow ?: return emptyList()
+        if (PrivacyShield.isBankingOrPaymentPackage(root.packageName?.toString().orEmpty())) return emptyList()
         val (w, h) = realScreenPx()
         val list = mutableListOf<UiMark>()
         val seenCenters = mutableSetOf<String>()
