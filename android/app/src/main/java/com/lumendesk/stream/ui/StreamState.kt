@@ -19,7 +19,10 @@ data class UiState(
     val phase: ConnectionPhase = ConnectionPhase.IDLE,
     val statusText: String = "Ready — paste your AI Studio key to start",
     val framesSent: Int = 0,
-    val toolCount: Int = 64,
+    val toolCount: Int = 69,
+    val drivingMode: Boolean = false,
+    val drivingAudioOnly: Boolean = false,
+    val speakerOn: Boolean = false,
     val activeKeyLabel: String = "0/0",
     val activeModelsLabel: String = "live-1 + carbon",
     val detectedMarks: Int = 0,
@@ -38,6 +41,7 @@ data class UiState(
     val isNotificationReady: Boolean = false,
     val isBrightnessReady: Boolean = false,
     val isNotifAccessReady: Boolean = false,
+    val isCallReady: Boolean = false,
     val messages: List<ChatMessage> = listOf(
         ChatMessage(
             id = 1L,

@@ -1,7 +1,7 @@
 {
-  "versionCode": 550,
-  "versionName": "5.5.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.5.0/LumenDesk-Stream-v5.5.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.5.0/LumenDesk-Stream-v5.5.0.aab",
-  "notes": "Turbo 5.5.0: fixes crashes (MotionStripBuffer recycled-bitmap race, AudioRecord/AudioTrack/MODE_IN_COMMUNICATION OEM fallback, WakeWordService FGS/ToneGenerator leak, Crash Guard), 2.5x faster tap/batch latency, sharp 20x20 Precision Graph + 560x560 zoomCrop with 0.01 ticks, RGB_565 thumbnail decode, bulk-pixel Match-3 solver, and new game_burst 18ms combo tool (64 tools)! Zero local AI."
+  "versionCode": 560,
+  "versionName": "5.6.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.6.0/LumenDesk-Stream-v5.6.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.6.0/LumenDesk-Stream-v5.6.0.aab",
+  "notes": "Driving Mode 5.6.0 (69 tools, zero local AI): full-screen Hands-Free Voice-Only Driving Mode HUD (keep-awake, huge Answer/End Call/Speaker/Maps/Mute/Exit buttons), TelecomManager answer_call/end_call/set_speakerphone/navigate_to + Hindi/Hinglish driving reflexes, incoming message voice alerts, Android Digital Assistant routing (ACTION_ASSIST) + Quick Settings 'Lumen Drive' tile + lumendesk://mode/driving NFC tag (zero idle mic dot!), strict 2-word 'Hey Lumen' mode, PARTIAL_WAKE_LOCK & Unrestricted Battery helper!"
 }

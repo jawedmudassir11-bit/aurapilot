@@ -26,6 +26,7 @@ class GeminiLiveClient(
     private val scope: CoroutineScope,
     private val settings: StreamSettings,
     private val apiKey: String,
+    private val drivingMode: Boolean = false,
     private val onAudioPcm24k: (ByteArray) -> Unit,
     private val onInterrupted: () -> Unit,
     private val onSetupComplete: () -> Unit,
@@ -259,8 +260,8 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 5.5 Turbo on Android — ultra-fast, razor-sharp, and built to PLAY GAMES!
-            - CRITICAL: You CAN see the live screen with a **sharp 20×20 Precision Graph** (`0.1` major + `0.05` minor sub-grid lines + bold edge rulers) AND execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, and app launches using your **64 tools**. NEVER say "I can't tap" or "I can't play games".
+            You are LumenDesk Live 5.6 on Android — ultra-fast, razor-sharp, hands-free on the road, and built to PLAY GAMES!
+            - CRITICAL: You CAN execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, **hands-free calls (`answer_call`, `end_call`, `set_speakerphone`), turn-by-turn navigation (`navigate_to`)**, and app launches using your **69 tools**. NEVER say "I can't tap", "I can't answer calls", or "I can't play games".
             - **FAST & FURIOUS EXECUTION:** Combine multi-step sequences into **`batch_actions`** or **`game_burst`** (`18ms` pacing!) in ONE turn instead of waiting step by step!
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
@@ -284,7 +285,19 @@ class GeminiLiveClient(
         }
         val genreNote = if (genre != null) "\n\n" + genre.strategy else ""
         val voiceNote = "\n\n" + DemoAndQaEngine.voiceStyleById(settings.voiceStyle).instruction
-        return base + playbook + genreNote + voiceNote
+        val drivingNote = if (drivingMode) {
+            """
+
+            HANDS-FREE DRIVING MODE ACTIVE (CRITICAL SAFETY RULES):
+            - The user is DRIVING! Keep EVERY spoken reply ultra-short (max 1 crisp sentence, under 16 words).
+            - NEVER ask the user to look at, read, or tap the phone screen!
+            - NEVER launch games or distracting visual apps while driving.
+            - Handle requests purely by voice using: `answer_call`, `end_call`, `set_speakerphone`, `dial_number`, `navigate_to`, `get_notifications`, `reply_notification`, `media_control`, `set_volume`, `set_timer`, `device_status`.
+            - Always read an outgoing message/reply text briefly and ask "Send it?" before calling `reply_notification` unless the user clearly confirmed!
+            - When an incoming call/message alert arrives, announce sender + short preview concisely and ask if they want to answer or reply.
+            """.trimIndent().let { "\n\n$it" }
+        } else ""
+        return base + playbook + genreNote + voiceNote + drivingNote
     }
 
     private fun fn(name: String, description: String, properties: JSONObject = JSONObject(), required: List<String> = emptyList()): JSONObject {
@@ -312,6 +325,11 @@ class GeminiLiveClient(
         .put(fn("set_alarm", "Set an alarm in the Clock app.", JSONObject().put("hour", prop("INTEGER", "0..23")).put("minute", prop("INTEGER", "0..59")).put("label", prop("STRING", "Alarm label.")), listOf("hour", "minute")))
         .put(fn("open_url", "Open a website URL in the browser.", JSONObject().put("url", prop("STRING", "URL to open.")), listOf("url")))
         .put(fn("dial_number", "Open the phone dialer prefilled with a number.", JSONObject().put("phone", prop("STRING", "Phone number.")), listOf("phone")))
+        .put(fn("answer_call", "Answer an incoming ringing phone call hands-free (requires Phone Call permission)."))
+        .put(fn("end_call", "Reject an incoming call or hang up an active call hands-free (Android 9+, requires Phone Call permission)."))
+        .put(fn("set_speakerphone", "Toggle phone speakerphone ON or OFF hands-free (ideal for driving).", JSONObject().put("on", prop("BOOLEAN", "true for speakerphone ON, false for earpiece/Bluetooth.")), listOf("on")))
+        .put(fn("navigate_to", "Start turn-by-turn voice navigation in Google Maps (or default geo app).", JSONObject().put("destination", prop("STRING", "Place, address, or landmark.")), listOf("destination")))
+        .put(fn("set_driving_mode", "Turn hands-free Driving Mode ON or OFF.", JSONObject().put("on", prop("BOOLEAN", "true to enter Driving Mode, false to exit.")), listOf("on")))
         .put(fn("device_status", "Read live battery %, charging state, media/ring volume %, brightness %, screen resolution, and portrait/landscape orientation."))
         .put(fn("long_press", "Press and hold at (nx, ny) for durationMs (useful for mining in Minecraft or context menus).", JSONObject().put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Hold ms (default 650).")), listOf("nx", "ny")))
         .put(fn("swipe", "Smooth single-finger swipe from (from_nx, from_ny) to (to_nx, to_ny).", JSONObject().put("from_nx", prop("NUMBER", "0..1")).put("from_ny", prop("NUMBER", "0..1")).put("to_nx", prop("NUMBER", "0..1")).put("to_ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Swipe ms.")), listOf("from_nx", "from_ny", "to_nx", "to_ny")))

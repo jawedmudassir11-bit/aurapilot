@@ -25,6 +25,36 @@ object OfflineReflexEngine {
         val num = Regex("(\\d{1,3})").find(text)?.groupValues?.get(1)?.toIntOrNull()
 
         return when {
+            text.contains("driving mode off") || text.contains("drive mode off") || text.contains("exit driving") || text.contains("stop driving") || text.contains("driving band") ->
+                ReflexIntent("driving_off", speakReply = "Exiting driving mode.")
+            text.contains("driving mode") || text.contains("drive mode") || text.contains("start driving") || text.contains("car mode") || text.contains("driving chalu") ->
+                ReflexIntent("driving_on", speakReply = "Starting hands-free driving mode.")
+            text.contains("answer call") || text.contains("pick up call") || text.contains("pick up the call") || text.contains("accept call") || text.contains("receive call") || text.contains("call uthao") || text.contains("phone uthao") ->
+                ReflexIntent("answer_call", speakReply = "Answering call.")
+            text.contains("end call") || text.contains("hang up") || text.contains("reject call") || text.contains("cut call") || text.contains("decline call") || text.contains("call kato") || text.contains("phone kato") ->
+                ReflexIntent("end_call", speakReply = "Ending call.")
+            text.contains("speaker on") || text.contains("turn on speaker") || text.contains("loudspeaker on") ->
+                ReflexIntent("speaker", argInt = 1, speakReply = "Speaker on.")
+            text.contains("speaker off") || text.contains("turn off speaker") || text.contains("loudspeaker off") ->
+                ReflexIntent("speaker", argInt = 0, speakReply = "Speaker off.")
+            text.contains("read messages") || text.contains("read notifications") || text.contains("last message") || text.contains("check messages") || text.contains("message padho") ->
+                ReflexIntent("read_messages", speakReply = "Reading latest messages.")
+            text.startsWith("navigate to ") -> {
+                val dest = text.removePrefix("navigate to ").trim()
+                if (dest.isNotEmpty()) ReflexIntent("navigate", argStr = dest, speakReply = "Navigating to $dest.") else null
+            }
+            text.startsWith("take me to ") -> {
+                val dest = text.removePrefix("take me to ").trim()
+                if (dest.isNotEmpty()) ReflexIntent("navigate", argStr = dest, speakReply = "Navigating to $dest.") else null
+            }
+            text.startsWith("directions to ") -> {
+                val dest = text.removePrefix("directions to ").trim()
+                if (dest.isNotEmpty()) ReflexIntent("navigate", argStr = dest, speakReply = "Directions to $dest.") else null
+            }
+            text.startsWith("rasta ") -> {
+                val dest = text.removePrefix("rasta ").trim()
+                if (dest.isNotEmpty()) ReflexIntent("navigate", argStr = dest, speakReply = "Navigating to $dest.") else null
+            }
             text.contains("flashlight on") || text.contains("torch on") || text == "light on" || text.contains("flashlight chalu") || text.contains("torch chalu") ->
                 ReflexIntent("flashlight", argInt = 1, speakReply = "Flashlight on.")
             text.contains("flashlight off") || text.contains("torch off") || text == "light off" || text.contains("flashlight band") || text.contains("torch band") ->

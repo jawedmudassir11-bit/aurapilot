@@ -41,7 +41,10 @@ data class StreamSettings(
     val selfHealEnabled: Boolean = true,
     val privacyShieldEnabled: Boolean = true,
     val thermalGuardEnabled: Boolean = true,
-    val customPrivacyKeywords: String = ""
+    val customPrivacyKeywords: String = "",
+    val drivingAnnounceNotifs: Boolean = true,
+    val drivingPauseVideo: Boolean = true,
+    val strictTwoWordWake: Boolean = false
 )
 
 class SettingsStore(context: Context) {
@@ -101,7 +104,10 @@ class SettingsStore(context: Context) {
             selfHealEnabled = prefs.getBoolean("self_heal_enabled", true),
             privacyShieldEnabled = prefs.getBoolean("privacy_shield_enabled", true),
             thermalGuardEnabled = prefs.getBoolean("thermal_guard_enabled", true),
-            customPrivacyKeywords = prefs.getString("custom_privacy_kw", "").orEmpty()
+            customPrivacyKeywords = prefs.getString("custom_privacy_kw", "").orEmpty(),
+            drivingAnnounceNotifs = prefs.getBoolean("driving_announce_notifs", true),
+            drivingPauseVideo = prefs.getBoolean("driving_pause_video", true),
+            strictTwoWordWake = prefs.getBoolean("strict_two_word_wake", false)
         )
     }
 
@@ -150,6 +156,9 @@ class SettingsStore(context: Context) {
             .putBoolean("privacy_shield_enabled", s.privacyShieldEnabled)
             .putBoolean("thermal_guard_enabled", s.thermalGuardEnabled)
             .putString("custom_privacy_kw", s.customPrivacyKeywords)
+            .putBoolean("driving_announce_notifs", s.drivingAnnounceNotifs)
+            .putBoolean("driving_pause_video", s.drivingPauseVideo)
+            .putBoolean("strict_two_word_wake", s.strictTwoWordWake)
             .apply()
     }
 }

@@ -30,11 +30,24 @@ class LumenNotificationService : NotificationListenerService() {
         var instance: LumenNotificationService? = null
             private set
 
+        @Volatile
+        var onDrivingNotification: ((summary: String) -> Unit)? = null
+
         private val lock = Any()
         private val items = ArrayDeque<CachedNotif>()
         private var nextId = 1
+        private var lastAnnouncedAt = 0L
 
         fun isConnected(): Boolean = instance != null
+
+        fun latestSpeakableSummary(): String {
+            val top = synchronized(lock) { items.take(2).toList() }
+            if (top.isEmpty()) return "No recent notifications."
+            return top.joinToString(". ") { n ->
+                val app = n.pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                "From ${n.title.ifBlank { app }}: ${n.text.take(120)}"
+            }
+        }
 
         fun recentJson(limit: Int = 12): JSONObject {
             val arr = JSONArray()
@@ -98,9 +111,23 @@ class LumenNotificationService : NotificationListenerService() {
         }
         val replyAct = compatActions.firstOrNull { !it.remoteInputs.isNullOrEmpty() && it.actionIntent != null }
 
+        val item = CachedNotif(nextId++, sbn.packageName, title.take(60), text.take(240), sbn.postTime, replyAct)
         synchronized(lock) {
-            items.addFirst(CachedNotif(nextId++, sbn.packageName, title.take(60), text.take(240), sbn.postTime, replyAct))
+            items.addFirst(item)
             while (items.size > 25) items.removeLast()
+        }
+        val listener = onDrivingNotification
+        val now = System.currentTimeMillis()
+        if (listener != null && now - lastAnnouncedAt >= 4000L) {
+            val pkgLow = sbn.packageName.lowercase()
+            val isComm = pkgLow.contains("whatsapp") || pkgLow.contains("sms") || pkgLow.contains("mms") ||
+                pkgLow.contains("messaging") || pkgLow.contains("telegram") || pkgLow.contains("dialer") ||
+                pkgLow.contains("telecom") || pkgLow.contains("phone") || replyAct != null
+            if (isComm) {
+                lastAnnouncedAt = now
+                val replyHint = if (replyAct != null) " (id=${item.id}, can reply)" else ""
+                listener("New notification from ${item.title.ifBlank { pkgLow.substringAfterLast('.') }}$replyHint: ${item.text.take(120)}")
+            }
         }
     }
 }

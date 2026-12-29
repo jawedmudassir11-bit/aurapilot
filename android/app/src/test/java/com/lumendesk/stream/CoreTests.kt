@@ -188,6 +188,26 @@ class CoreTests {
         assertTrue(WakeWordMatcher.matches("hey loomen"))
         assertTrue(WakeWordMatcher.matches("hey lemon"))
         assertFalse(WakeWordMatcher.matches("what is the weather today"))
+        // Strict 2-word mode cuts false single-word triggers in noisy cars!
+        assertTrue(WakeWordMatcher.matches("Hey Lumen driving mode", strictTwoWord = true))
+        assertTrue(WakeWordMatcher.matches("ok lumen answer call", strictTwoWord = true))
+        assertFalse(WakeWordMatcher.matches("lumen is bright", strictTwoWord = true))
+    }
+
+    @Test
+    fun drivingModeReflexesWorkOffline() {
+        assertEquals("driving_on", OfflineReflexEngine.parse("Hey Lumen, driving mode")?.action)
+        assertEquals("driving_off", OfflineReflexEngine.parse("stop driving")?.action)
+        assertEquals("answer_call", OfflineReflexEngine.parse("Hey Lumen pick up the call")?.action)
+        assertEquals("answer_call", OfflineReflexEngine.parse("call uthao")?.action)
+        assertEquals("end_call", OfflineReflexEngine.parse("hang up")?.action)
+        assertEquals("end_call", OfflineReflexEngine.parse("call kato")?.action)
+        assertEquals(1, OfflineReflexEngine.parse("speaker on")?.argInt)
+        assertEquals(0, OfflineReflexEngine.parse("speaker off")?.argInt)
+        val nav = OfflineReflexEngine.parse("Hey Lumen navigate to Mumbai Airport")
+        assertEquals("navigate", nav?.action)
+        assertEquals("mumbai airport", nav?.argStr)
+        assertEquals("read_messages", OfflineReflexEngine.parse("read messages")?.action)
     }
 
     @Test

@@ -75,6 +75,8 @@ class StreamForegroundService : Service() {
 
     companion object {
         const val ACTION_START = "com.lumendesk.stream.START"
+        const val ACTION_START_DRIVING = "com.lumendesk.stream.START_DRIVING"
+        const val ACTION_EXIT_DRIVING = "com.lumendesk.stream.EXIT_DRIVING"
         const val ACTION_STOP = "com.lumendesk.stream.STOP"
         const val ACTION_STANDBY = "com.lumendesk.stream.STANDBY"
         const val ACTION_RESUME_WAKE = "com.lumendesk.stream.RESUME_WAKE"
@@ -146,6 +148,44 @@ class StreamForegroundService : Service() {
         fun stopStream(context: Context) {
             context.startService(Intent(context, StreamForegroundService::class.java).apply { action = ACTION_STOP })
         }
+
+        fun startDriving(context: Context) {
+            val i = Intent(context, StreamForegroundService::class.java).apply { action = ACTION_START_DRIVING }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
+            else context.startService(i)
+        }
+
+        fun exitDriving(context: Context) {
+            activeInstance?.let {
+                if (it.drivingAudioOnly) it.shutdownStream("Exited Driving Mode.")
+                else it.setDrivingFlag(false)
+                return
+            }
+            StreamState.update { it.copy(drivingMode = false, drivingAudioOnly = false) }
+        }
+
+        fun answerCall(context: Context): JSONObject {
+            val dc = activeInstance?.deviceControl ?: DeviceControlEngine(context)
+            return dc.answerCall()
+        }
+
+        fun endCall(context: Context): JSONObject {
+            val dc = activeInstance?.deviceControl ?: DeviceControlEngine(context)
+            return dc.endCall()
+        }
+
+        fun toggleSpeaker(context: Context): JSONObject {
+            val next = !StreamState.state.value.speakerOn
+            val dc = activeInstance?.deviceControl ?: DeviceControlEngine(context)
+            val res = dc.setSpeakerphone(next)
+            if (res.optBoolean("ok")) StreamState.update { it.copy(speakerOn = next) }
+            return res
+        }
+
+        fun navigate(context: Context, destination: String): JSONObject {
+            val dc = activeInstance?.deviceControl ?: DeviceControlEngine(context)
+            return dc.navigateTo(destination)
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -178,6 +218,8 @@ class StreamForegroundService : Service() {
     private var overlay: LumenRingOverlay? = null
     private var currentSettings = StreamSettings()
     @Volatile private var shuttingDown = false
+    @Volatile private var drivingActive = false
+    @Volatile private var drivingAudioOnly = false
     private var failoverAttempts = 0
     private var consecutiveMisses = 0
     private var privacyBlockedNow = false
@@ -211,6 +253,18 @@ class StreamForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { shutdownStream("Live stream stopped."); return START_NOT_STICKY }
+            ACTION_EXIT_DRIVING -> {
+                if (drivingAudioOnly) shutdownStream("Exited Driving Mode.")
+                else setDrivingFlag(false)
+                return START_NOT_STICKY
+            }
+            ACTION_START_DRIVING -> {
+                currentSettings = SettingsStore(this).load()
+                WakeWordService.pauseForStream(this)
+                startForegroundMicOnly("Hands-Free Driving Mode — tap Stop to end")
+                startDrivingSession()
+                return START_STICKY
+            }
             ACTION_STANDBY -> { enterStandby(); return START_STICKY }
             ACTION_RESUME_WAKE -> {
                 currentSettings = SettingsStore(this).load()
@@ -257,7 +311,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 5.5 Turbo — tap Stop to end")
+        val notif = buildNotification("LumenDesk 5.6 — tap Stop to end")
         val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -275,6 +329,72 @@ class StreamForegroundService : Service() {
             StreamState.addMessage(MsgRole.ERROR, "Service start warning: ${t.message}")
             try { startForeground(NOTIF_ID, notif) } catch (_: Throwable) {}
         }
+    }
+
+    private fun startForegroundMicOnly(text: String) {
+        val notif = buildNotification(text)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (t: Throwable) {
+            StreamState.addMessage(MsgRole.ERROR, "Driving service warning: ${t.message}")
+            try { startForeground(NOTIF_ID, notif) } catch (_: Throwable) {}
+        }
+    }
+
+    private fun setDrivingFlag(on: Boolean) {
+        drivingActive = on
+        StreamState.update { it.copy(drivingMode = on, drivingAudioOnly = if (on) drivingAudioOnly else false) }
+        if (on && currentSettings.drivingAnnounceNotifs) {
+            LumenNotificationService.onDrivingNotification = { summary ->
+                if (drivingActive && liveClient?.isReady() == true) {
+                    liveClient?.sendText("[INCOMING ALERT — read briefly to driver]: $summary")
+                    StreamState.addMessage(MsgRole.SYS, "Alert: $summary")
+                }
+            }
+        } else {
+            LumenNotificationService.onDrivingNotification = null
+        }
+    }
+
+    private fun startDrivingSession() {
+        teardownResources()
+        drivingAudioOnly = true
+        setDrivingFlag(true)
+
+        val audio = PcmAudioEngine(
+            context = applicationContext,
+            onMicChunk = { chunk, rms ->
+                StreamState.update { it.copy(micLevel = rms.coerceIn(0f, 1f)) }
+                liveClient?.sendAudioPcm16k(chunk)
+            },
+            onUserBargeIn = {
+                StreamState.resetTurnBubbles()
+                StreamState.addMessage(MsgRole.SYS, "Interrupted — listening…")
+            }
+        ).apply {
+            applyOutputSettings(
+                currentSettings.assistantVolume,
+                currentSettings.loudnessBoost,
+                currentSettings.echoGuardEnabled,
+                currentSettings.hardwareAecMode,
+                currentSettings.allowVoiceInterrupt
+            )
+        }
+        audioEngine = audio
+
+        shuttingDown = false
+        failoverAttempts = 0
+        val firstKey = ApiKeyPool.currentHealthyKey()
+        if (firstKey == null) {
+            shutdownStream("No valid API keys in pool — add one in Settings.")
+            return
+        }
+        StreamState.addMessage(MsgRole.SYS, "Hands-Free Driving Mode active (voice-only, zero screen capture heat). Say 'Navigate to...', 'Answer call', or 'Exit driving mode'.")
+        connectLiveWithKey(firstKey)
     }
 
     private fun startSession(resultCode: Int, data: Intent) {
@@ -350,6 +470,7 @@ class StreamForegroundService : Service() {
             scope = scope,
             settings = currentSettings,
             apiKey = key,
+            drivingMode = drivingActive,
             onAudioPcm24k = { pcm -> audioEngine?.playPcm24k(pcm) },
             onInterrupted = { audioEngine?.interruptPlayback() },
             onSetupComplete = {
@@ -360,17 +481,20 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 64 tools",
+                        statusText = if (drivingActive) "DRIVING · Voice-Only · Key $curLabel" else "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 69 tools",
                         framesSent = 0,
                         isMuted = false
                     )
                 }
                 StreamState.addMessage(
                     MsgRole.SYS,
-                    if (currentSettings.minecraftPro) "Live (${currentSettings.captureProfile}) — Minecraft Pro + Volume/Brightness + ${currentSettings.plannerModel} ready!"
-                    else "Live (${currentSettings.captureProfile}) — Pixel-Perfect SoM + Loud Audio + Device Control ready!"
+                    when {
+                        drivingActive -> "Driving Mode live — eyes on the road! Ask to answer/end calls, navigate, read messages, or control music."
+                        currentSettings.minecraftPro -> "Live (${currentSettings.captureProfile}) — Minecraft Pro + Volume/Brightness + ${currentSettings.plannerModel} ready!"
+                        else -> "Live (${currentSettings.captureProfile}) — 69 tools, Driving Mode, Pixel-Perfect SoM & Loud Audio ready!"
+                    }
                 )
-                if (currentSettings.modality == "AUDIO") {
+                if (currentSettings.modality == "AUDIO" || drivingActive) {
                     audioEngine?.applyOutputSettings(
                         currentSettings.assistantVolume,
                         currentSettings.loudnessBoost,
@@ -379,9 +503,11 @@ class StreamForegroundService : Service() {
                         currentSettings.allowVoiceInterrupt
                     )
                     audioEngine?.startPlayback()
-                    if (currentSettings.micEnabled) audioEngine?.startMic()
+                    if (currentSettings.micEnabled || drivingActive) audioEngine?.startMic()
                 }
-                startMotionGatedVideoLoop()
+                if (!(drivingActive && (drivingAudioOnly || currentSettings.drivingPauseVideo))) {
+                    startMotionGatedVideoLoop()
+                }
             },
             onToolCall = { name, args -> executeTool(name, args) },
             onClosed = { code, reason ->
@@ -879,6 +1005,24 @@ class StreamForegroundService : Service() {
             "set_alarm" -> deviceControl.setAlarm(args.optInt("hour", 7), args.optInt("minute", 0), args.optString("label", "LumenDesk Alarm"))
             "open_url" -> deviceControl.openUrl(args.optString("url"))
             "dial_number" -> deviceControl.dialNumber(args.optString("phone"))
+            "answer_call" -> deviceControl.answerCall()
+            "end_call" -> deviceControl.endCall()
+            "set_speakerphone" -> {
+                val on = args.optBoolean("on", true)
+                val res = deviceControl.setSpeakerphone(on)
+                if (res.optBoolean("ok")) StreamState.update { it.copy(speakerOn = on) }
+                res
+            }
+            "navigate_to" -> deviceControl.navigateTo(args.optString("destination"))
+            "set_driving_mode" -> {
+                val on = args.optBoolean("on", true)
+                if (!on && drivingAudioOnly) {
+                    shutdownStream("Exited Driving Mode.")
+                } else {
+                    setDrivingFlag(on)
+                }
+                JSONObject().put("ok", true).put("drivingMode", on)
+            }
             "device_status" -> deviceControl.deviceStatus()
             "stop_stream" -> { shutdownStream("Stopped by AI request."); JSONObject().put("ok", true) }
             "deep_think_plan" -> runPlanner(args.optString("goal", "Analyze screen and give exact next clicks."))
@@ -1153,6 +1297,9 @@ class StreamForegroundService : Service() {
     }
 
     private fun teardownResources() {
+        LumenNotificationService.onDrivingNotification = null
+        drivingActive = false
+        drivingAudioOnly = false
         videoLoopJob?.cancel(); videoLoopJob = null
         liveClient?.disconnect(); liveClient = null
         audioEngine?.stopAll(); audioEngine = null
@@ -1173,7 +1320,7 @@ class StreamForegroundService : Service() {
             latestRawBitmap?.recycle()
             latestRawBitmap = null
         }
-        StreamState.update { it.copy(isRingActive = false, micLevel = 0f, isMuted = false) }
+        StreamState.update { it.copy(isRingActive = false, micLevel = 0f, isMuted = false, drivingMode = false, drivingAudioOnly = false) }
     }
 
     private fun shutdownStream(status: String) {
@@ -1205,7 +1352,7 @@ class StreamForegroundService : Service() {
         val intPi = PendingIntent.getService(this, 2, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_INTERRUPT }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 5.5 Turbo")
+            .setContentTitle(if (drivingActive) "LumenDesk Driving Mode" else "LumenDesk Stream 5.6")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

@@ -10,7 +10,9 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -47,11 +49,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
@@ -77,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -151,9 +158,21 @@ private fun Modifier.liquidGlass(radius: Dp = 24.dp): Modifier = this
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_WAKE_TRIGGER = "wake_trigger"
+        const val EXTRA_DRIVING_TRIGGER = "driving_trigger"
     }
 
     private var wakeTriggerState = mutableStateOf(false)
+    private var drivingTriggerState = mutableStateOf(false)
+
+    private fun inspectLaunchIntent(i: Intent?) {
+        if (i == null) return
+        if (i.getBooleanExtra(EXTRA_WAKE_TRIGGER, false)) wakeTriggerState.value = true
+        val isDrivingDeepLink = i.data?.scheme == "lumendesk" && i.data?.host == "mode" && i.data?.path?.contains("driving") == true
+        val isAssist = i.action == Intent.ACTION_ASSIST || i.action == Intent.ACTION_VOICE_COMMAND
+        if (i.getBooleanExtra(EXTRA_DRIVING_TRIGGER, false) || isDrivingDeepLink || isAssist) {
+            drivingTriggerState.value = true
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -172,13 +191,13 @@ class MainActivity : ComponentActivity() {
             StreamState.addMessage(MsgRole.ERROR, "Recovered from crash: $summary")
             try { crashFile.delete() } catch (_: Throwable) {}
         }
-        if (intent?.getBooleanExtra(EXTRA_WAKE_TRIGGER, false) == true) {
-            wakeTriggerState.value = true
-        }
+        inspectLaunchIntent(intent)
         setContent {
             LumenDeskStreamApp(
                 wakeTriggered = wakeTriggerState.value,
+                drivingTriggered = drivingTriggerState.value,
                 onWakeHandled = { wakeTriggerState.value = false },
+                onDrivingHandled = { drivingTriggerState.value = false },
                 onStartCapture = { serviceIntent -> startServiceSafe(serviceIntent) }
             )
         }
@@ -186,9 +205,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_WAKE_TRIGGER, false)) {
-            wakeTriggerState.value = true
-        }
+        inspectLaunchIntent(intent)
     }
 
     override fun onResume() {
@@ -211,6 +228,7 @@ private fun refreshPermissions(context: Context) {
     } else true
     val bright = Settings.System.canWrite(context)
     val notifAcc = LumenNotificationService.isConnected()
+    val callOk = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
     StreamState.update {
         it.copy(
             isOverlayReady = overlay,
@@ -218,7 +236,8 @@ private fun refreshPermissions(context: Context) {
             isMicReady = mic,
             isNotificationReady = notif,
             isBrightnessReady = bright,
-            isNotifAccessReady = notifAcc
+            isNotifAccessReady = notifAcc,
+            isCallReady = callOk
         )
     }
 }
@@ -227,7 +246,9 @@ private fun refreshPermissions(context: Context) {
 @Composable
 private fun LumenDeskStreamApp(
     wakeTriggered: Boolean,
+    drivingTriggered: Boolean,
     onWakeHandled: () -> Unit,
+    onDrivingHandled: () -> Unit,
     onStartCapture: (Intent) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -296,6 +317,21 @@ private fun LumenDeskStreamApp(
         }
     }
 
+    val startDriving: () -> Unit = {
+        val pasted = ApiKeyPool.parseBulkKeys(quickKey)
+        if (pasted.isNotEmpty()) {
+            saveSettings(settings.copy(apiKeys = (settings.apiKeys + pasted).distinct()))
+            quickKey = ""
+        }
+        if (ApiKeyPool.size() == 0) {
+            StreamState.addMessage(MsgRole.ERROR, "Add at least one Google AI Studio API key first.")
+        } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            runtimePermLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_PHONE_STATE))
+        } else {
+            StreamForegroundService.startDriving(ctx)
+        }
+    }
+
     // Check in-place updates once on launch
     LaunchedEffect(Unit) {
         updateInfo = AppUpdater.checkForUpdate()
@@ -312,12 +348,30 @@ private fun LumenDeskStreamApp(
         }
     }
 
+    // Auto-launch Voice-Only Hands-Free Driving Mode (Quick Settings tile / NFC / Digital Assistant / "Hey Lumen, driving mode")!
+    LaunchedEffect(drivingTriggered) {
+        if (drivingTriggered) {
+            onDrivingHandled()
+            if (!ui.drivingMode && ApiKeyPool.size() > 0) {
+                startDriving()
+            }
+        }
+    }
+
+    // Keep screen awake ONLY while Driving Mode HUD is active
+    val activity = ctx as? Activity
+    DisposableEffect(ui.drivingMode) {
+        if (ui.drivingMode) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
     LaunchedEffect(ui.messages.size) {
         if (ui.messages.isNotEmpty()) listState.animateScrollToItem(ui.messages.lastIndex)
     }
 
     val isLive = ui.phase == ConnectionPhase.LIVE || ui.phase == ConnectionPhase.CONNECTING
-    val allPerms = ui.isOverlayReady && ui.isAccessibilityReady && ui.isMicReady && ui.isNotificationReady && ui.isBrightnessReady
+    val allPerms = ui.isOverlayReady && ui.isAccessibilityReady && ui.isMicReady && ui.isNotificationReady && ui.isBrightnessReady && ui.isCallReady
     val pulse by rememberInfiniteTransition(label = "orb").animateFloat(
         initialValue = 1f,
         targetValue = if (isLive) 1.07f else 1.02f,
@@ -337,6 +391,26 @@ private fun LumenDeskStreamApp(
             )
     ) {
         Scaffold(containerColor = Color.Transparent) { pad ->
+            if (ui.drivingMode) {
+                DrivingModeHud(
+                    ui = ui,
+                    pulse = pulse,
+                    onAnswer = {
+                        val r = StreamForegroundService.answerCall(ctx)
+                        if (!r.optBoolean("ok")) StreamState.addMessage(MsgRole.ERROR, r.optString("error", "Answer failed"))
+                    },
+                    onEndCall = {
+                        val r = StreamForegroundService.endCall(ctx)
+                        if (!r.optBoolean("ok")) StreamState.addMessage(MsgRole.ERROR, r.optString("error", "End call failed"))
+                    },
+                    onSpeaker = { StreamForegroundService.toggleSpeaker(ctx) },
+                    onMaps = { StreamForegroundService.navigate(ctx, "home") },
+                    onInterrupt = { StreamForegroundService.interruptNow() },
+                    onMute = { StreamForegroundService.toggleMute() },
+                    onExit = { StreamForegroundService.exitDriving(ctx) },
+                    modifier = Modifier.fillMaxSize().padding(pad)
+                )
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -534,7 +608,22 @@ private fun LumenDeskStreamApp(
                                     .clickable { startStream() },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Start Live Stream", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("Start Stream", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Color(0x2E21D8F7))
+                                    .border(1.dp, Cyan, RoundedCornerShape(99.dp))
+                                    .clickable { startDriving() }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(Icons.Rounded.DirectionsCar, contentDescription = "Driving Mode", tint = Cyan, modifier = Modifier.size(17.dp))
+                                    Text("Drive", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                                }
                             }
                         } else {
                             Button(
@@ -656,6 +745,9 @@ private fun LumenDeskStreamApp(
                         PermRow("Notification Reader (WhatsApp/SMS reply)", ui.isNotifAccessReady) {
                             ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         }
+                        PermRow("Phone Calls (hands-free Driving Mode)", ui.isCallReady) {
+                            runtimePermLauncher.launch(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_PHONE_STATE))
+                        }
                         Text("Android 13–15: if Accessibility says Restricted, open App Info → ⋮ → Allow restricted settings.", color = Color(0x90E2ECFA), fontSize = 10.5.sp)
                     }
                 }
@@ -728,6 +820,7 @@ private fun LumenDeskStreamApp(
                         ) { Icon(Icons.Rounded.Send, contentDescription = "Send", tint = Color.White) }
                     }
                 }
+            }
             }
         }
     }
@@ -932,6 +1025,35 @@ private fun LumenDeskStreamApp(
                     saveSettings(settings.copy(wakeWordEnabled = it))
                     if (it && ui.isMicReady) WakeWordService.start(ctx) else WakeWordService.stop(ctx)
                 }
+                CheckLine("Strict 2-word \"Hey Lumen\" (cuts false triggers)", settings.strictTwoWordWake) {
+                    saveSettings(settings.copy(strictTwoWordWake = it))
+                }
+                CheckLine("Driving: Announce incoming calls & messages", settings.drivingAnnounceNotifs) {
+                    saveSettings(settings.copy(drivingAnnounceNotifs = it))
+                }
+                CheckLine("Driving: Pause screen frames (cool voice-only)", settings.drivingPauseVideo) {
+                    saveSettings(settings.copy(drivingPauseVideo = it))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        try {
+                            val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+                            if (!pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+                                ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+                            }
+                        } catch (_: Throwable) {}
+                    }) { Text("Allow Unrestricted Battery", color = Cyan, fontSize = 11.5.sp) }
+                    TextButton(onClick = {
+                        try { ctx.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+                        catch (_: Throwable) {
+                            try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Throwable) {}
+                        }
+                    }) { Text("Set Default Assistant", color = Sky, fontSize = 11.5.sp) }
+                }
+                Text(
+                    "Note: Android reserves hardware DSP 'Hey Google' wake (no green mic dot) for pre-installed system apps only. For zero idle mic dot, use the 'Lumen Drive' Quick Settings tile, Default Digital Assistant button, or NFC tag lumendesk://mode/driving!",
+                    color = Color(0xA0E2ECFA), fontSize = 10.5.sp
+                )
                 CheckLine("Loudness Boost (+11 dB speaker clarity)", settings.loudnessBoost) { saveSettings(settings.copy(loudnessBoost = it)) }
                 CheckLine("Hardware AEC (voice-call chip + loudspeaker)", settings.hardwareAecMode) { saveSettings(settings.copy(hardwareAecMode = it)) }
                 CheckLine("Interrupt Live responses (voice barge-in)", settings.allowVoiceInterrupt) { saveSettings(settings.copy(allowVoiceInterrupt = it)) }
@@ -945,6 +1067,88 @@ private fun LumenDeskStreamApp(
                 Spacer(Modifier.height(18.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun DrivingModeHud(
+    ui: UiState,
+    pulse: Float,
+    onAnswer: () -> Unit,
+    onEndCall: () -> Unit,
+    onSpeaker: () -> Unit,
+    onMaps: () -> Unit,
+    onInterrupt: () -> Unit,
+    onMute: () -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lastLine = ui.messages.lastOrNull { it.role == MsgRole.MODEL || it.role == MsgRole.SYS }?.text.orEmpty()
+    Column(
+        modifier = modifier.padding(18.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            StatusChip("DRIVING MODE · VOICE ONLY", Cyan)
+            StatusChip(if (ui.phase == ConnectionPhase.LIVE) "LIVE · K${ui.activeKeyLabel}" else "CONNECTING", if (ui.phase == ConnectionPhase.LIVE) Cyan else Color(0xFFFFD056))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(136.dp)
+                    .scale(pulse)
+                    .clip(CircleShape)
+                    .background(DeepBg)
+                    .border(4.dp, LumenGrad, CircleShape)
+                    .clickable { onInterrupt() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.DirectionsCar, contentDescription = "Driving Voice Orb", tint = Cyan, modifier = Modifier.size(62.dp))
+            }
+            Text(
+                if (ui.isMuted) "Mic Muted — tap Mute" else "Listening… eyes on the road",
+                color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold
+            )
+            Text(
+                lastLine.take(120).ifBlank { "Say: Answer call · Navigate to … · Read messages · Next song" },
+                color = Color(0xCCE2ECFA), fontSize = 14.sp, lineHeight = 20.sp
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                BigDriveBtn("ANSWER", Color(0xFF1E8E5A), Icons.Rounded.Call, Modifier.weight(1f), onAnswer)
+                BigDriveBtn("END CALL", DangerRed, Icons.Rounded.CallEnd, Modifier.weight(1f), onEndCall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                BigDriveBtn(if (ui.speakerOn) "SPEAKER ON" else "SPEAKER", if (ui.speakerOn) Blue else Color(0xFF23324D), Icons.Rounded.VolumeUp, Modifier.weight(1f), onSpeaker)
+                BigDriveBtn("MAPS", Indigo, Icons.Rounded.Navigation, Modifier.weight(1f), onMaps)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                BigDriveBtn(if (ui.isMuted) "UNMUTE" else "MUTE", if (ui.isMuted) DangerRed else Color(0xFF23324D), if (ui.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic, Modifier.weight(1f), onMute)
+                BigDriveBtn("EXIT DRIVE", Color(0xFF2C3444), Icons.Rounded.Close, Modifier.weight(1f), onExit)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigDriveBtn(
+    label: String,
+    bg: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = bg),
+        shape = RoundedCornerShape(22.dp),
+        modifier = modifier.height(66.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 

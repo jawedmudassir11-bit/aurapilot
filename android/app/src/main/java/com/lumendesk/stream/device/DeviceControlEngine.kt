@@ -1,17 +1,23 @@
 package com.lumendesk.stream.device
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import com.lumendesk.stream.util.ScreenMetricsHelper
 import org.json.JSONObject
 import java.util.Locale
@@ -167,6 +173,89 @@ class DeviceControlEngine(private val context: Context) {
             JSONObject().put("ok", true).put("phone", phone)
         } catch (e: Throwable) {
             JSONObject().put("ok", false).put("error", e.message ?: "Dialer unavailable")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun answerCall(): JSONObject {
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) {
+            return JSONObject()
+                .put("ok", false)
+                .put("needsPermission", "ANSWER_PHONE_CALLS")
+                .put("error", "Grant Phone Call permission in LumenDesk Permissions to answer calls hands-free.")
+        }
+        return try {
+            val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            @Suppress("DEPRECATION")
+            tm.acceptRingingCall()
+            JSONObject().put("ok", true).put("action", "answer_call")
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "No ringing call or blocked by OS")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun endCall(): JSONObject {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return JSONObject().put("ok", false).put("error", "Ending calls programmatically requires Android 9+.")
+        }
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) {
+            return JSONObject()
+                .put("ok", false)
+                .put("needsPermission", "ANSWER_PHONE_CALLS")
+                .put("error", "Grant Phone Call permission in LumenDesk Permissions to end calls hands-free.")
+        }
+        return try {
+            val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            @Suppress("DEPRECATION")
+            val ended = tm.endCall()
+            JSONObject().put("ok", ended).put("action", "end_call")
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Could not end call")
+        }
+    }
+
+    fun setSpeakerphone(on: Boolean): JSONObject {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (on) {
+                    val spk = audioManager.availableCommunicationDevices.firstOrNull {
+                        it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    }
+                    if (spk != null) audioManager.setCommunicationDevice(spk)
+                } else {
+                    audioManager.clearCommunicationDevice()
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = on
+            }
+            JSONObject().put("ok", true).put("speakerOn", on)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Speaker toggle failed")
+        }
+    }
+
+    fun navigateTo(destination: String): JSONObject {
+        val clean = destination.trim()
+        if (clean.isEmpty()) return JSONObject().put("ok", false).put("error", "Destination is empty.")
+        val encoded = Uri.encode(clean)
+        val navIntent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$encoded")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            setPackage("com.google.android.apps.maps")
+        }
+        return try {
+            context.startActivity(navIntent)
+            JSONObject().put("ok", true).put("destination", clean).put("provider", "google_maps")
+        } catch (_: Throwable) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                JSONObject().put("ok", true).put("destination", clean).put("provider", "geo")
+            } catch (e: Throwable) {
+                JSONObject().put("ok", false).put("error", e.message ?: "No navigation app found")
+            }
         }
     }
 
