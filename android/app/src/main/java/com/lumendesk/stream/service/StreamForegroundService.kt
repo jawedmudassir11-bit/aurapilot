@@ -80,6 +80,7 @@ class StreamForegroundService : Service() {
         const val ACTION_RESUME_WAKE = "com.lumendesk.stream.RESUME_WAKE"
         const val ACTION_SEND_TEXT = "com.lumendesk.stream.SEND_TEXT"
         const val ACTION_TOGGLE_MUTE = "com.lumendesk.stream.TOGGLE_MUTE"
+        const val ACTION_INTERRUPT = "com.lumendesk.stream.INTERRUPT"
         const val ACTION_SWITCH_KEY = "com.lumendesk.stream.SWITCH_KEY"
         const val ACTION_DEEP_PLAN = "com.lumendesk.stream.DEEP_PLAN"
         const val EXTRA_RESULT_CODE = "result_code"
@@ -110,11 +111,19 @@ class StreamForegroundService : Service() {
             })
         }
 
-        fun applyLiveAudio(volume: Float, boost: Boolean, echoGuard: Boolean = true) {
-            activeInstance?.audioEngine?.applyOutputSettings(volume, boost, echoGuard)
+        fun applyLiveAudio(
+            volume: Float,
+            boost: Boolean,
+            echoGuard: Boolean = true,
+            hardwareAecMode: Boolean = true,
+            allowVoiceInterrupt: Boolean = true
+        ) {
+            activeInstance?.audioEngine?.applyOutputSettings(volume, boost, echoGuard, hardwareAecMode, allowVoiceInterrupt)
         }
 
         fun toggleMute() { activeInstance?.toggleMuteInternal() }
+
+        fun interruptNow() { activeInstance?.interruptInternal() }
 
         fun switchKey() { activeInstance?.rotateAndReconnectLive("Manual key switch") }
 
@@ -216,6 +225,7 @@ class StreamForegroundService : Service() {
                 return START_STICKY
             }
             ACTION_TOGGLE_MUTE -> { toggleMuteInternal(); return START_STICKY }
+            ACTION_INTERRUPT -> { interruptInternal(); return START_STICKY }
             ACTION_SWITCH_KEY -> { rotateAndReconnectLive("Manual key switch"); return START_STICKY }
             ACTION_DEEP_PLAN -> {
                 runDeepPlan(intent.getStringExtra(EXTRA_TEXT).orEmpty().ifBlank { "Analyze screen and give best next step." })
@@ -247,7 +257,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 5.2 live — tap Stop to end")
+        val notif = buildNotification("LumenDesk 5.3 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -265,7 +275,8 @@ class StreamForegroundService : Service() {
         overlay = LumenRingOverlay(
             context = this,
             onStopClicked = { shutdownStream("Stopped from floating pill.") },
-            onMuteClicked = { toggleMuteInternal() }
+            onMuteClicked = { toggleMuteInternal() },
+            onInterruptClicked = { interruptInternal() }
         )
         if (currentSettings.ringEnabled) {
             overlay?.showRing()
@@ -278,11 +289,24 @@ class StreamForegroundService : Service() {
             return
         }
 
-        val audio = PcmAudioEngine { chunk, rms ->
-            StreamState.update { it.copy(micLevel = rms.coerceIn(0f, 1f)) }
-            liveClient?.sendAudioPcm16k(chunk)
-        }.apply {
-            applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost, currentSettings.echoGuardEnabled)
+        val audio = PcmAudioEngine(
+            context = applicationContext,
+            onMicChunk = { chunk, rms ->
+                StreamState.update { it.copy(micLevel = rms.coerceIn(0f, 1f)) }
+                liveClient?.sendAudioPcm16k(chunk)
+            },
+            onUserBargeIn = {
+                StreamState.resetTurnBubbles()
+                StreamState.addMessage(MsgRole.SYS, "Interrupted — listening…")
+            }
+        ).apply {
+            applyOutputSettings(
+                currentSettings.assistantVolume,
+                currentSettings.loudnessBoost,
+                currentSettings.echoGuardEnabled,
+                currentSettings.hardwareAecMode,
+                currentSettings.allowVoiceInterrupt
+            )
         }
         audioEngine = audio
 
@@ -339,7 +363,13 @@ class StreamForegroundService : Service() {
                     else "Live (${currentSettings.captureProfile}) — Pixel-Perfect SoM + Loud Audio + Device Control ready!"
                 )
                 if (currentSettings.modality == "AUDIO") {
-                    audioEngine?.applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost, currentSettings.echoGuardEnabled)
+                    audioEngine?.applyOutputSettings(
+                        currentSettings.assistantVolume,
+                        currentSettings.loudnessBoost,
+                        currentSettings.echoGuardEnabled,
+                        currentSettings.hardwareAecMode,
+                        currentSettings.allowVoiceInterrupt
+                    )
                     audioEngine?.startPlayback()
                     if (currentSettings.micEnabled) audioEngine?.startMic()
                 }
@@ -1084,6 +1114,12 @@ class StreamForegroundService : Service() {
         }
     }
 
+    private fun interruptInternal() {
+        audioEngine?.forceInterrupt()
+        StreamState.resetTurnBubbles()
+        StreamState.addMessage(MsgRole.SYS, "Interrupted — listening…")
+    }
+
     private fun toggleMuteInternal() {
         val next = !(audioEngine?.isMuted ?: false)
         audioEngine?.isMuted = next
@@ -1141,12 +1177,14 @@ class StreamForegroundService : Service() {
     private fun buildNotification(text: String): Notification {
         val openPi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val intPi = PendingIntent.getService(this, 2, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_INTERRUPT }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 5.2")
+            .setContentTitle("LumenDesk Stream 5.3")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)
+            .addAction(0, "Talk", intPi)
             .addAction(0, "Stop", stopPi)
             .build()
     }

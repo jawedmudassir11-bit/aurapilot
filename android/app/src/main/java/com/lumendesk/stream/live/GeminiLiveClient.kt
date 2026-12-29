@@ -230,9 +230,21 @@ class GeminiLiveClient(
             )
         }
 
+        val realtimeInputCfg = JSONObject()
+            .put("activityHandling", if (settings.allowVoiceInterrupt) "START_OF_ACTIVITY_INTERRUPTS" else "NO_INTERRUPTION")
+            .put(
+                "automaticActivityDetection",
+                JSONObject()
+                    .put("startOfSpeechSensitivity", "START_SENSITIVITY_LOW")
+                    .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                    .put("prefixPaddingMs", 200)
+                    .put("silenceDurationMs", 500)
+            )
+
         val setup = JSONObject()
             .put("model", settings.liveModel.trim().ifBlank { "models/gemini-live-1" })
             .put("generationConfig", genCfg)
+            .put("realtimeInputConfig", realtimeInputCfg)
             .put("inputAudioTranscription", JSONObject())
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", buildSystemInstruction()))))
 
@@ -247,7 +259,7 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 5.2 on Android — MORE precise than desktop control!
+            You are LumenDesk Live 5.3 on Android — MORE precise than desktop control!
             - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry reading, Reflex Watchers, Encrypted Memory, Live Translation, Auto QA reports, notifications, macros, volume/brightness, and app launches using your 63 tools. NEVER say "I can't tap" or "I can't control your phone".
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!

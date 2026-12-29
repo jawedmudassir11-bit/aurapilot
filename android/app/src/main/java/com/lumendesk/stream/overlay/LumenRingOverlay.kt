@@ -25,7 +25,8 @@ import kotlin.math.abs
 class LumenRingOverlay(
     private val context: Context,
     private val onStopClicked: () -> Unit,
-    private val onMuteClicked: () -> Unit
+    private val onMuteClicked: () -> Unit,
+    private val onInterruptClicked: (() -> Unit)? = null
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -230,6 +231,24 @@ class LumenRingOverlay(
 
             pill.addView(dot)
             pill.addView(title)
+            if (onInterruptClicked != null) {
+                val interruptBtn = TextView(context).apply {
+                    text = "Talk"
+                    setTextColor(Color.WHITE)
+                    textSize = 11f
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { rightMargin = dp(5) }
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(99).toFloat()
+                        setColor(Color.argb(95, 33, 216, 247))
+                    }
+                    setOnClickListener { onInterruptClicked.invoke() }
+                }
+                pill.addView(interruptBtn)
+            }
             pill.addView(muteBtn)
             pill.addView(stopBtn)
             statusLabel = title

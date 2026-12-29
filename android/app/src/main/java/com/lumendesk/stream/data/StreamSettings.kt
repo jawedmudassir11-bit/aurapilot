@@ -18,6 +18,8 @@ data class StreamSettings(
     val assistantVolume: Float = 1.25f,
     val loudnessBoost: Boolean = true,
     val echoGuardEnabled: Boolean = true,
+    val hardwareAecMode: Boolean = true,
+    val allowVoiceInterrupt: Boolean = true,
     val wakeWordEnabled: Boolean = true,
     val gridEnabled: Boolean = true,
     val somEnabled: Boolean = true,
@@ -76,6 +78,8 @@ class SettingsStore(context: Context) {
             assistantVolume = prefs.getFloat("assistant_volume", 1.25f).coerceIn(0f, 1.5f),
             loudnessBoost = prefs.getBoolean("loudness_boost", true),
             echoGuardEnabled = prefs.getBoolean("echo_guard_enabled", true),
+            hardwareAecMode = prefs.getBoolean("hardware_aec_mode", true),
+            allowVoiceInterrupt = prefs.getBoolean("allow_voice_interrupt", true),
             wakeWordEnabled = prefs.getBoolean("wake_word_enabled", true),
             gridEnabled = prefs.getBoolean("grid_enabled", true),
             somEnabled = prefs.getBoolean("som_enabled", true),
@@ -122,6 +126,8 @@ class SettingsStore(context: Context) {
             .putFloat("assistant_volume", s.assistantVolume.coerceIn(0f, 1.5f))
             .putBoolean("loudness_boost", s.loudnessBoost)
             .putBoolean("echo_guard_enabled", s.echoGuardEnabled)
+            .putBoolean("hardware_aec_mode", s.hardwareAecMode)
+            .putBoolean("allow_voice_interrupt", s.allowVoiceInterrupt)
             .putBoolean("wake_word_enabled", s.wakeWordEnabled)
             .putBoolean("grid_enabled", s.gridEnabled)
             .putBoolean("som_enabled", s.somEnabled)

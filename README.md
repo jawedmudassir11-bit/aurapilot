@@ -14,9 +14,9 @@ Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS
 | **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v5.1.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.1.0/LumenDesk-Windows-v5.1.0-Portable.zip) | Unzip & run — instant launch, zero `%TEMP%` extraction lag |
 | **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v5.1.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.1.0/LumenDesk-Windows-v5.1.0.exe) | Crash-safe, live `/health` CI smoke-tested, `SHA256SUMS-windows.txt` |
 | **macOS 14+ (Universal)** | [`LumenDesk-macOS-v5.0.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.0.0/LumenDesk-macOS-v5.0.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel binary (`arm64` + `x86_64`), `SHA256SUMS-macos.txt` |
-| **Android 8–15 (APK)** | [`LumenDesk-Stream-v5.1.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.1.0/LumenDesk-Stream-v5.1.0.apk) | Signed release APK — updates **in-place** over `4.3+`, keeps keys & settings |
-| **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v5.1.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.1.0/LumenDesk-Stream-v5.1.0.aab) | Signed with the **exact same persistent keystore** as the APK |
-| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v4.5.zip`](./downloads/lumendesk-bridge-v4.5.zip) | Manifest V3 bridge for Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity |
+| **Android 8–15 (APK)** | [`LumenDesk-Stream-v5.3.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.0/LumenDesk-Stream-v5.3.0.apk) | Signed release APK — Adaptive Speaker Barge-In + 1-tap Interrupt, updates **in-place** over `4.3+` |
+| **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v5.3.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.0/LumenDesk-Stream-v5.3.0.aab) | Signed with the **exact same persistent keystore** as the APK |
+| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v5.3.zip`](./downloads/lumendesk-bridge-v5.3.zip) | Manifest V3 bridge with Adaptive Speaker Barge-In + 1-tap Interrupt |
 | **iOS 17+ Companion** | [`ios/`](./ios/README.md) · [`ios-v4.5.0` IPA](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v4.5.0/LumenDesk-Stream-iOS-v4.5.0-unsigned.ipa) | SwiftUI source, `AVAudioEngine`, `AppIntents`, ReplayKit handler, AltStore feed |
 
 ---

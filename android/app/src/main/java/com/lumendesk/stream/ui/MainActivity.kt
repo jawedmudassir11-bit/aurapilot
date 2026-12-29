@@ -233,7 +233,13 @@ private fun LumenDeskStreamApp(
     val saveSettings: (StreamSettings) -> Unit = { next ->
         settings = next
         store.save(next)
-        StreamForegroundService.applyLiveAudio(next.assistantVolume, next.loudnessBoost, next.echoGuardEnabled)
+        StreamForegroundService.applyLiveAudio(
+            next.assistantVolume,
+            next.loudnessBoost,
+            next.echoGuardEnabled,
+            next.hardwareAecMode,
+            next.allowVoiceInterrupt
+        )
         keyRefreshTick++
     }
 
@@ -523,6 +529,18 @@ private fun LumenDeskStreamApp(
                                 shape = RoundedCornerShape(99.dp),
                                 modifier = Modifier.weight(1f).height(44.dp)
                             ) { Text("Stop", fontWeight = FontWeight.SemiBold) }
+                            Box(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Color(0x3821D8F7))
+                                    .border(0.9.dp, Cyan, RoundedCornerShape(99.dp))
+                                    .clickable { StreamForegroundService.interruptNow() }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Interrupt", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
                             if (settings.apiKeys.size > 1) {
                                 IconButton(
                                     onClick = { StreamForegroundService.switchKey() },
@@ -887,6 +905,8 @@ private fun LumenDeskStreamApp(
                     if (it && ui.isMicReady) WakeWordService.start(ctx) else WakeWordService.stop(ctx)
                 }
                 CheckLine("Loudness Boost (+11 dB speaker clarity)", settings.loudnessBoost) { saveSettings(settings.copy(loudnessBoost = it)) }
+                CheckLine("Hardware AEC (voice-call chip + loudspeaker)", settings.hardwareAecMode) { saveSettings(settings.copy(hardwareAecMode = it)) }
+                CheckLine("Interrupt Live responses (voice barge-in)", settings.allowVoiceInterrupt) { saveSettings(settings.copy(allowVoiceInterrupt = it)) }
                 CheckLine("Echo Guard (stops AI voice looping back into mic!)", settings.echoGuardEnabled) { saveSettings(settings.copy(echoGuardEnabled = it)) }
                 CheckLine("Show live typing HUD above keyboard", settings.showTypingHud) { saveSettings(settings.copy(showTypingHud = it)) }
                 CheckLine("Set-of-Mark #IDs (pixel-exact buttons)", settings.somEnabled) { saveSettings(settings.copy(somEnabled = it)) }

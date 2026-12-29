@@ -1,7 +1,7 @@
 {
-  "versionCode": 520,
-  "versionName": "5.2.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.2.0/LumenDesk-Stream-v5.2.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.2.0/LumenDesk-Stream-v5.2.0.aab",
-  "notes": "Echo Guard fixes AI voice loopback into chat (+550ms hangover + AGC + headphone toggle)! Fixed 'Hey Lumen' / 'Lumen' auto-wake (ON by default, phonetic matching, auto-recreate on errors, high-priority heads-up fallback, offline-to-online fallback, TTS pause). Zero local AI models. 63 native tools, signed APK + signed AAB bundle (in-place over 5.1.0)."
+  "versionCode": 530,
+  "versionName": "5.3.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.0/LumenDesk-Stream-v5.3.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.0/LumenDesk-Stream-v5.3.0.aab",
+  "notes": "Google-style Hardware AEC (MODE_IN_COMMUNICATION + USAGE_VOICE_COMMUNICATION loudspeaker chip routing) + Server-Side VAD (START_SENSITIVITY_LOW + activityHandling) + Adaptive Speaker Barge-In + 'Interrupt Live responses' toggle + 1-tap Interrupt/Talk button! Single-engine iOS VoiceProcessing AEC. Zero local AI models. 63 native tools, signed APK + AAB (in-place over 5.2.0)."
 }

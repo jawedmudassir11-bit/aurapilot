@@ -59,37 +59,39 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.2.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.2.0.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.3.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.3.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.2.0.apk
-          jarsigner -verify -certs LumenDesk-Stream-v5.2.0.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v5.2.0.apk LumenDesk-Stream-v5.2.0.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.3.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v5.3.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v5.3.0.apk LumenDesk-Stream-v5.3.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v5.2.0
+          name: LumenDesk-Stream-Android-v5.3.0
           path: |
-            android/LumenDesk-Stream-v5.2.0.apk
-            android/LumenDesk-Stream-v5.2.0.aab
+            android/LumenDesk-Stream-v5.3.0.apk
+            android/LumenDesk-Stream-v5.3.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v5.2.0
-          name: "LumenDesk Stream Android v5.2.0 (Echo Guard + Hey Lumen Fix + Signed APK & AAB)"
+          tag_name: android-v5.3.0
+          name: "LumenDesk Stream Android v5.3.0 (Adaptive Speaker Barge-In + 1-Tap Interrupt + Signed APK & AAB)"
           body: |
-            In-place update over `5.1.0` — **both `.apk` and `.aab` Play Bundle signed with the same persistent cert!**
-            - **Fixed AI Voice Loopback:** New **Echo Guard** suppresses mic streaming while AI audio plays (`+550ms` room-reverb hangover + `AutomaticGainControl`), with a toggle for headphones!
-            - **Fixed `"Hey Lumen"` / `"Lumen"` Auto-Wake:** Enabled by default once mic permission is granted, adds phonetic matching (`hey luman`, `loomen`, `hay lumen`, `a lumen`, `lu men`), auto-recreates `SpeechRecognizer` on errors, falls back cleanly when offline language packs aren't installed, pauses mic during TTS replies, and posts a high-priority heads-up wake alert on Android 12–15!
+            In-place update over `5.2.0` — **both `.apk` and `.aab` Play Bundle signed with the same persistent cert!**
+            - **Hardware AEC (`VOICE_COMMUNICATION` mode, default ON):** Switches to `AudioManager.MODE_IN_COMMUNICATION` + `USAGE_VOICE_COMMUNICATION` with main loudspeaker routing (when no headset is attached), activating the phone's built-in hardware AEC DSP chip to subtract Gemini's exact waveform from your mic! Toggle off anytime for raw `USAGE_MEDIA` volume.
+            - **Gemini Live Server-Side VAD (`realtimeInputConfig`):** Tunes `START_SENSITIVITY_LOW` + `prefixPaddingMs: 200` + `silenceDurationMs: 500` so room echoes don't falsely barge in, and switches `activityHandling` between `START_OF_ACTIVITY_INTERRUPTS` and `NO_INTERRUPTION`.
+            - **Adaptive Speaker Barge-In + Manual Override Toggle:** Interrupt right over loud speakers (`0.11` threshold with hardware AEC, `0.16` software-only), or disable **"Interrupt Live responses"** for strict push-button **`Interrupt`** / floating **`Talk`** button control!
+            - **Single-Graph iOS AEC (`LiveAudioEngine.swift`)** & **Chrome Bridge `v5.3`** updated to match.
             - **No local AI bundled** — pure cloud Gemini Live + fast zero-API native tools (`63` tools) + `SHA256SUMS-android.txt`.
           files: |
-            android/LumenDesk-Stream-v5.2.0.apk
-            android/LumenDesk-Stream-v5.2.0.aab
+            android/LumenDesk-Stream-v5.3.0.apk
+            android/LumenDesk-Stream-v5.3.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

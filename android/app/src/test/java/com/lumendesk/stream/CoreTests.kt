@@ -2,6 +2,7 @@ package com.lumendesk.stream
 
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.KeyHealth
+import com.lumendesk.stream.audio.AdaptiveEchoGate
 import com.lumendesk.stream.audio.EchoGuard
 import com.lumendesk.stream.automation.DemoAndQaEngine
 import com.lumendesk.stream.gaming.GameProfiles
@@ -104,9 +105,66 @@ class CoreTests {
 
     @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 520, localCode = 510))
-        assertFalse(AppUpdater.isNewer(remoteCode = 520, localCode = 520))
-        assertFalse(AppUpdater.isNewer(remoteCode = 500, localCode = 520))
+        assertTrue(AppUpdater.isNewer(remoteCode = 530, localCode = 520))
+        assertFalse(AppUpdater.isNewer(remoteCode = 530, localCode = 530))
+        assertFalse(AppUpdater.isNewer(remoteCode = 520, localCode = 530))
+    }
+
+    @Test
+    fun adaptiveEchoGateBlocksSteadyEchoAndAllowsUserBargeIn() {
+        val gate = AdaptiveEchoGate()
+        // Quiet room -> mic always open
+        val quiet = gate.evaluateMic(micRms = 0.05f, nowMs = 1_000L, echoGuardEnabled = true)
+        assertTrue(quiet.sendMic)
+        assertFalse(quiet.triggerBargeIn)
+
+        // AI speaks loudly over speakers (RMS 0.25 for 1000ms)
+        gate.onSpeakerOutput(rms = 0.25f, nowMs = 2_000L, durationMs = 1_000L)
+
+        // Steady speaker echo (0.14 < max(0.25 * 0.52 * 1.65, 0.16) = 0.2145) -> blocked!
+        val echo = gate.evaluateMic(micRms = 0.14f, nowMs = 2_200L, echoGuardEnabled = true)
+        assertFalse(echo.sendMic)
+        assertFalse(echo.triggerBargeIn)
+
+        // Single brief loud spike (cough/tap) -> does NOT trigger barge-in yet
+        val spike = gate.evaluateMic(micRms = 0.45f, nowMs = 2_300L, echoGuardEnabled = true)
+        assertFalse(spike.sendMic)
+        assertFalse(spike.triggerBargeIn)
+
+        // 2nd consecutive loud frame (real user speaking over AI) -> instant barge-in + floor open!
+        val barge = gate.evaluateMic(micRms = 0.45f, nowMs = 2_380L, echoGuardEnabled = true)
+        assertTrue(barge.sendMic)
+        assertTrue(barge.triggerBargeIn)
+
+        // Trailing AI packet arrives, but user floor hold keeps mic open smoothly
+        gate.onSpeakerOutput(rms = 0.25f, nowMs = 2_420L, durationMs = 400L)
+        val duringFloor = gate.evaluateMic(micRms = 0.08f, nowMs = 2_800L, echoGuardEnabled = true)
+        assertTrue(duringFloor.sendMic)
+        assertFalse(duringFloor.triggerBargeIn)
+
+        // Manual 1-tap interrupt immediately grants user floor too
+        gate.reset()
+        gate.onSpeakerOutput(rms = 0.30f, nowMs = 5_000L, durationMs = 800L)
+        gate.forceInterruptAndGrantFloor(5_100L)
+        val afterTap = gate.evaluateMic(micRms = 0.04f, nowMs = 5_400L, echoGuardEnabled = true)
+        assertTrue(afterTap.sendMic)
+
+        // Manual override ("Interrupt Live responses" OFF) blocks voice barge-in even on loud sound
+        gate.reset()
+        gate.onSpeakerOutput(rms = 0.25f, nowMs = 7_000L, durationMs = 1_000L)
+        assertFalse(gate.evaluateMic(0.60f, 7_100L, echoGuardEnabled = true, allowVoiceInterrupt = false).triggerBargeIn)
+        assertFalse(gate.evaluateMic(0.60f, 7_200L, echoGuardEnabled = true, allowVoiceInterrupt = false).sendMic)
+
+        // Hardware AEC (VOICE_COMMUNICATION chip) allows softer natural voice barge-in (0.13 >= 0.12375)
+        gate.reset()
+        gate.onSpeakerOutput(rms = 0.25f, nowMs = 9_000L, durationMs = 1_000L)
+        assertFalse(gate.evaluateMic(0.13f, 9_100L, echoGuardEnabled = true, allowVoiceInterrupt = true, hardwareAecActive = false).triggerBargeIn)
+        gate.reset()
+        gate.onSpeakerOutput(rms = 0.25f, nowMs = 9_000L, durationMs = 1_000L)
+        assertFalse(gate.evaluateMic(0.13f, 9_100L, echoGuardEnabled = true, allowVoiceInterrupt = true, hardwareAecActive = true).triggerBargeIn)
+        val hwBarge = gate.evaluateMic(0.13f, 9_180L, echoGuardEnabled = true, allowVoiceInterrupt = true, hardwareAecActive = true)
+        assertTrue(hwBarge.sendMic)
+        assertTrue(hwBarge.triggerBargeIn)
     }
 
     @Test

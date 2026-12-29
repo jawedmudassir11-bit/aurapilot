@@ -346,6 +346,7 @@ async function loadInitialConfig() {
   if (typeof gl.rememberKey === "boolean") $("rememberKeyChk").checked = gl.rememberKey;
   if (typeof gl.streamVideo === "boolean") $("videoChk").checked = gl.streamVideo;
   if (typeof gl.streamMic === "boolean") $("micChk").checked = gl.streamMic;
+  if (typeof gl.voiceInterrupt === "boolean" && $("voiceInterruptChk")) $("voiceInterruptChk").checked = gl.voiceInterrupt;
   if (typeof gl.allowTools === "boolean") $("toolsChk").checked = gl.allowTools;
   if (typeof gl.minecraftPro === "boolean" && $("mcProChk")) $("mcProChk").checked = gl.minecraftPro;
   if ($("mcBadge")) $("mcBadge").style.display = $("mcProChk")?.checked ? "inline" : "none";
@@ -387,6 +388,7 @@ async function saveLiveSettings() {
       rememberKey: remember,
       streamVideo: $("videoChk").checked,
       streamMic: $("micChk").checked,
+      voiceInterrupt: $("voiceInterruptChk") ? $("voiceInterruptChk").checked : true,
       allowTools: $("toolsChk").checked,
       minecraftPro: !!$("mcProChk")?.checked
     }
@@ -545,6 +547,8 @@ function stopPlaybackQueue() {
   }
   activeSources = [];
   window.__ldAiSpeakingUntil = 0;
+  window.__ldRefRms = 0;
+  window.__ldLoudStreak = 0;
   if (playCtx) nextPlayTime = playCtx.currentTime;
 }
 
@@ -560,18 +564,23 @@ function enqueuePcm24k(b64) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
   const buf = ctx.createBuffer(1, sampleCount, 24000);
   const ch = buf.getChannelData(0);
+  let outSq = 0;
   for (let i = 0; i < sampleCount; i++) {
-    ch[i] = view.getInt16(i * 2, true) / 32768.0;
+    const v = view.getInt16(i * 2, true) / 32768.0;
+    ch[i] = v;
+    outSq += v * v;
   }
+  const outRms = Math.sqrt(outSq / Math.max(1, sampleCount));
+  window.__ldRefRms = Math.max(outRms, (window.__ldRefRms || 0) * 0.78);
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.connect(ctx.destination);
   const startAt = Math.max(ctx.currentTime + 0.025, nextPlayTime);
   src.start(startAt);
   nextPlayTime = startAt + buf.duration;
-  // Echo Guard: track exact playback finish (+550ms room-reverb hangover) so AI voice NEVER loops back into mic!
+  // Adaptive Barge-In Echo Gate: tracks playback end (+450ms tail) & output RMS
   const remainingMs = Math.max(0, (nextPlayTime - ctx.currentTime) * 1000);
-  window.__ldAiSpeakingUntil = performance.now() + remainingMs + 550;
+  window.__ldAiSpeakingUntil = performance.now() + remainingMs + 450;
   activeSources.push(src);
   src.onended = () => {
     activeSources = activeSources.filter((s) => s !== src);
@@ -617,11 +626,43 @@ async function startMic() {
     silentGain.gain.value = 0;
     micProc.port.onmessage = (ev) => {
       if (!isLive || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return;
-      const { pcm16, rms } = ev.data || {};
-      const aiSpeaking = activeSources.length > 0 || performance.now() < (window.__ldAiSpeakingUntil || 0);
+      const { pcm16, rms = 0 } = ev.data || {};
+      const now = performance.now();
+      const aiActive = activeSources.length > 0 || now < (window.__ldAiSpeakingUntil || 0);
+      const userHasFloor = now < (window.__ldUserFloorUntil || 0);
+      let sendMic = !isMuted && !!pcm16;
+      if (sendMic && aiActive && !userHasFloor) {
+        const allowVoiceInterrupt = !$("voiceInterruptChk") || $("voiceInterruptChk").checked;
+        if (!allowVoiceInterrupt) {
+          window.__ldLoudStreak = 0;
+          sendMic = false;
+        } else {
+          // Adaptive speaker barge-in: suppress steady speaker echo, trigger instant interrupt when user speaks clearly louder!
+          const estEcho = (window.__ldRefRms || 0) * 0.52;
+          const threshold = Math.max(estEcho * 1.65, 0.16);
+          if (rms >= threshold) {
+            window.__ldLoudStreak = (window.__ldLoudStreak || 0) + 1;
+            if (window.__ldLoudStreak >= 2) {
+              window.__ldLoudStreak = 0;
+              window.__ldUserFloorUntil = now + 1600;
+              stopPlaybackQueue();
+              resetTurnBubbles();
+              addMsg("sys", "Interrupted — listening…");
+            } else {
+              sendMic = false;
+            }
+          } else {
+            window.__ldLoudStreak = 0;
+            sendMic = false;
+          }
+        }
+      } else if (!aiActive) {
+        window.__ldRefRms = (window.__ldRefRms || 0) * 0.85;
+        window.__ldLoudStreak = 0;
+      }
       const bar = $("micBar");
-      if (bar) bar.style.width = (isMuted || aiSpeaking) ? "0%" : `${Math.min(100, Math.round((rms || 0) * 380))}%`;
-      if (isMuted || aiSpeaking || !pcm16) return;
+      if (bar) bar.style.width = sendMic ? `${Math.min(100, Math.round(rms * 380))}%` : "0%";
+      if (!sendMic) return;
       const b64 = bytesToBase64(new Uint8Array(pcm16));
       ws.send(JSON.stringify({
         realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } }
@@ -880,6 +921,7 @@ async function startLive() {
   $("frameCounter").textContent = "0 live frames streamed";
   $("connectBtn").style.display = "none";
   $("disconnectBtn").style.display = "inline-block";
+  if ($("interruptBtn")) $("interruptBtn").style.display = "inline-block";
   setStatus("Connecting to Gemini Live WebSocket (v1beta)…", "connecting");
 
   const model = $("modelSel").value || "models/gemini-live-1";
@@ -901,10 +943,20 @@ async function startLive() {
   ws = new WebSocket(endpoint);
 
   ws.onopen = () => {
+    const allowVoiceInterrupt = !$("voiceInterruptChk") || $("voiceInterruptChk").checked;
     const setup = {
       model,
       generationConfig: {
         responseModalities: [modality]
+      },
+      realtimeInputConfig: {
+        activityHandling: allowVoiceInterrupt ? "START_OF_ACTIVITY_INTERRUPTS" : "NO_INTERRUPTION",
+        automaticActivityDetection: {
+          startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
+          endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
+          prefixPaddingMs: 200,
+          silenceDurationMs: 500
+        }
       },
       inputAudioTranscription: {},
       systemInstruction: { parts: [{ text: getActiveSystemInstruction() }] }
@@ -954,6 +1006,7 @@ function stopLive(sendLog = true) {
   stopVideoStream();
   stopMic();
   stopPlaybackQueue();
+  window.__ldUserFloorUntil = 0;
   resetTurnBubbles();
   if (ws) {
     const old = ws;
@@ -964,6 +1017,7 @@ function stopLive(sendLog = true) {
   $("streamPill").className = "pill off";
   $("connectBtn").style.display = "inline-block";
   $("disconnectBtn").style.display = "none";
+  if ($("interruptBtn")) $("interruptBtn").style.display = "none";
   if (sendLog) {
     setStatus("Live stream ended cleanly.", "idle");
     addMsg("sys", "Live stream stopped.");
@@ -1004,6 +1058,15 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSetting
 // UI bindings
 $("connectBtn").onclick = () => startLive();
 $("disconnectBtn").onclick = () => stopLive(true);
+if ($("interruptBtn")) {
+  $("interruptBtn").onclick = () => {
+    window.__ldUserFloorUntil = performance.now() + 1600;
+    stopPlaybackQueue();
+    resetTurnBubbles();
+    setStatus("Interrupted — listening…", "live");
+    addMsg("sys", "Interrupted — listening…");
+  };
+}
 $("toggleKeyBtn").onclick = () => {
   const inp = $("apiKeyInput");
   inp.type = inp.type === "password" ? "text" : "password";
@@ -1019,9 +1082,12 @@ $("displaySel").onchange = async (e) => {
   const next = { ...(cur.aurapilotConfig || {}), ...(cur.lumendeskConfig || {}), selectedDisplayId: apCfg.selectedDisplayId };
   await chrome.storage.local.set({ lumendeskConfig: next, aurapilotConfig: next });
 };
-for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "previewFpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "toolsChk", "mcProChk"]) {
+for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "previewFpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "voiceInterruptChk", "toolsChk", "mcProChk"]) {
   $(id)?.addEventListener("change", () => {
     saveLiveSettings();
+    if (id === "voiceInterruptChk" && isLive) {
+      addMsg("sys", `Interrupt Live responses ${$("voiceInterruptChk").checked ? "ON" : "OFF"} (reconnect stream to sync server VAD).`);
+    }
     if (id === "mcProChk" && isLive) {
       addMsg("sys", `Minecraft Pro Mode ${$("mcProChk").checked ? "ON" : "OFF"} — click End Stream & Start Stream to apply.`);
     }

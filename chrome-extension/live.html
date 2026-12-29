@@ -47,6 +47,7 @@
       <div class="control-pill">
         <button id="connectBtn" class="primary">Start Stream</button>
         <button id="disconnectBtn" class="danger" style="display:none;">End Stream</button>
+        <button id="interruptBtn" class="ghost" style="display:none;" title="Cut off AI speech and talk immediately over speakers">Interrupt</button>
         <button id="muteBtn" class="ghost" style="display:none;">Mic Live</button>
         <label class="pill-toggle" title="Show 10x10 precision grid for accurate clicking">
           <input id="gridChk" type="checkbox" checked />
@@ -155,7 +156,8 @@
     <div class="field">
       <span class="field-label">Stream Options</span>
       <label class="check-row"><input id="videoChk" type="checkbox" checked /> Stream live screen video (motion-gated)</label>
-      <label class="check-row"><input id="micChk" type="checkbox" checked /> Stream microphone audio</label>
+      <label class="check-row"><input id="micChk" type="checkbox" checked /> Stream microphone audio (AEC + NS + AGC)</label>
+      <label class="check-row"><input id="voiceInterruptChk" type="checkbox" checked /> Interrupt Live responses (voice barge-in)</label>
       <label class="check-row"><input id="toolsChk" type="checkbox" checked /> Allow precision click &amp; desktop tools</label>
       <label class="check-row"><input id="mcProChk" type="checkbox" /> Minecraft Pro Mode (survival, crafting, slash commands)</label>
     </div>
