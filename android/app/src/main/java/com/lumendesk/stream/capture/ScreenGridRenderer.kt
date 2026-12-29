@@ -67,9 +67,22 @@ object ScreenGridRenderer {
         }
 
         if (drawGrid) {
+            // Crisp 20x20 Precision Sub-Grid: minor 0.05 ticks so AI reads exact centers without guessing!
+            val minorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(42, 33, 216, 247)
+                strokeWidth = max(0.8f, w / 960f)
+            }
+            for (m in 1..19 step 2) {
+                val f = m / 20f
+                canvas.drawLine(f * w, 0f, f * w, h, minorPaint)
+                canvas.drawLine(0f, f * h, w, f * h, minorPaint)
+            }
+
+            // Major 10x10 Razor-Sharp Lines (0.5 axis highlighted bright cyan!)
             for (i in 1..9) {
                 val f = i / 10f
-                linePaint.color = if (i == 5) Color.argb(120, 56, 148, 245) else Color.argb(56, 56, 148, 245)
+                linePaint.strokeWidth = if (i == 5) max(2.2f, w / 420f) else max(1.4f, w / 620f)
+                linePaint.color = if (i == 5) Color.argb(185, 33, 216, 247) else Color.argb(102, 56, 148, 245)
                 canvas.drawLine(f * w, 0f, f * w, h, linePaint)
                 canvas.drawLine(0f, f * h, w, f * h, linePaint)
 
@@ -85,6 +98,14 @@ object ScreenGridRenderer {
                 canvas.drawRoundRect(rRect, 4f, 4f, bgPaint)
                 canvas.drawText(divLbl, rRect.left + 4f, ry, divPaint)
             }
+
+            // Center crosshair marker at exact (0.50, 0.50)
+            val midPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(210, 33, 216, 247)
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.6f, w / 520f)
+            }
+            canvas.drawCircle(w * 0.5f, h * 0.5f, max(6f, w / 110f), midPaint)
 
             for (i in 0..9) {
                 val cv = (i + 0.5f) / 10f
@@ -204,17 +225,34 @@ object ScreenGridRenderer {
         val rNx = (left + cropW).toFloat() / fw
         val bNx = (top + cropH).toFloat() / fh
 
-        // Draw fine coordinate ruler ticks (every 0.02 normalized!)
+        // Draw fine coordinate ruler ticks (0.01 micro-lines + bold 0.02 labels!)
+        val microPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(46, 255, 255, 255)
+            strokeWidth = 0.8f
+        }
         val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(95, 33, 216, 247)
-            strokeWidth = 1f
+            color = Color.argb(135, 33, 216, 247)
+            strokeWidth = 1.4f
         }
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(33, 216, 247)
-            textSize = 13f
+            textSize = 13.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(196, 23, 27, 36) }
+        val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 14, 18, 28) }
+
+        var mx = ((lNx * 100f).toInt() + 1) / 100f
+        while (mx < rNx) {
+            val sx = ((mx - lNx) / (rNx - lNx)) * outSize
+            canvas.drawLine(sx, 0f, sx, outSize.toFloat(), microPaint)
+            mx += 0.01f
+        }
+        var my = ((tNx * 100f).toInt() + 1) / 100f
+        while (my < bNx) {
+            val sy = ((my - tNx) / (bNx - tNx)) * outSize
+            canvas.drawLine(0f, sy, outSize.toFloat(), sy, microPaint)
+            my += 0.01f
+        }
 
         val xStart = ((lNx * 50f).toInt() + 1) / 50f
         var vx = xStart

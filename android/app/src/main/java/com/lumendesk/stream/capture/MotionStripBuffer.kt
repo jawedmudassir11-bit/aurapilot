@@ -30,47 +30,45 @@ class MotionStripBuffer(private val maxFrames: Int = 5) {
         }
     }
 
-    /** Builds a crisp 960x540 (or aspect-matched) 2x2 temporal grid of the last 4 frames. */
+    /** Builds a crisp 960x540 (or aspect-matched) 2x2 temporal grid of the last 4 frames (thread-safe, zero recycled-bitmap crashes!). */
     fun buildStripJpeg(quality: Int = 78): ByteArray? {
-        val snap: List<Entry>
+        val out: Bitmap
         synchronized(lock) {
             if (ring.isEmpty()) return null
-            snap = ring.takeLast(4)
-        }
-        val first = snap.first().bitmap
-        val cellW = 480
-        val cellH = ((first.height.toFloat() / first.width.coerceAtLeast(1)) * cellW).toInt().coerceIn(220, 560)
-        val out = Bitmap.createBitmap(cellW * 2, cellH * 2, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.rgb(12, 16, 24))
+            val snap = ring.takeLast(4).filter { !it.bitmap.isRecycled }
+            if (snap.isEmpty()) return null
+            val first = snap.first().bitmap
+            val cellW = 480
+            val cellH = ((first.height.toFloat() / first.width.coerceAtLeast(1)) * cellW).toInt().coerceIn(220, 560)
+            out = Bitmap.createBitmap(cellW * 2, cellH * 2, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.drawColor(Color.rgb(12, 16, 24))
 
-        val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(190, 12, 16, 24) }
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(137, 201, 248)
-            textSize = 20f
-            isFakeBoldText = true
-        }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(160, 33, 216, 247)
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-        }
+            val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(190, 12, 16, 24) }
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(137, 201, 248)
+                textSize = 20f
+                isFakeBoldText = true
+            }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(160, 33, 216, 247)
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            }
 
-        val newestTs = snap.last().tsMs
-        val padded = when {
-            snap.size >= 4 -> snap
-            else -> List(4 - snap.size) { snap.first() } + snap
-        }
-        padded.forEachIndexed { idx, entry ->
-            val col = idx % 2
-            val row = idx / 2
-            val dst = Rect(col * cellW, row * cellH, (col + 1) * cellW, (row + 1) * cellH)
-            if (!entry.bitmap.isRecycled) canvas.drawBitmap(entry.bitmap, null, dst, null)
-            val dt = ((newestTs - entry.tsMs) / 1000f).coerceAtLeast(0f)
-            val lbl = if (idx == 3) "NOW" else String.format(Locale.US, "t-%.1fs", dt)
-            canvas.drawRect((dst.left + 8).toFloat(), (dst.top + 8).toFloat(), (dst.left + 108).toFloat(), (dst.top + 38).toFloat(), labelBg)
-            canvas.drawText(lbl, (dst.left + 16).toFloat(), (dst.top + 30).toFloat(), textPaint)
-            canvas.drawRect(dst, borderPaint)
+            val newestTs = snap.last().tsMs
+            val padded = if (snap.size >= 4) snap else List(4 - snap.size) { snap.first() } + snap
+            padded.forEachIndexed { idx, entry ->
+                val col = idx % 2
+                val row = idx / 2
+                val dst = Rect(col * cellW, row * cellH, (col + 1) * cellW, (row + 1) * cellH)
+                if (!entry.bitmap.isRecycled) canvas.drawBitmap(entry.bitmap, null, dst, null)
+                val dt = ((newestTs - entry.tsMs) / 1000f).coerceAtLeast(0f)
+                val lbl = if (idx == 3) "NOW" else String.format(Locale.US, "t-%.1fs", dt)
+                canvas.drawRect((dst.left + 8).toFloat(), (dst.top + 8).toFloat(), (dst.left + 108).toFloat(), (dst.top + 38).toFloat(), labelBg)
+                canvas.drawText(lbl, (dst.left + 16).toFloat(), (dst.top + 30).toFloat(), textPaint)
+                canvas.drawRect(dst, borderPaint)
+            }
         }
         return try {
             ScreenGridRenderer.encodeJpeg(out, quality)

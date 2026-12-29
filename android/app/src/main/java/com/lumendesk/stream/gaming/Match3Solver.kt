@@ -75,16 +75,20 @@ object Match3Solver {
 
     /** Automatically detects the saturated Match-3 board bounding box across any screen aspect ratio! */
     fun autoDetectBounds(bitmap: Bitmap): FloatArray {
+        if (bitmap.isRecycled) return floatArrayOf(0.05f, 0.24f, 0.95f, 0.78f)
         val fw = bitmap.width
         val fh = bitmap.height
-        val step = maxOf(4, minOf(fw, fh) / 80)
+        val step = maxOf(6, minOf(fw, fh) / 60)
         val hsv = FloatArray(3)
         val rowCounts = IntArray((fh + step - 1) / step)
         val colCounts = IntArray((fw + step - 1) / step)
+        val px = IntArray(fw * fh)
+        try { bitmap.getPixels(px, 0, fw, 0, 0, fw, fh) } catch (_: Throwable) { return floatArrayOf(0.05f, 0.24f, 0.95f, 0.78f) }
         for (y in 0 until fh step step) {
+            val rowOff = y * fw
             for (x in 0 until fw step step) {
-                Color.colorToHSV(bitmap.getPixel(x, y), hsv)
-                if (hsv[1] >= 0.42f && hsv[2] >= 0.36f) {
+                Color.colorToHSV(px[rowOff + x], hsv)
+                if (hsv[1] >= 0.36f && hsv[2] >= 0.32f) {
                     rowCounts[y / step]++
                     colCounts[x / step]++
                 }

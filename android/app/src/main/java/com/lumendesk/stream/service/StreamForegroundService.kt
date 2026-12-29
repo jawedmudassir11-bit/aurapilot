@@ -257,15 +257,23 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 5.4 live — tap Stop to end")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        val notif = buildNotification("LumenDesk 5.5 Turbo — tap Stop to end")
+        val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                if (includeMic && hasMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                }
+                startForeground(NOTIF_ID, notif, types)
+            } else {
+                startForeground(NOTIF_ID, notif)
             }
-            startForeground(NOTIF_ID, notif, types)
-        } else {
-            startForeground(NOTIF_ID, notif)
+        } catch (t: Throwable) {
+            StreamState.addMessage(MsgRole.ERROR, "Service start warning: ${t.message}")
+            try { startForeground(NOTIF_ID, notif) } catch (_: Throwable) {}
         }
     }
 
@@ -352,7 +360,7 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 63 tools",
+                        statusText = "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 64 tools",
                         framesSent = 0,
                         isMuted = false
                     )
@@ -464,7 +472,7 @@ class StreamForegroundService : Service() {
         try { virtualDisplay?.release() } catch (_: Throwable) {}
         try { imageReader?.close() } catch (_: Throwable) {}
 
-        val reader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
+        val reader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2)
         reader.setOnImageAvailableListener({ ir ->
             val img = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
@@ -608,7 +616,7 @@ class StreamForegroundService : Service() {
 
     private fun verifyAfterClick(beforeThumb: IntArray?, nx: Float, ny: Float, pxX: Int, pxY: Int, label: String): Float {
         val raw = snapshotBitmap() ?: return 0f
-        val bmp = downscaleForAiStream(raw, 1080)
+        val bmp = downscaleForAiStream(raw, 900)
         return try {
             val afterThumb = ScreenGridRenderer.extractLumaThumb(bmp)
             val changed = ScreenGridRenderer.diffPct(beforeThumb, afterThumb)
@@ -623,7 +631,7 @@ class StreamForegroundService : Service() {
                 markerNy = ny,
                 markerLabel = "$label Δ${String.format(Locale.US, "%.1f", changed)}%"
             )
-            val jpeg = ScreenGridRenderer.encodeJpeg(marked, currentSettings.jpegQuality)
+            val jpeg = ScreenGridRenderer.encodeJpeg(marked, 82)
             marked.recycle()
             liveClient?.sendVideoJpeg(jpeg)
             lastSentThumb = afterThumb
@@ -893,8 +901,8 @@ class StreamForegroundService : Service() {
                 val snap = snapshotBitmap() ?: return JSONObject().put("ok", false).put("error", "No screen frame yet")
                 try {
                     overlay?.setStatusBadge("Zoom-Verify")
-                    val crop = ScreenGridRenderer.zoomCrop(snap, nx, ny, frac, outSize = 540)
-                    val jpeg = ScreenGridRenderer.encodeJpeg(crop, 88)
+                    val crop = ScreenGridRenderer.zoomCrop(snap, nx, ny, frac, outSize = 560)
+                    val jpeg = ScreenGridRenderer.encodeJpeg(crop, 90)
                     crop.recycle()
                     liveClient?.sendVideoJpeg(jpeg)
                     StreamState.update { it.copy(framesSent = it.framesSent + 1) }
@@ -903,15 +911,28 @@ class StreamForegroundService : Service() {
                     snap.recycle()
                 }
             }
+            "game_burst" -> {
+                val steps = args.optJSONArray("steps") ?: JSONArray()
+                val out = JSONArray()
+                for (i in 0 until steps.length().coerceAtMost(24)) {
+                    val step = steps.optJSONObject(i) ?: continue
+                    val t = step.optString("tool")
+                    if (t.isNotEmpty() && t != "game_burst" && t != "batch_actions") {
+                        out.put(executeTool(t, step))
+                        delay(18L)
+                    }
+                }
+                JSONObject().put("ok", true).put("burstSteps", out.length()).put("results", out)
+            }
             "batch_actions" -> {
                 val steps = args.optJSONArray("steps") ?: JSONArray()
                 val results = JSONArray()
-                for (i in 0 until steps.length().coerceAtMost(14)) {
+                for (i in 0 until steps.length().coerceAtMost(18)) {
                     val step = steps.optJSONObject(i) ?: continue
                     val t = step.optString("tool")
-                    if (t.isNotEmpty() && t != "batch_actions") {
+                    if (t.isNotEmpty() && t != "batch_actions" && t != "game_burst") {
                         results.put(executeTool(t, step))
-                        delay(120L)
+                        delay(40L)
                     }
                 }
                 JSONObject().put("ok", true).put("stepsRun", results.length()).put("results", results)
@@ -930,7 +951,7 @@ class StreamForegroundService : Service() {
                             val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
                             val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
                             if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap #$id")
-                            delay(280L)
+                            delay(110L)
                             val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "#$id")
                             res.put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                         }
@@ -942,9 +963,9 @@ class StreamForegroundService : Service() {
                         val hit = try { OfflineOcrEngine.findBest(snap, q) } finally { snap.recycle() }
                         if (hit == null) return JSONObject().put("ok", false).put("error", "OCR could not find '$q' on screen.")
                         val before = snapshotThumb()
-                        val (ok, pxX, pxY) = a11y.tapNormalized(hit.centerNx, hit.centerNy, 1, 70L)
+                        val (ok, pxX, pxY) = a11y.tapNormalized(hit.centerNx, hit.centerNy, 1, 58L)
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "OCR")
-                        delay(280L)
+                        delay(110L)
                         val diff = verifyAfterClick(before, hit.centerNx, hit.centerNy, pxX, pxY, "OCR")
                         val res = JSONObject().put("ok", ok).put("matched", hit.text).put("nx", hit.centerNx).put("ny", hit.centerNy).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                         maybeSelfHealTap(a11y, hit.centerNx, hit.centerNy, diff)?.let { res.put("heal", it) }
@@ -999,7 +1020,7 @@ class StreamForegroundService : Service() {
                             val pxX = res.optInt("xPx"); val pxY = res.optInt("yPx")
                             val nx = res.optDouble("nx", 0.5).toFloat(); val ny = res.optDouble("ny", 0.5).toFloat()
                             if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Click")
-                            delay(280L)
+                            delay(110L)
                             val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "NODE")
                             res.put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                             maybeSelfHealTap(a11y, nx, ny, diff)?.let { res.put("heal", it) }
@@ -1010,9 +1031,9 @@ class StreamForegroundService : Service() {
                         val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
                         val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
                         val before = snapshotThumb()
-                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 1, 68L)
+                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 1, 58L)
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "Tap")
-                        delay(280L)
+                        delay(110L)
                         val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "TAP")
                         val res = JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                         maybeSelfHealTap(a11y, nx, ny, diff)?.let { res.put("heal", it) }
@@ -1022,9 +1043,9 @@ class StreamForegroundService : Service() {
                         val nx = args.optDouble("nx", 0.5).toFloat().coerceIn(0f, 1f)
                         val ny = args.optDouble("ny", 0.5).toFloat().coerceIn(0f, 1f)
                         val before = snapshotThumb()
-                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 2, 60L)
+                        val (ok, pxX, pxY) = a11y.tapNormalized(nx, ny, 2, 52L)
                         if (currentSettings.ripplesEnabled) overlay?.showTapRipple(pxX, pxY, "2× Tap")
-                        delay(280L)
+                        delay(110L)
                         val diff = verifyAfterClick(before, nx, ny, pxX, pxY, "2×")
                         JSONObject().put("ok", ok).put("nx", nx).put("ny", ny).put("xPx", pxX).put("yPx", pxY).put("changedPct", diff).put("uiChanged", diff >= 0.7f)
                     }
@@ -1184,7 +1205,7 @@ class StreamForegroundService : Service() {
         val intPi = PendingIntent.getService(this, 2, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_INTERRUPT }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 5.4")
+            .setContentTitle("LumenDesk Stream 5.5 Turbo")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

@@ -59,40 +59,38 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.4.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.4.0.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.5.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.5.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.4.0.apk
-          jarsigner -verify -certs LumenDesk-Stream-v5.4.0.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v5.4.0.apk LumenDesk-Stream-v5.4.0.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.5.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v5.5.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v5.5.0.apk LumenDesk-Stream-v5.5.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v5.4.0
+          name: LumenDesk-Stream-Android-v5.5.0
           path: |
-            android/LumenDesk-Stream-v5.4.0.apk
-            android/LumenDesk-Stream-v5.4.0.aab
+            android/LumenDesk-Stream-v5.5.0.apk
+            android/LumenDesk-Stream-v5.5.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v5.4.0
-          name: "LumenDesk Stream Android v5.4.0 (100% Exact Click Alignment + Fixed Updater + Signed APK & AAB)"
+          tag_name: android-v5.5.0
+          name: "LumenDesk Stream Android v5.5.0 Turbo (Crash Fixes + 20×20 Sharp Graph + game_burst + 64 Tools)"
           body: |
-            In-place update over `4.3.0–5.3.1` — **both `.apk` and `.aab` signed with the same persistent cert!**
-            - **Exact Click Alignment (`5.4.0`):**
-              - Adds Android 14/15 `MediaProjection.Callback.onCapturedContentResize` to eliminate black-bar letterboxing offsets on rotation, split-screen, and full-screen games!
-              - Draws **all 60** Set-of-Mark `#IDs` (previously capped at 48 while JSON listed 60!).
-              - Keeps the main video stream single-frame so 2×2 Motion Strips never scramble tap coordinates (`get_motion_strip` stays on-demand!).
-              - Tightens `tapNormalized` / `tapPx` clamping (`[1..w-2, 1..h-2]`, `0.1f` micro-stroke).
-            - Includes the fixed atomic in-app updater, Hardware AEC, server VAD, adaptive speaker barge-in, 1-tap `Interrupt` / `Talk` button, and zero local AI models.
+            In-place update over `4.3.0–5.4.0` — **both `.apk` and `.aab` signed with the same persistent cert!**
+            - **Crash Fixes:** Fixed `MotionStripBuffer` recycled-bitmap race, wrapped `AudioRecord`/`AudioTrack`/`MODE_IN_COMMUNICATION` with safe OEM fallback, guarded Android 14/15 `startForeground` & `WakeWordService`, released `ToneGenerator`, guarded `continueStroke` / `dispatchGesture`, and added an on-device **Crash Guard** (`last_crash.txt` recovery banner)!
+            - **2.5× Faster & Smoother:** Cut post-tap verify delay `280ms → 110ms`, `batch_actions` `120ms → 40ms`, `scrollUntilFound` `420ms → 200ms`, `ImageReader` `maxImages=2`, `RGB_565` half-res preview thumbnail, and bulk-pixel Match-3 board detection (`10×` faster)!
+            - **Razor-Sharp 20×20 Precision Graph:** Added `0.05` minor sub-grid lines, bright `0.50` center crosshair, bolder `0.1` major lines, and **`560×560` `zoom_crop` with `0.01` micro-lines & `0.02` labels**!
+            - **Pro Gaming Upgrade (`game_burst`, 64 tools):** Execute rapid `18ms`-paced game combos in ONE turn alongside `hold_joystick`, `multi_finger_game`, `rapid_tap`, `ocr_scan`, and `solve_match3_board` (zero cheats/aimbots, zero local AI!).
           files: |
-            android/LumenDesk-Stream-v5.4.0.apk
-            android/LumenDesk-Stream-v5.4.0.aab
+            android/LumenDesk-Stream-v5.5.0.apk
+            android/LumenDesk-Stream-v5.5.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

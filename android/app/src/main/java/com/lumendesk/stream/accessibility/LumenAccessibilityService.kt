@@ -81,12 +81,18 @@ class LumenAccessibilityService : AccessibilityService() {
         val seg = (total / 2L).coerceAtLeast(120L)
 
         val pMove = Path().apply { moveTo(sx, sy); lineTo(tx, ty) }
-        val stroke1 = GestureDescription.StrokeDescription(pMove, 0L, seg, true)
+        val stroke1 = try {
+            GestureDescription.StrokeDescription(pMove, 0L, seg, true)
+        } catch (_: Throwable) { return false }
         val ok1 = dispatchStrokeObject(stroke1)
         if (!ok1) return false
 
-        val pHold = Path().apply { moveTo(tx, ty); lineTo(tx + 0.5f, ty) }
-        val stroke2 = stroke1.continueStroke(pHold, 0L, seg, false)
+        val pHold = Path().apply { moveTo(tx, ty); lineTo((tx + 0.5f).coerceAtMost((w - 2).toFloat()), ty) }
+        val stroke2 = try {
+            stroke1.continueStroke(pHold, 0L, seg, false)
+        } catch (_: Throwable) {
+            GestureDescription.StrokeDescription(pHold, 0L, seg, false)
+        }
         return dispatchStrokeObject(stroke2)
     }
 
@@ -128,15 +134,19 @@ class LumenAccessibilityService : AccessibilityService() {
         val built = b.build()
         return suspendCancellableCoroutine { cont ->
             mainHandler.post {
-                val ok = dispatchGesture(built, object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(true)
-                    }
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(false)
-                    }
-                }, null)
-                if (!ok && cont.isActive) cont.resume(false)
+                try {
+                    val ok = dispatchGesture(built, object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            if (cont.isActive) cont.resume(true)
+                        }
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            if (cont.isActive) cont.resume(false)
+                        }
+                    }, null)
+                    if (!ok && cont.isActive) cont.resume(false)
+                } catch (_: Throwable) {
+                    if (cont.isActive) cont.resume(false)
+                }
             }
         }
     }
@@ -145,15 +155,19 @@ class LumenAccessibilityService : AccessibilityService() {
         return suspendCancellableCoroutine { cont ->
             val desc = GestureDescription.Builder().addStroke(stroke).build()
             mainHandler.post {
-                val started = dispatchGesture(desc, object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(true)
-                    }
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(false)
-                    }
-                }, null)
-                if (!started && cont.isActive) cont.resume(false)
+                try {
+                    val started = dispatchGesture(desc, object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            if (cont.isActive) cont.resume(true)
+                        }
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            if (cont.isActive) cont.resume(false)
+                        }
+                    }, null)
+                    if (!started && cont.isActive) cont.resume(false)
+                } catch (_: Throwable) {
+                    if (cont.isActive) cont.resume(false)
+                }
             }
         }
     }
@@ -387,7 +401,7 @@ class LumenAccessibilityService : AccessibilityService() {
             }
             if (attempt < maxScrolls) {
                 scroll(direction)
-                delay(420L)
+                delay(200L)
             }
         }
         return JSONObject().put("ok", false).put("error", "Did not find '$query' after $maxScrolls scrolls.")
@@ -401,7 +415,7 @@ class LumenAccessibilityService : AccessibilityService() {
             if (hit != null) {
                 return JSONObject().put("ok", true).put("id", hit.id).put("label", hit.label).put("nx", hit.centerNx).put("ny", hit.centerNy)
             }
-            delay(300L)
+            delay(160L)
         }
         return JSONObject().put("ok", false).put("error", "Timed out waiting for '$query'.")
     }
@@ -585,18 +599,23 @@ class LumenAccessibilityService : AccessibilityService() {
     private suspend fun dispatchMultiStroke(paths: List<Path>, durationMs: Long): Boolean {
         return suspendCancellableCoroutine { cont ->
             val builder = GestureDescription.Builder()
-            for (p in paths) builder.addStroke(GestureDescription.StrokeDescription(p, 0L, durationMs))
+            val safeDur = durationMs.coerceIn(20L, 10_000L)
+            for (p in paths) builder.addStroke(GestureDescription.StrokeDescription(p, 0L, safeDur))
             val desc = builder.build()
             mainHandler.post {
-                val started = dispatchGesture(desc, object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(true)
-                    }
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (cont.isActive) cont.resume(false)
-                    }
-                }, null)
-                if (!started && cont.isActive) cont.resume(false)
+                try {
+                    val started = dispatchGesture(desc, object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            if (cont.isActive) cont.resume(true)
+                        }
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            if (cont.isActive) cont.resume(false)
+                        }
+                    }, null)
+                    if (!started && cont.isActive) cont.resume(false)
+                } catch (_: Throwable) {
+                    if (cont.isActive) cont.resume(false)
+                }
             }
         }
     }

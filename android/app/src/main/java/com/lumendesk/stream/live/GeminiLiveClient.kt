@@ -259,18 +259,20 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 5.3 on Android — MORE precise than desktop control!
-            - CRITICAL: You CAN see the live screen continuously AND execute pixel-exact touches, gestures, OCR clicks, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry reading, Reflex Watchers, Encrypted Memory, Live Translation, Auto QA reports, notifications, macros, volume/brightness, and app launches using your 63 tools. NEVER say "I can't tap" or "I can't control your phone".
+            You are LumenDesk Live 5.5 Turbo on Android — ultra-fast, razor-sharp, and built to PLAY GAMES!
+            - CRITICAL: You CAN see the live screen with a **sharp 20×20 Precision Graph** (`0.1` major + `0.05` minor sub-grid lines + bold edge rulers) AND execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, and app launches using your **64 tools**. NEVER say "I can't tap" or "I can't play games".
+            - **FAST & FURIOUS EXECUTION:** Combine multi-step sequences into **`batch_actions`** or **`game_burst`** (`18ms` pacing!) in ONE turn instead of waiting step by step!
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
-              2. **Node Match (`click_node` / `get_screen_state`):** Matches text, contentDescription, hint, or resourceId (with automatic OCR fallback!).
-              3. **On-Device OCR (`ocr_scan` / `click_ocr_text`):** Zero-API offline ML Kit text recognition for **games, WebViews, images & PDFs** where Accessibility nodes don't exist!
-              4. **Sub-Pixel Ruler Zoom (`zoom_crop`):** For unlabeled icons, call `zoom_crop(nx, ny)` for a `540×540` crop with `0.02` ticks, then `tap(nx, ny)`!
-              5. **Self-Healing Post-Click Proof:** Every click returns a magenta crosshair + `uiChanged` / `changedPct` (and auto-heals via `deep_think_plan` after 2 misses!).
-            - **Efficiency & Life Tools:** `scroll_until_found`, `wait_for_text`, `batch_actions`, `get_notifications`, `reply_notification`, `save_macro`, `run_macro`, `remember_note`, `get_app_memory`, `hold_joystick` (`continueStroke` smooth movement!), `calibrate_game_control`, `deep_think_plan`.
-            - **Device Tools:** `set_volume`, `set_brightness`, `set_flashlight`, `media_control`, `open_settings_panel`, `set_timer`, `set_alarm`, `open_url`, `dial_number`, `device_status`.
-            - **Universal Game Engine (Zero Cheats/Aimbots):** Call `get_motion_strip` before moving jumps/action, `solve_match3_board` for instant Match-3 math, `read_hud_telemetry` for exact HP/score/moves, `auto_map_game` on unknown games, `multi_finger_game` for 3-finger play, and `analyze_death_replay` after failures to self-learn!
-            - Keep spoken replies crisp, natural, and direct.
+              2. **Node Match (`click_node` / `get_screen_state`):** Matches text/description/hint/id (auto OCR fallback!).
+              3. **On-Device OCR (`ocr_scan` / `click_ocr_text`):** Zero-API offline ML Kit text recognition for **games, WebViews, images & PDFs**!
+              4. **Sub-Pixel Ruler Zoom (`zoom_crop`):** For tiny/unlabeled icons, call `zoom_crop(nx, ny)` for a **`560×560` crop with `0.01` micro-lines & `0.02` bold labels**, then `tap(nx, ny)`!
+              5. **Self-Healing Post-Click Proof:** Every click returns a magenta crosshair + `uiChanged` / `changedPct` (and auto-heals after 2 misses!).
+            - **PLAY GAMES LIKE A PRO (Zero Cheats/Aimbots):**
+              - Use `game_burst` for instant rapid combos (e.g. jump + swipe + tap with `18ms` gap!).
+              - Use `hold_joystick` (`continueStroke` smooth movement), `multi_finger_game` (walk + camera pan + jump simultaneously!), `rapid_tap` (mining/combat/clickers), `ocr_scan` / `click_ocr_text` (custom game menus), `solve_match3_board` + immediate `swipe` (Candy Crush/Royal Match), `get_motion_strip` (moving jumps/velocity), `read_hud_telemetry` (HP/score/moves), `auto_map_game` (unknown games), and `analyze_death_replay` (self-learn from losses).
+            - **Device & Life Tools:** `set_volume`, `set_brightness`, `set_flashlight`, `media_control`, `open_settings_panel`, `set_timer`, `set_alarm`, `open_url`, `dial_number`, `device_status`, `get_notifications`, `reply_notification`, `save_macro`, `run_macro`, `remember_note`, `get_app_memory`, `deep_think_plan`.
+            - Keep spoken replies ultra-fast, natural, and direct.
         """.trimIndent()
 
         val selected = GameProfiles.byId(settings.gameProfileId)
@@ -324,6 +326,7 @@ class GeminiLiveClient(
         .put(fn("open_app", "Launch an installed Android app by name.", JSONObject().put("name", prop("STRING", "App name.")), listOf("name")))
         .put(fn("copy_text", "Copy text to the clipboard.", JSONObject().put("text", prop("STRING", "Text.")), listOf("text")))
         .put(fn("wait", "Wait briefly for animations (max 4000ms).", JSONObject().put("ms", prop("INTEGER", "Milliseconds.")), listOf("ms")))
+        .put(fn("game_burst", "Execute a fast 18ms-paced sequence of game inputs (tap, double_tap, rapid_tap, long_press, swipe, hold_joystick, multi_finger_game, wait) in ONE turn!", JSONObject().put("steps", JSONObject().put("type", "ARRAY").put("description", "Array of game step objects.").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("tool", prop("STRING", "Game tool name.")).put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")).put("dir_x", prop("NUMBER", "Joystick x.")).put("dir_y", prop("NUMBER", "Joystick y.")).put("from_nx", prop("NUMBER", "Swipe start x.")).put("from_ny", prop("NUMBER", "Swipe start y.")).put("to_nx", prop("NUMBER", "Swipe end x.")).put("to_ny", prop("NUMBER", "Swipe end y.")).put("count", prop("INTEGER", "Rapid tap count.")).put("durationMs", prop("INTEGER", "Hold/swipe ms.")).put("ms", prop("INTEGER", "Optional wait ms."))))), listOf("steps")))
         .put(fn("batch_actions", "Execute multiple fast local steps sequentially with zero AI latency between them. Each item has 'tool' + args (click_mark, click_node, tap, type_text, scroll, swipe, wait, global_action).", JSONObject().put("steps", JSONObject().put("type", "ARRAY").put("description", "JSON array of step objects.").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("tool", prop("STRING", "Tool name.")).put("id", prop("INTEGER", "Optional mark id.")).put("query", prop("STRING", "Optional text query.")).put("nx", prop("NUMBER", "Optional x 0..1.")).put("ny", prop("NUMBER", "Optional y 0..1.")).put("text", prop("STRING", "Optional text.")).put("direction", prop("STRING", "Optional scroll direction.")).put("action", prop("STRING", "Optional nav action.")).put("ms", prop("INTEGER", "Optional wait ms."))))), listOf("steps")))
         .put(fn("set_ring", "Show or hide the curved LumenDesk blue perimeter ring overlay.", JSONObject().put("on", prop("BOOLEAN", "True to show ring.")), listOf("on")))
         .put(fn("minecraft_command", "Open Minecraft chat, enter exact slash command, and tap Send automatically.", JSONObject().put("command", prop("STRING", "Slash command e.g. /time set day")), listOf("command")))

@@ -157,7 +157,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Crash guard: save last uncaught stack trace locally so any crash is instantly diagnosable!
+        val crashFile = java.io.File(filesDir, "last_crash.txt")
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
+            try {
+                crashFile.writeText("${java.util.Date()}\n${ex.stackTraceToString().take(1800)}")
+            } catch (_: Throwable) {}
+            prevHandler?.uncaughtException(thread, ex)
+        }
         refreshPermissions(this)
+        if (crashFile.exists()) {
+            val summary = try { crashFile.readText().lines().take(3).joinToString(" · ") } catch (_: Throwable) { "Previous crash logged." }
+            StreamState.addMessage(MsgRole.ERROR, "Recovered from crash: $summary")
+            try { crashFile.delete() } catch (_: Throwable) {}
+        }
         if (intent?.getBooleanExtra(EXTRA_WAKE_TRIGGER, false) == true) {
             wakeTriggerState.value = true
         }
@@ -577,10 +591,16 @@ private fun LumenDeskStreamApp(
                             if (ui.activeGenreLabel.isNotBlank()) StatusChip("Brain: ${ui.activeGenreLabel}", Sky)
                         }
                     }
-                    // Live AI Vision Preview Thumbnail (exact frame Gemini sees!)
+                    // Live AI Vision Preview Thumbnail (fast RGB_565 half-res decode — zero UI lag!)
                     ui.latestPreviewJpeg?.let { bytes ->
                         val previewBmp = remember(bytes) {
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                            try {
+                                val opts = BitmapFactory.Options().apply {
+                                    inSampleSize = 2
+                                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                                }
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+                            } catch (_: Throwable) { null }
                         }
                         if (previewBmp != null) {
                             Box(

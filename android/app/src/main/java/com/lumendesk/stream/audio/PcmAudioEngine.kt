@@ -156,6 +156,7 @@ class PcmAudioEngine(
     @Volatile var assistantVolume: Float = 1.25f
     @Volatile var loudnessBoost: Boolean = true
     private val echoGate = AdaptiveEchoGate()
+    private val audioLock = Any()
     private var previousAudioMode: Int? = null
     private var commModeApplied = false
 
@@ -183,9 +184,9 @@ class PcmAudioEngine(
         } catch (_: Throwable) {}
     }
 
-    private fun activateCommunicationRoutingIfNeeded() {
-        if (!hardwareAecMode || commModeApplied) return
-        val am = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+    private fun activateCommunicationRoutingIfNeeded() = synchronized(audioLock) {
+        if (!hardwareAecMode || commModeApplied) return@synchronized
+        val am = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@synchronized
         try {
             previousAudioMode = am.mode
             am.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -210,12 +211,14 @@ class PcmAudioEngine(
                 }
             }
             commModeApplied = true
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+            commModeApplied = false
+        }
     }
 
-    private fun restoreAudioRouting() {
-        if (!commModeApplied) return
-        val am = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+    private fun restoreAudioRouting() = synchronized(audioLock) {
+        if (!commModeApplied) return@synchronized
+        val am = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@synchronized
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 am.clearCommunicationDevice()
@@ -251,15 +254,18 @@ class PcmAudioEngine(
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(3200)
 
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf * 2
-        )
+        val recorder = try {
+            val primarySource = if (hardwareAecMode) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
+            val r = AudioRecord(primarySource, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2)
+            if (r.state == AudioRecord.STATE_INITIALIZED) r else {
+                r.release()
+                AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2)
+            }
+        } catch (_: Throwable) {
+            return
+        }
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
+            try { recorder.release() } catch (_: Throwable) {}
             return
         }
         try {
@@ -270,7 +276,14 @@ class PcmAudioEngine(
 
         audioRecord = recorder
         recording = true
-        recorder.startRecording()
+        try {
+            recorder.startRecording()
+        } catch (_: Throwable) {
+            recording = false
+            try { recorder.release() } catch (_: Throwable) {}
+            audioRecord = null
+            return
+        }
 
         val chunkBytes = 3200
         recordThread = thread(name = "lumendesk-mic") {
@@ -326,29 +339,47 @@ class PcmAudioEngine(
         ).coerceAtLeast(4800)
 
         // USAGE_VOICE_COMMUNICATION routes through the phone's hardware AEC DSP chip (with loudspeaker routing!);
-        // toggling Hardware AEC OFF falls back to USAGE_MEDIA for raw maximum loudness.
-        val usage = if (hardwareAecMode) {
-            AudioAttributes.USAGE_VOICE_COMMUNICATION
-        } else {
-            AudioAttributes.USAGE_MEDIA
+        // automatically falls back to USAGE_MEDIA if an OEM ROM rejects voice-communication AudioTrack!
+        val primaryUsage = if (hardwareAecMode) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+        val track = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(primaryUsage)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(minBuf * 4)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        } catch (_: Throwable) {
+            try {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(sampleRate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(minBuf * 4)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+            } catch (_: Throwable) { return }
         }
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(usage)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(sampleRate)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(minBuf * 4)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
 
         track.setVolume(1.0f)
         try {
@@ -358,7 +389,12 @@ class PcmAudioEngine(
             enhancer = le
         } catch (_: Throwable) {}
 
-        track.play()
+        try {
+            track.play()
+        } catch (_: Throwable) {
+            try { track.release() } catch (_: Throwable) {}
+            return
+        }
         audioTrack = track
     }
 

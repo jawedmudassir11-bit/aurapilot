@@ -72,9 +72,14 @@ class WakeWordService : Service() {
             private set
 
         fun start(context: Context) {
-            val i = Intent(context, WakeWordService::class.java).apply { action = ACTION_START }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
-            else context.startService(i)
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                return
+            }
+            try {
+                val i = Intent(context, WakeWordService::class.java).apply { action = ACTION_START }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
+                else context.startService(i)
+            } catch (_: Throwable) {}
         }
 
         fun stop(context: Context) {
@@ -139,10 +144,18 @@ class WakeWordService : Service() {
                 pausedForStream = false
                 consecutiveErrors = 0
                 val notif = buildNotification()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-                } else {
-                    startForeground(NOTIF_ID, notif)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                    } else {
+                        startForeground(NOTIF_ID, notif)
+                    }
+                } catch (t: Throwable) {
+                    active = false
+                    isRunning = false
+                    StreamState.addMessage(MsgRole.ERROR, "Wake service blocked by OS: ${t.message}")
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
                 if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                     StreamState.addMessage(MsgRole.ERROR, "Wake word unavailable: install/enable Google Speech Services on this device.")
@@ -245,9 +258,11 @@ class WakeWordService : Service() {
             return true
         }
 
-        // 2) Full wake-up! Beep + bring LumenDesk Stream right up!
+        // 2) Full wake-up! Beep (safely released!) + bring LumenDesk Stream right up!
         try {
-            ToneGenerator(AudioManager.STREAM_MUSIC, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 160)
+            val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 160)
+            handler.postDelayed({ try { tg.release() } catch (_: Throwable) {} }, 260L)
         } catch (_: Throwable) {}
 
         pausedForStream = true

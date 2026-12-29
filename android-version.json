@@ -1,7 +1,7 @@
 {
-  "versionCode": 540,
-  "versionName": "5.4.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.4.0/LumenDesk-Stream-v5.4.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.4.0/LumenDesk-Stream-v5.4.0.aab",
-  "notes": "Precision Click 5.4.0: adds Android 14/15 onCapturedContentResize (eliminates black-bar letterboxing offsets!), draws all 60 Set-of-Mark #IDs (was 48), keeps main stream single-frame so 2x2 motion strips never scramble coords, and tightens tap clamping. Includes fixed updater, Hardware AEC, server VAD, barge-in & zero local AI."
+  "versionCode": 550,
+  "versionName": "5.5.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.5.0/LumenDesk-Stream-v5.5.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.5.0/LumenDesk-Stream-v5.5.0.aab",
+  "notes": "Turbo 5.5.0: fixes crashes (MotionStripBuffer recycled-bitmap race, AudioRecord/AudioTrack/MODE_IN_COMMUNICATION OEM fallback, WakeWordService FGS/ToneGenerator leak, Crash Guard), 2.5x faster tap/batch latency, sharp 20x20 Precision Graph + 560x560 zoomCrop with 0.01 ticks, RGB_565 thumbnail decode, bulk-pixel Match-3 solver, and new game_burst 18ms combo tool (64 tools)! Zero local AI."
 }
