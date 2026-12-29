@@ -381,6 +381,8 @@ class WakeWordService : Service() {
                 if (res.optBoolean("ok")) r.speakReply else res.optString("error", "Could not open maps.")
             }
             "read_messages" -> LumenNotificationService.latestSpeakableSummary()
+            "sos_location" -> deviceControl.sosLocationDraft().optString("note", "Opened SOS draft.")
+            "drive_summary" -> deviceControl.driveSummary().optString("summary", "Checking drive status.")
             "flashlight" -> { deviceControl.setFlashlight(r.argInt == 1); r.speakReply }
             "volume" -> { deviceControl.setVolume(r.argStr, r.argInt, r.deltaInt); r.speakReply }
             "brightness" -> {

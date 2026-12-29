@@ -59,37 +59,37 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.6.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.6.0.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v6.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v6.0.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.6.0.apk
-          jarsigner -verify -certs LumenDesk-Stream-v5.6.0.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v5.6.0.apk LumenDesk-Stream-v5.6.0.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v6.0.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v6.0.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v6.0.0.apk LumenDesk-Stream-v6.0.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v5.6.0
+          name: LumenDesk-Stream-Android-v6.0.0
           path: |
-            android/LumenDesk-Stream-v5.6.0.apk
-            android/LumenDesk-Stream-v5.6.0.aab
+            android/LumenDesk-Stream-v6.0.0.apk
+            android/LumenDesk-Stream-v6.0.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v5.6.0
-          name: "LumenDesk Stream Android v5.6.0 (Hands-Free Driving Mode + Digital Assistant + 69 Tools)"
+          tag_name: android-v6.0.0
+          name: "LumenDesk Stream Android v6.0.0 (Car BT Auto-Prompt + SOS Draft + Diagnostics + 72 Tools)"
           body: |
-            In-place update over `4.3.0–5.5.0` — **both `.apk` and `.aab` signed with the same persistent cert!**
-            - **Hands-Free Driving Mode (Voice-Only, Zero Screen-Capture Heat):** Full-screen high-contrast Liquid Glass HUD (`FLAG_KEEP_SCREEN_ON`) with huge **ANSWER / END CALL / SPEAKER / MAPS / MUTE / EXIT** buttons and strict 1-sentence safety voice rules (no distracting screen requests or games!).
-            - **Calls, Navigation & Alerts (`64 → 69` tools):** Added `answer_call`, `end_call`, `set_speakerphone`, `navigate_to` (Google Maps turn-by-turn), `set_driving_mode`, plus offline Hindi/Hinglish driving reflexes (`call uthao`, `call kato`, `rasta ...`, `read messages`) and opt-in incoming call/message voice alerts in Driving Mode!
-            - **Upgraded "Hey Lumen" & Zero-Mic-Dot Triggers:** Added Android **Default Digital Assistant (`ACTION_ASSIST` / `VOICE_COMMAND`)**, **`Lumen Drive` Quick Settings Tile**, and **`lumendesk://mode/driving`** NFC/Bluetooth trigger (zero idle green mic dot!), plus strict 2-word `"Hey Lumen"` mode, `PARTIAL_WAKE_LOCK`, and 1-tap Unrestricted Battery helper. (Zero local AI.)
+            In-place update over `4.3.0–5.6.0` — **both `.apk` and `.aab` signed with the same persistent cert!**
+            - **Driving Mode 6.0 Upgrades:** Added **Car Bluetooth Auto-Prompt** (`CarBluetoothReceiver` — heads-up Driving Mode tap when car stereo connects), **Emergency SOS Location Draft** (`sos_location` — opens SMS draft with Google Maps GPS pin, NEVER sends without confirmation!), and **1-Sentence Drive Summary** (`drive_summary` — battery, volume, BT audio, notifications).
+            - **Health Diagnostics & Playbook Gallery Importer:** Added `get_device_health` tool + **Run Diagnostics** and **Import Playbooks** buttons inside Settings (pulls straight from `playbooks/gallery.json` on GitHub Pages!).
+            - **Includes all 5.6.0 Driving & Assistant features** (`72` tools total, zero local AI!): Voice-Only Driving HUD, `TelecomManager` call controls, Maps `navigate_to`, Digital Assistant (`ACTION_ASSIST`), `Lumen Drive` Quick Tile, NFC deep link, strict 2-word `"Hey Lumen"`, 20×20 graph & `game_burst`.
           files: |
-            android/LumenDesk-Stream-v5.6.0.apk
-            android/LumenDesk-Stream-v5.6.0.aab
+            android/LumenDesk-Stream-v6.0.0.apk
+            android/LumenDesk-Stream-v6.0.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

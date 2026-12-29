@@ -250,7 +250,7 @@ document.getElementById("copyMcpBtn").onclick = async (e) => {
 (() => {
   const verEl = document.getElementById("extVer");
   if (verEl && chrome.runtime?.getManifest) {
-    verEl.textContent = chrome.runtime.getManifest().version || "5.5.0";
+    verEl.textContent = chrome.runtime.getManifest().version || "6.0.0";
   }
   const cmds = {
     copyMacTokBtn: {
@@ -286,6 +286,29 @@ document.getElementById("copyMcpBtn").onclick = async (e) => {
     };
   }
 })();
+document.getElementById("testConnBtn").onclick = async () => {
+  const out = document.getElementById("diagOut");
+  out.textContent = "Testing ports 47921–47926, auth, CORS & display capture…";
+  const t0 = performance.now();
+  const h = await send({ type: "HEALTH" });
+  const ms = Math.round(performance.now() - t0);
+  if (!h.ok || !h.health?.ok) {
+    out.textContent = `✗ Offline (${ms}ms): launch LumenDesk Mac/Windows app first.`;
+    return;
+  }
+  if (!h.status?.ok) {
+    out.textContent = `⚠ Reachable on :${h.port} (${h.health.platform || "desktop"} v${h.health.version}), auth failed — click Copy Token in Studio & re-Save.`;
+    return;
+  }
+  const d = await send({ type: "EXECUTE", command: { tool: "diagnostics" } });
+  if (d.ok && d.result?.ok) {
+    const r = d.result;
+    out.textContent = `✓ v${r.version} · :${r.port} · ${r.displayCount} display(s) · ${r.captureBackend} · ${r.gridMode || "20x20"} · ${ms}ms`;
+  } else {
+    out.textContent = `✓ Connected v${h.status.version} on :${h.port} · ${h.status.displays?.length || 1} display(s) · ${ms}ms`;
+  }
+};
+
 document.getElementById("openHudBtn").onclick = () => {
   if (!currentCfg?.token) return;
   chrome.tabs.create({ url: `http://127.0.0.1:${currentCfg.port || 47921}/live?token=${encodeURIComponent(currentCfg.token)}` });

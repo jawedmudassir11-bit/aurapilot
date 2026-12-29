@@ -5,6 +5,7 @@ import com.lumendesk.stream.data.KeyHealth
 import com.lumendesk.stream.audio.AdaptiveEchoGate
 import com.lumendesk.stream.audio.EchoGuard
 import com.lumendesk.stream.automation.DemoAndQaEngine
+import com.lumendesk.stream.driving.CarBluetoothMatcher
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.Match3Solver
 import com.lumendesk.stream.gaming.ReflexWatcherEngine
@@ -208,6 +209,16 @@ class CoreTests {
         assertEquals("navigate", nav?.action)
         assertEquals("mumbai airport", nav?.argStr)
         assertEquals("read_messages", OfflineReflexEngine.parse("read messages")?.action)
+        assertEquals("sos_location", OfflineReflexEngine.parse("SOS emergency")?.action)
+        assertEquals("drive_summary", OfflineReflexEngine.parse("drive summary")?.action)
+    }
+
+    @Test
+    fun carBluetoothMatcherDetectsCarsAndCustomNames() {
+        assertTrue(CarBluetoothMatcher.matches("Honda Audio"))
+        assertTrue(CarBluetoothMatcher.matches("MyCar BT-Audio"))
+        assertTrue(CarBluetoothMatcher.matches("Nexon EV", "nexon,xuv"))
+        assertFalse(CarBluetoothMatcher.matches("Living Room Speaker"))
     }
 
     @Test

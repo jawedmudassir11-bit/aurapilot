@@ -3,10 +3,10 @@
   "versionName": "5.4.0",
   "macVersionCode": 540,
   "macVersionName": "5.4.0",
-  "winVersionCode": 550,
-  "winVersionName": "5.5.0",
+  "winVersionCode": 600,
+  "winVersionName": "6.0.0",
   "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0-Portable.zip",
-  "notes": "Windows 5.5.0 fixes Chrome Extension connection completely! Adds CORS OPTIONS preflight + Private Network Access headers, BOM/Bearer token cleanup, 1-click Copy Extension Token button in Studio, missing /api/studio /api/app_action /api/game/* routes, and auto-port scan (47921-47926) in Chrome Bridge v5.5. (macOS stays cleanly on 5.4.0 — zero fake update loop!)"
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.0.0/LumenDesk-Windows-v6.0.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.0.0/LumenDesk-Windows-v6.0.0-Portable.zip",
+  "notes": "Windows 6.0.0: 20x20 Precision Graph + 560x560 zoom-crop (0.01/0.02 ticks), POST /api/game/burst (18ms combos), GET /api/diagnostics, persistent JSON macros (/api/macros), and 1-click Rotate Token in Studio! (macOS stays cleanly on 5.4.0 — zero fake update loop.)"
 }

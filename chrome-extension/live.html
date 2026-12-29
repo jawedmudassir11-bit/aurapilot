@@ -74,8 +74,11 @@
     <!-- Calm minimal right conversation rail -->
     <aside class="chat-col">
       <div class="chat-head">
-        <span>Conversation</span>
-        <button id="clearBtn" class="ghost xs">Clear</button>
+        <span>Conversation · Alt+Space Mic</span>
+        <div class="row" style="gap:4px">
+          <button id="exportBtn" class="ghost xs" title="Export transcript as JSON">Export</button>
+          <button id="clearBtn" class="ghost xs">Clear</button>
+        </div>
       </div>
       <div id="transcript" class="transcript">
         <div class="msg sys">
@@ -100,13 +103,14 @@
 
     <div class="field">
       <div class="field-label">
-        <span>Google AI Studio API Key</span>
+        <span>Google AI Studio API Key Pool (1 or many)</span>
         <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get key ↗</a>
       </div>
       <div class="row">
-        <input id="apiKeyInput" type="password" placeholder="Stored locally on this device only" autocomplete="off" />
+        <input id="apiKeyInput" type="password" placeholder="Paste 1 or comma/newline-separated keys" autocomplete="off" />
         <button id="toggleKeyBtn" class="ghost xs" type="button">Show</button>
       </div>
+      <div class="hint" id="keyPoolInfo">Auto-failover rotates to next healthy key on quota/429 errors.</div>
       <label class="check-row"><input id="rememberKeyChk" type="checkbox" checked /> Remember locally</label>
     </div>
 
@@ -165,7 +169,7 @@
     <div class="field">
       <span class="field-label">Zero-API Quick Share</span>
       <div class="row">
-        <button id="copyGridFrameBtn" class="ghost" type="button" style="flex:1">Copy 10×10 Grid</button>
+        <button id="copyGridFrameBtn" class="ghost" type="button" style="flex:1">Copy 20×20 Grid</button>
         <a href="https://aistudio.google.com/live" target="_blank" rel="noopener" class="ghost" style="flex:1;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;font-size:12px;">AI Studio Share ↗</a>
       </div>
       <div id="shareHint" class="hint">Free chats don't allow raw WebSocket video — paste a precision grid frame or use AI Studio Live Share.</div>

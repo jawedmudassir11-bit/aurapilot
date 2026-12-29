@@ -44,7 +44,9 @@ data class StreamSettings(
     val customPrivacyKeywords: String = "",
     val drivingAnnounceNotifs: Boolean = true,
     val drivingPauseVideo: Boolean = true,
-    val strictTwoWordWake: Boolean = false
+    val strictTwoWordWake: Boolean = false,
+    val carBtAutoPrompt: Boolean = true,
+    val carBtKeywords: String = ""
 )
 
 class SettingsStore(context: Context) {
@@ -107,7 +109,9 @@ class SettingsStore(context: Context) {
             customPrivacyKeywords = prefs.getString("custom_privacy_kw", "").orEmpty(),
             drivingAnnounceNotifs = prefs.getBoolean("driving_announce_notifs", true),
             drivingPauseVideo = prefs.getBoolean("driving_pause_video", true),
-            strictTwoWordWake = prefs.getBoolean("strict_two_word_wake", false)
+            strictTwoWordWake = prefs.getBoolean("strict_two_word_wake", false),
+            carBtAutoPrompt = prefs.getBoolean("car_bt_auto_prompt", true),
+            carBtKeywords = prefs.getString("car_bt_keywords", "").orEmpty()
         )
     }
 
@@ -159,6 +163,8 @@ class SettingsStore(context: Context) {
             .putBoolean("driving_announce_notifs", s.drivingAnnounceNotifs)
             .putBoolean("driving_pause_video", s.drivingPauseVideo)
             .putBoolean("strict_two_word_wake", s.strictTwoWordWake)
+            .putBoolean("car_bt_auto_prompt", s.carBtAutoPrompt)
+            .putString("car_bt_keywords", s.carBtKeywords)
             .apply()
     }
 }

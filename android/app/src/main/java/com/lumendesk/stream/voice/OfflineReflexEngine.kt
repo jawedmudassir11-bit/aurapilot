@@ -27,6 +27,10 @@ object OfflineReflexEngine {
         return when {
             text.contains("driving mode off") || text.contains("drive mode off") || text.contains("exit driving") || text.contains("stop driving") || text.contains("driving band") ->
                 ReflexIntent("driving_off", speakReply = "Exiting driving mode.")
+            text.contains("sos") || text.contains("emergency") || text.contains("send my location") || text.contains("location bhejo") ->
+                ReflexIntent("sos_location", speakReply = "Opening emergency location draft.")
+            text.contains("drive summary") || text.contains("car status") || text.contains("drive status") ->
+                ReflexIntent("drive_summary", speakReply = "Checking drive summary.")
             text.contains("driving mode") || text.contains("drive mode") || text.contains("start driving") || text.contains("car mode") || text.contains("driving chalu") ->
                 ReflexIntent("driving_on", speakReply = "Starting hands-free driving mode.")
             text.contains("answer call") || text.contains("pick up call") || text.contains("pick up the call") || text.contains("accept call") || text.contains("receive call") || text.contains("call uthao") || text.contains("phone uthao") ->

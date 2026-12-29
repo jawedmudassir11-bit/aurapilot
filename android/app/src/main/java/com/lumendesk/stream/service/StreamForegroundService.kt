@@ -311,7 +311,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 5.6 — tap Stop to end")
+        val notif = buildNotification("LumenDesk 6.0 — tap Stop to end")
         val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -481,7 +481,7 @@ class StreamForegroundService : Service() {
                     it.copy(
                         phase = ConnectionPhase.LIVE,
                         activeKeyLabel = curLabel,
-                        statusText = if (drivingActive) "DRIVING · Voice-Only · Key $curLabel" else "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 69 tools",
+                        statusText = if (drivingActive) "DRIVING · Voice-Only · Key $curLabel" else "LIVE · ${currentSettings.captureProfile} · Key $curLabel · 72 tools",
                         framesSent = 0,
                         isMuted = false
                     )
@@ -491,7 +491,7 @@ class StreamForegroundService : Service() {
                     when {
                         drivingActive -> "Driving Mode live — eyes on the road! Ask to answer/end calls, navigate, read messages, or control music."
                         currentSettings.minecraftPro -> "Live (${currentSettings.captureProfile}) — Minecraft Pro + Volume/Brightness + ${currentSettings.plannerModel} ready!"
-                        else -> "Live (${currentSettings.captureProfile}) — 69 tools, Driving Mode, Pixel-Perfect SoM & Loud Audio ready!"
+                        else -> "Live (${currentSettings.captureProfile}) — 72 tools, Driving Mode 6.0, Car BT, SOS, Pixel-Perfect SoM & Loud Audio ready!"
                     }
                 )
                 if (currentSettings.modality == "AUDIO" || drivingActive) {
@@ -1023,6 +1023,9 @@ class StreamForegroundService : Service() {
                 }
                 JSONObject().put("ok", true).put("drivingMode", on)
             }
+            "sos_location" -> deviceControl.sosLocationDraft(args.optString("recipient"))
+            "drive_summary" -> deviceControl.driveSummary()
+            "get_device_health" -> deviceControl.deviceHealthReport()
             "device_status" -> deviceControl.deviceStatus()
             "stop_stream" -> { shutdownStream("Stopped by AI request."); JSONObject().put("ok", true) }
             "deep_think_plan" -> runPlanner(args.optString("goal", "Analyze screen and give exact next clicks."))
@@ -1352,7 +1355,7 @@ class StreamForegroundService : Service() {
         val intPi = PendingIntent.getService(this, 2, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_INTERRUPT }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle(if (drivingActive) "LumenDesk Driving Mode" else "LumenDesk Stream 5.6")
+            .setContentTitle(if (drivingActive) "LumenDesk 6.0 Driving Mode" else "LumenDesk Stream 6.0")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

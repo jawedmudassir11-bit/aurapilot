@@ -1034,6 +1034,37 @@ private fun LumenDeskStreamApp(
                 CheckLine("Driving: Pause screen frames (cool voice-only)", settings.drivingPauseVideo) {
                     saveSettings(settings.copy(drivingPauseVideo = it))
                 }
+                CheckLine("Driving: Auto-prompt on Car Bluetooth connect", settings.carBtAutoPrompt) {
+                    saveSettings(settings.copy(carBtAutoPrompt = it))
+                    if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        runtimePermLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+                    }
+                }
+                if (settings.carBtAutoPrompt) {
+                    OutlinedTextField(
+                        value = settings.carBtKeywords,
+                        onValueChange = { saveSettings(settings.copy(carBtKeywords = it)) },
+                        singleLine = true,
+                        label = { Text("Custom car Bluetooth names (comma-sep)") },
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = textFieldColors()
+                    )
+                }
+                var diagMsg by remember { mutableStateOf("") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val h = com.lumendesk.stream.device.DeviceControlEngine(ctx).deviceHealthReport()
+                        diagMsg = "SDK ${h.optInt("sdkInt")} · A11y=${h.optBoolean("accessibility")} · Overlay=${h.optBoolean("overlay")} · Calls=${h.optBoolean("calls")} · BatteryUnrest=${h.optBoolean("unrestrictedBattery")} · BT=${h.optString("bluetoothDevice").ifBlank { "none" }} · ${h.optString("resolution")}"
+                    }) { Text("Run Diagnostics", color = Cyan, fontSize = 11.5.sp) }
+                    TextButton(onClick = {
+                        diagMsg = "Importing playbooks…"
+                        scope.launch {
+                            diagMsg = importCommunityPlaybooks(ctx)
+                        }
+                    }) { Text("Import Playbooks", color = Sky, fontSize = 11.5.sp) }
+                }
+                if (diagMsg.isNotBlank()) {
+                    Text(diagMsg, color = Sky, fontSize = 10.5.sp)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         try {
@@ -1162,6 +1193,35 @@ private fun StatusChip(text: String, color: Color) {
             .border(0.8.dp, color.copy(alpha = 0.45f), RoundedCornerShape(99.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     )
+}
+
+/** Imports community game playbook notes straight from GitHub Pages gallery.json into local memory. */
+private suspend fun importCommunityPlaybooks(context: Context): String = withContext(Dispatchers.IO) {
+    try {
+        val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+        val req = Request.Builder().url("https://jawedmudassir11-bit.github.io/aurapilot/playbooks/gallery.json?t=${System.currentTimeMillis()}").build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@withContext "Playbook fetch failed (HTTP ${resp.code})."
+            val root = org.json.JSONObject(resp.body?.string().orEmpty())
+            val packs = root.optJSONArray("packs") ?: return@withContext "No packs found in gallery.json."
+            val mem = com.lumendesk.stream.data.MacroAndMemoryStore(context)
+            var count = 0
+            for (i in 0 until packs.length()) {
+                val p = packs.optJSONObject(i) ?: continue
+                val gameId = p.optString("gameId")
+                val notes = p.optJSONArray("notes")
+                if (gameId.isNotBlank() && notes != null) {
+                    for (j in 0 until notes.length()) {
+                        mem.rememberNote(gameId, notes.optString(j))
+                    }
+                    count++
+                }
+            }
+            "Imported $count community playbook packs into local memory!"
+        }
+    } catch (e: Throwable) {
+        "Playbook import failed: ${e.message ?: "network error"}"
+    }
 }
 
 /** 1-Tap parallel API Key Pool latency tester against lightweight /v1beta/models endpoint. */

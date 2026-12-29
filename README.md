@@ -11,12 +11,12 @@ Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS
 ## Downloads
 | Platform | File | Notes |
 |---|---|---|
-| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v5.5.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0-Portable.zip) | Unzip & run — **CORS/PNA extension fix + 1-click Copy Token** |
-| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v5.5.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.5.0/LumenDesk-Windows-v5.5.0.exe) | Crash-safe, live `/health` + `OPTIONS` CI smoke-tested, `SHA256SUMS-windows.txt` |
+| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v6.0.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.0.0/LumenDesk-Windows-v6.0.0-Portable.zip) | Unzip & run — **20×20 graph, 560px zoom, `game_burst`, Macros, Rotate Token** |
+| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v6.0.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.0.0/LumenDesk-Windows-v6.0.0.exe) | Crash-safe, CI smoke-tested, `SHA256SUMS-windows.txt` |
 | **macOS 14+ (Universal)** | [`LumenDesk-macOS-v5.4.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **exact dual-display clicks** + dynamic UI + 1-click update |
-| **Android 8–15 (APK)** | [`LumenDesk-Stream-v5.6.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.6.0/LumenDesk-Stream-v5.6.0.apk) | Signed APK — **Hands-Free Driving Mode, Digital Assistant, Quick Tile, calls/Maps (69 tools)** |
-| **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v5.6.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.6.0/LumenDesk-Stream-v5.6.0.aab) | Signed with the **exact same persistent keystore** as the APK |
-| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v5.5.zip`](./downloads/lumendesk-bridge-v5.5.zip) | Manifest V3 bridge — auto-port scan, BOM/Bearer fix, 1-click Mac/Win copy, VAD + barge-in |
+| **Android 8–15 (APK)** | [`LumenDesk-Stream-v6.0.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.0.0/LumenDesk-Stream-v6.0.0.apk) | Signed APK — **Driving Mode 6.0, Car BT, SOS Draft, Diagnostics, Playbooks (72 tools)** |
+| **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v6.0.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.0.0/LumenDesk-Stream-v6.0.0.aab) | Signed with the **exact same persistent keystore** as the APK |
+| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v6.0.zip`](./downloads/lumendesk-bridge-v6.0.zip) | Manifest V3 — **Multi-Key Failover, Diagnostics, `game_burst`, `Alt+Space` PTT, Export** |
 | **iOS 17+ Companion** | [`ios/`](./ios/README.md) · [`ios-v5.0.0` IPA](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa) | SwiftUI source, single-engine `AVAudioEngine` AEC, `AppIntents`, AltStore feed |
 
 ---

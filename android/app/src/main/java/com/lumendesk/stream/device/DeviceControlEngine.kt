@@ -8,16 +8,20 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.location.LocationManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
+import com.lumendesk.stream.accessibility.LumenAccessibilityService
+import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.util.ScreenMetricsHelper
 import org.json.JSONObject
 import java.util.Locale
@@ -257,6 +261,76 @@ class DeviceControlEngine(private val context: Context) {
                 JSONObject().put("ok", false).put("error", e.message ?: "No navigation app found")
             }
         }
+    }
+
+    fun bluetoothAudioDevice(): String {
+        return try {
+            val outs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            val bt = outs.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+            }
+            bt?.productName?.toString().orEmpty()
+        } catch (_: Throwable) { "" }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun sosLocationDraft(recipient: String = ""): JSONObject {
+        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        var mapsLink = ""
+        if (hasCoarse || hasFine) {
+            try {
+                val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                val loc = (if (hasFine) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null)
+                    ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                if (loc != null) {
+                    mapsLink = "https://maps.google.com/?q=${loc.latitude},${loc.longitude}"
+                }
+            } catch (_: Throwable) {}
+        }
+        val body = if (mapsLink.isNotEmpty()) "SOS — please check on me. My location: $mapsLink" else "SOS — please call me right away (location unavailable)."
+        return try {
+            val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${recipient.trim()}")).apply {
+                putExtra("sms_body", body)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(sms)
+            JSONObject().put("ok", true).put("drafted", true).put("hasLocation", mapsLink.isNotEmpty()).put("mapsLink", mapsLink).put("note", "Opened SMS draft — never sends automatically without your confirmation.")
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.message ?: "SMS app unavailable")
+        }
+    }
+
+    fun driveSummary(): JSONObject {
+        val st = deviceStatus()
+        val bt = bluetoothAudioDevice()
+        val unread = LumenNotificationService.recentJson(10).optInt("count", 0)
+        val btText = if (bt.isNotEmpty()) "Bluetooth $bt connected" else "No car Bluetooth audio"
+        val summary = "Battery ${st.optInt("batteryPct")}%${if (st.optBoolean("charging")) " charging" else ""}, volume ${st.optInt("mediaVolumePct")}%, $btText, $unread recent notification(s)."
+        return st.put("bluetoothDevice", bt).put("recentNotifications", unread).put("summary", summary)
+    }
+
+    fun deviceHealthReport(): JSONObject {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val unrestricted = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+        val bt = bluetoothAudioDevice()
+        val st = deviceStatus()
+        return JSONObject()
+            .put("ok", true)
+            .put("sdkInt", Build.VERSION.SDK_INT)
+            .put("accessibility", LumenAccessibilityService.isConnected())
+            .put("overlay", Settings.canDrawOverlays(context))
+            .put("mic", ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            .put("calls", ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED)
+            .put("notifListener", LumenNotificationService.isConnected())
+            .put("brightness", Settings.System.canWrite(context))
+            .put("unrestrictedBattery", unrestricted)
+            .put("bluetoothDevice", bt)
+            .put("batteryPct", st.optInt("batteryPct"))
+            .put("charging", st.optBoolean("charging"))
+            .put("resolution", "${st.optInt("widthPx")}x${st.optInt("heightPx")}")
     }
 
     fun deviceStatus(): JSONObject {

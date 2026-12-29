@@ -28,7 +28,7 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install --upgrade pip pyinstaller pillow mss
 
-      - name: Run Windows 5.5 automated unit tests
+      - name: Run Windows 6.0 automated unit tests
         run: python tests/test_win50.py
 
       - name: Build crash-safe EXE + instant-launch Portable ZIP + smoke test
@@ -53,9 +53,9 @@ jobs:
             "--hidden-import", "webbrowser",
             "windows/lumendesk_win.py"
           )
-          pyinstaller --onefile --name LumenDesk-Windows-v5.5.0 --distpath dist @commonArgs
-          pyinstaller --onedir --name LumenDesk-Windows-v5.5.0-Portable --distpath dist_dir @commonArgs
-          Compress-Archive -Path dist_dir\LumenDesk-Windows-v5.5.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v5.5.0-Portable.zip -Force
+          pyinstaller --onefile --name LumenDesk-Windows-v6.0.0 --distpath dist @commonArgs
+          pyinstaller --onedir --name LumenDesk-Windows-v6.0.0-Portable --distpath dist_dir @commonArgs
+          Compress-Archive -Path dist_dir\LumenDesk-Windows-v6.0.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v6.0.0-Portable.zip -Force
 
           # REAL LIVE SMOKE TEST on BOTH Portable EXE and Single-File EXE!
           function Test-Exe($exePath, $label) {
@@ -71,7 +71,7 @@ jobs:
               }
               try {
                 $res = Invoke-RestMethod -Uri "http://127.0.0.1:47921/health" -TimeoutSec 2
-                if ($res.ok -eq $true -and $res.version -eq "5.5.0") {
+                if ($res.ok -eq $true -and $res.version -eq "6.0.0") {
                   Write-Host "$label PASSED:" ($res | ConvertTo-Json -Compress)
                   $ok = $true
                   break
@@ -88,39 +88,39 @@ jobs:
             }
             if (-not $ok) { throw "$label failed live /health smoke test!" }
           }
-          Test-Exe "dist_dir\LumenDesk-Windows-v5.5.0-Portable\LumenDesk-Windows-v5.5.0-Portable.exe" "Portable EXE"
-          Test-Exe "dist\LumenDesk-Windows-v5.5.0.exe" "Onefile EXE"
+          Test-Exe "dist_dir\LumenDesk-Windows-v6.0.0-Portable\LumenDesk-Windows-v6.0.0-Portable.exe" "Portable EXE"
+          Test-Exe "dist\LumenDesk-Windows-v6.0.0.exe" "Onefile EXE"
 
-          $h1 = (Get-FileHash dist\LumenDesk-Windows-v5.5.0.exe -Algorithm SHA256).Hash.ToLower()
-          $h2 = (Get-FileHash dist\LumenDesk-Windows-v5.5.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
-          @("$h1  LumenDesk-Windows-v5.5.0.exe", "$h2  LumenDesk-Windows-v5.5.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+          $h1 = (Get-FileHash dist\LumenDesk-Windows-v6.0.0.exe -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash dist\LumenDesk-Windows-v6.0.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
+          @("$h1  LumenDesk-Windows-v6.0.0.exe", "$h2  LumenDesk-Windows-v6.0.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
           Get-Content dist\SHA256SUMS-windows.txt
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Windows-v5.5.0
+          name: LumenDesk-Windows-v6.0.0
           path: |
-            dist/LumenDesk-Windows-v5.5.0.exe
-            dist/LumenDesk-Windows-v5.5.0-Portable.zip
+            dist/LumenDesk-Windows-v6.0.0.exe
+            dist/LumenDesk-Windows-v6.0.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           retention-days: 90
 
-      - name: Publish Windows 5.5.0 Release (smoke-tested!)
+      - name: Publish Windows 6.0.0 Release (smoke-tested!)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: desktop-v5.5.0
-          name: "LumenDesk Windows v5.5.0 (Extension Connection + CORS/PNA Fix + 1-Click Copy Token)"
+          tag_name: desktop-v6.0.0
+          name: "LumenDesk Windows v6.0.0 (20×20 Graph + 560px Zoom + game_burst + Macros + Rotate Token)"
           body: |
-            **Fixes Windows + Chrome Extension connection 100%!**
-            - Adds **`OPTIONS` CORS preflight + `Access-Control-Allow-Private-Network: true`** (root cause of `"Not connecting"` from Chrome Extension & HTTPS AI sites!).
-            - Adds **1-Click `Copy Extension Token` button** right inside Windows Studio (no PowerShell needed!).
-            - Handles UTF-8 BOM, CRLF, quotes, and accidental `Bearer ` prefix in tokens.
-            - Adds missing Windows endpoints (`/api/studio`, `/api/config`, `/api/app_action`, `/api/game/key_down`, `/api/game/key_up`, `/api/game/combo`, `/api/voice/*`).
-            - Removes redundant inner `import webbrowser` shadow inside `main()`.
-            - Verified with live `/health` + CORS `OPTIONS` + Bearer token tests in CI!
+            **LumenDesk 6.0.0 Windows Platform Upgrade:**
+            - **Razor-Sharp 20×20 Precision Graph & 560×560 Zoom-Crop** (`0.05` minor sub-grid, bold `0.50` crosshair, `0.01/0.02` micro-ruler ticks).
+            - **`POST /api/game/burst`:** Fast `18ms`-paced multi-step game combos in one HTTP call.
+            - **`GET /api/diagnostics`:** 1-click self-test (DPI, monitors, capture backend, CORS/PNA, uptime).
+            - **Persistent Macros (`/api/macros`, `/api/macros/run`)** stored in `%USERPROFILE%\.lumendesk\macros.json`.
+            - **1-Click `Rotate Token` in Studio** (`POST /api/token/rotate`) to regenerate your local token immediately without touching files!
+            - Keeps all `5.5.0` CORS/PNA preflight, BOM/Bearer cleanup, Copy Token, and `/api/game/*` fixes — verified live in CI!
           files: |
-            dist/LumenDesk-Windows-v5.5.0.exe
-            dist/LumenDesk-Windows-v5.5.0-Portable.zip
+            dist/LumenDesk-Windows-v6.0.0.exe
+            dist/LumenDesk-Windows-v6.0.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           make_latest: "true"

@@ -53,6 +53,37 @@ PORT = int(os.environ.get("LUMENDESK_PORT", "47921"))
 CONFIG_DIR = pathlib.Path.home() / ".lumendesk"
 TOKEN_PATH = CONFIG_DIR / "token"
 SERVER_INFO_PATH = CONFIG_DIR / "server.json"
+MACROS_PATH = CONFIG_DIR / "macros.json"
+STARTED_AT = time.time()
+
+
+def _load_macros() -> List[Dict[str, Any]]:
+    try:
+        if MACROS_PATH.exists():
+            data = json.loads(MACROS_PATH.read_text(encoding="utf-8-sig"))
+            if isinstance(data, list):
+                return data
+    except Exception:
+        pass
+    return []
+
+
+def _save_macros(items: List[Dict[str, Any]]) -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    MACROS_PATH.write_text(json.dumps(items[:40], indent=2), encoding="utf-8")
+
+
+def _rotate_token() -> str:
+    global TOKEN
+    new_tok = secrets.token_hex(24)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    TOKEN_PATH.write_text(new_tok, encoding="utf-8")
+    try:
+        os.chmod(TOKEN_PATH, 0o600)
+    except Exception:
+        pass
+    TOKEN = new_tok
+    return new_tok
 
 
 def _clean_token(raw: str) -> str:
@@ -475,17 +506,25 @@ def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id:
     draw = ImageDraw.Draw(overlay)
     w, h = rgba.size
     if draw_grid:
-        for i in range(1, 10):
-            alpha = 128 if i == 5 else 60
-            x = int(i * w / 10)
-            y = int(i * h / 10)
-            draw.line([(x, 0), (x, h)], fill=(56, 148, 245, alpha), width=1)
-            draw.line([(0, y), (w, y)], fill=(56, 148, 245, alpha), width=1)
-            div = f"{i/10:.1f}"
-            draw.rounded_rectangle([x - 11, h - 38, x + 11, h - 25], radius=2, fill=(23, 27, 36, 185))
-            draw.text((x - 9, h - 37), div, fill=(33, 216, 247, 245))
-            draw.rounded_rectangle([w - 26, y - 7, w - 3, y + 7], radius=2, fill=(23, 27, 36, 185))
-            draw.text((w - 24, y - 6), div, fill=(33, 216, 247, 245))
+        # 20x20 Precision Graph: subtle 0.05 minor sub-grid lines + bold 0.1 major lines + 0.50 center crosshair
+        for i in range(1, 20):
+            x = int(i * w / 20)
+            y = int(i * h / 20)
+            if i % 2 == 1:
+                draw.line([(x, 0), (x, h)], fill=(33, 216, 247, 36), width=1)
+                draw.line([(0, y), (w, y)], fill=(33, 216, 247, 36), width=1)
+            else:
+                major = i // 2
+                alpha = 185 if major == 5 else 82
+                col = (33, 216, 247, alpha) if major == 5 else (56, 148, 245, alpha)
+                lw = 2 if major == 5 else 1
+                draw.line([(x, 0), (x, h)], fill=col, width=lw)
+                draw.line([(0, y), (w, y)], fill=col, width=lw)
+                div = f"{major/10:.1f}"
+                draw.rounded_rectangle([x - 11, h - 38, x + 11, h - 25], radius=2, fill=(23, 27, 36, 195))
+                draw.text((x - 9, h - 37), div, fill=(33, 216, 247, 250))
+                draw.rounded_rectangle([w - 26, y - 7, w - 3, y + 7], radius=2, fill=(23, 27, 36, 195))
+                draw.text((w - 24, y - 6), div, fill=(33, 216, 247, 250))
 
         cols = "ABCDEFGHIJ"
         for i in range(10):
@@ -569,7 +608,7 @@ def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, d
     return buf.getvalue(), meta
 
 
-def capture_zoom_crop(nx: float, ny: float, display_id: Optional[int] = None, crop_fraction: float = 0.22, out_size: int = 360) -> Tuple[bytes, Dict[str, Any]]:
+def capture_zoom_crop(nx: float, ny: float, display_id: Optional[int] = None, crop_fraction: float = 0.22, out_size: int = 560) -> Tuple[bytes, Dict[str, Any]]:
     raw_png, meta = capture_frame("png", max_w=0, quality=0.95, display_id=display_id, grid=False)
     full = Image.open(io.BytesIO(raw_png)).convert("RGB")
     fw, fh = full.size
@@ -578,18 +617,45 @@ def capture_zoom_crop(nx: float, ny: float, display_id: Optional[int] = None, cr
     cx, cy = int(cnx * fw), int(cny * fh)
     left = max(0, min(fw - half * 2, cx - half))
     top = max(0, min(fh - half * 2, cy - half))
-    crop = full.crop((left, top, min(fw, left + half * 2), min(fh, top + half * 2))).resize((out_size, out_size), Image.LANCZOS)
-    draw = ImageDraw.Draw(crop)
-    rx = int((cx - left) / max(1, min(fw, half * 2)) * out_size)
-    ry = int((cy - top) / max(1, min(fh, half * 2)) * out_size)
-    draw.ellipse([rx - 16, ry - 16, rx + 16, ry + 16], outline=(77, 163, 255), width=2)
-    draw.line([(rx - 28, ry), (rx - 6, ry)], fill=(77, 163, 255), width=2)
-    draw.line([(rx + 6, ry), (rx + 28, ry)], fill=(77, 163, 255), width=2)
-    draw.line([(rx, ry - 28), (rx, ry - 6)], fill=(77, 163, 255), width=2)
-    draw.line([(rx, ry + 6), (rx, ry + 28)], fill=(77, 163, 255), width=2)
-    draw.ellipse([rx - 2, ry - 2, rx + 2, ry + 2], fill=(255, 255, 255))
+    cw = min(fw, left + half * 2) - left
+    ch = min(fh, top + half * 2) - top
+    crop = full.crop((left, top, left + cw, top + ch)).resize((out_size, out_size), Image.LANCZOS).convert("RGBA")
+    ov = Image.new("RGBA", crop.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(ov)
+    # 0.01 micro-lines + 0.02 bold labeled ruler ticks
+    x0, x1 = left / max(1, fw), (left + cw) / max(1, fw)
+    y0, y1 = top / max(1, fh), (top + ch) / max(1, fh)
+    k = int(math.ceil(x0 * 100))
+    while k <= int(x1 * 100):
+        vx = k / 100.0
+        px = int((vx - x0) / max(1e-6, x1 - x0) * out_size)
+        is_major = (k % 2 == 0)
+        draw.line([(px, 0), (px, out_size)], fill=(33, 216, 247, 105 if is_major else 42), width=1)
+        if is_major and 18 < px < out_size - 28:
+            draw.rounded_rectangle([px - 14, 2, px + 14, 15], radius=2, fill=(18, 22, 32, 200))
+            draw.text((px - 12, 3), f"{vx:.2f}", fill=(33, 216, 247, 255))
+        k += 1
+    ky = int(math.ceil(y0 * 100))
+    while ky <= int(y1 * 100):
+        vy = ky / 100.0
+        py = int((vy - y0) / max(1e-6, y1 - y0) * out_size)
+        is_major = (ky % 2 == 0)
+        draw.line([(0, py), (out_size, py)], fill=(33, 216, 247, 105 if is_major else 42), width=1)
+        if is_major and 18 < py < out_size - 16:
+            draw.rounded_rectangle([2, py - 6, 30, py + 7], radius=2, fill=(18, 22, 32, 200))
+            draw.text((4, py - 5), f"{vy:.2f}", fill=(33, 216, 247, 255))
+        ky += 1
+    rx = int((cx - left) / max(1, cw) * out_size)
+    ry = int((cy - top) / max(1, ch) * out_size)
+    draw.ellipse([rx - 18, ry - 18, rx + 18, ry + 18], outline=(255, 62, 115, 250), width=2)
+    draw.line([(rx - 30, ry), (rx - 6, ry)], fill=(255, 62, 115, 250), width=2)
+    draw.line([(rx + 6, ry), (rx + 30, ry)], fill=(255, 62, 115, 250), width=2)
+    draw.line([(rx, ry - 30), (rx, ry - 6)], fill=(255, 62, 115, 250), width=2)
+    draw.line([(rx, ry + 6), (rx, ry + 30)], fill=(255, 62, 115, 250), width=2)
+    draw.ellipse([rx - 2, ry - 2, rx + 2, ry + 2], fill=(255, 255, 255, 255))
+    out_img = Image.alpha_composite(crop, ov).convert("RGB")
     buf = io.BytesIO()
-    crop.save(buf, format="JPEG", quality=85)
+    out_img.save(buf, format="JPEG", quality=88)
     b = meta["bounds"]
     return buf.getvalue(), {
         "ok": True,
@@ -839,7 +905,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.5.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.0.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -847,7 +913,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.5.0 Studio</title>
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.0.0 Studio</title>
 <style>
 :root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
 *{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
@@ -869,7 +935,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
 .badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 5.5.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 6.0.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
   <div class='row'>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
@@ -900,9 +966,15 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
       </div>
       <div class='row' style='margin-top:8px'>
         <button class='pill primary' onclick='copyTok()'>Copy Extension Token</button>
-        <button class='pill ghost' onclick='probeOllama()'>Probe Ollama</button>
-        <button class='pill ghost' onclick='showPair()'>Show Pairing Info</button>
+        <button class='pill ghost' onclick='rotateTok()'>Rotate Token</button>
+        <button class='pill ghost' onclick='runDiag()'>Diagnostics</button>
+        <button class='pill ghost' onclick='showPair()'>Pairing Info</button>
         <button class='pill ghost' id='updBtn' onclick='installUpd()' style='display:none'>Download Update</button>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <input id='macroName' placeholder='Quick Macro name (saves last click)...' style='flex:1'/>
+        <button class='pill ghost' onclick='saveMacro()'>Save</button>
+        <button class='pill ghost' onclick='listMacros()'>List</button>
       </div>
       <div id='hubOut' style='font-size:11px;color:var(--sky);margin-top:6px'></div>
     </div>
@@ -923,7 +995,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
 <div class='chip'><b>Rhythm Coach</b><br/>Geometry Dash practice mode</div>
 </div></div></div>
 <script>
-const T='{tq}';let autoOn=true;
+let T='{tq}';let autoOn=true;
 async function api(m,p,b){{const o={{method:m,headers:{{Authorization:'Bearer '+T}}}};if(b){{o.headers['Content-Type']='application/json';o.body=JSON.stringify(b);}}const r=await fetch(p,o);return r.json();}}
 function post(p,b){{return api('POST',p,b).then(d=>{{document.getElementById('rMsg').textContent=JSON.stringify(d);refreshLog();}});}}
 function runReflex(){{const el=document.getElementById('reflexIn');const c=el.value.trim();if(!c)return;el.value='';post('/api/reflex',{{command:c}});}}
@@ -932,6 +1004,10 @@ function toggleAuto(){{autoOn=!autoOn;document.getElementById('autoBtn').textCon
 async function motionStrip(){{autoOn=false;document.getElementById('autoBtn').textContent='Live Auto: OFF';const d=await api('GET','/api/motion_strip');if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64;}}
 async function saveScopes(){{await api('POST','/api/scopes',{{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value}});document.getElementById('hubOut').textContent='Saved security & voice profile.';}}
 async function copyTok(){{try{{await navigator.clipboard.writeText(T);document.getElementById('hubOut').textContent='Token copied! Paste into Chrome Extension -> Save.';}}catch(e){{prompt('Copy this token:',T);}}}}
+async function rotateTok(){{if(!confirm('Generate a brand-new token and invalidate the old one?'))return;const d=await api('POST','/api/token/rotate',{{}});if(d.ok&&d.token){{T=d.token;try{{await navigator.clipboard.writeText(T);}}catch(_){{}}document.getElementById('hubOut').textContent='Token rotated & copied! Re-paste into Chrome Extension -> Save.';}}}}
+async function runDiag(){{const d=await api('GET','/api/diagnostics');document.getElementById('hubOut').textContent='OK v'+d.version+' · port '+d.port+' · '+d.displayCount+' display(s) · capture='+d.captureBackend+' · CORS/PNA=ON · uptime='+d.uptimeSec+'s';}}
+async function saveMacro(){{const n=(document.getElementById('macroName').value||'').trim()||'QuickMacro';const d=await api('POST','/api/macros',{{name:n,steps:[{{tool:'reflex',command:'copy'}}]}});document.getElementById('hubOut').textContent=d.ok?('Saved macro '+n+' ('+d.count+' total)'):(d.error||'Failed');}}
+async function listMacros(){{const d=await api('GET','/api/macros');document.getElementById('hubOut').textContent='Macros: '+((d.macros||[]).map(m=>m.name).join(', ')||'none yet');}}
 async function probeOllama(){{const d=await api('GET','/api/ollama');document.getElementById('hubOut').textContent=d.ok?('Ollama Online: '+(d.models||[]).join(', ')):'Ollama offline';}}
 async function showPair(){{const d=await api('GET','/api/pair_info');document.getElementById('hubOut').textContent='Pair URI: '+d.scheme+' (use ~/.lumendesk/token)';}}
 async function checkUpd(){{const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.ok?(d.updateAvailable?('Update v'+d.latest+' ready!'):('Up to date (v'+d.current+')')):(d.error||'Update check failed');document.getElementById('updBtn').style.display=d.updateAvailable?'inline-flex':'none';}}
@@ -991,7 +1067,7 @@ refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "5.5.0", "updateAvailable": rem_code > 550 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "6.0.0", "updateAvailable": rem_code > 600 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1072,12 +1148,34 @@ refreshLog();
                 self._send_json({"ok": False, "error": str(e)}, 500)
             return
 
+        if path == "/api/diagnostics":
+            dlist = list_displays()
+            self._send_json({
+                "ok": True,
+                "name": "LumenDesk",
+                "version": "6.0.0",
+                "platform": "windows",
+                "port": PORT,
+                "displayCount": len(dlist),
+                "displays": dlist,
+                "captureBackend": "mss" if mss is not None else ("pillow_grab" if ImageGrab is not None else "unavailable"),
+                "gridMode": "20x20",
+                "zoomCropSize": 560,
+                "corsPnaEnabled": True,
+                "tokenLength": len(TOKEN),
+                "heldKeysCount": len(STATE.held_keys),
+                "macroCount": len(_load_macros()),
+                "uptimeSec": round(time.time() - STARTED_AT, 1),
+            }); return
+        if path == "/api/macros":
+            items = _load_macros()
+            self._send_json({"ok": True, "count": len(items), "macros": items}); return
         if path == "/api/status":
             cx, cy = get_cursor()
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "5.5.0",
+                "version": "6.0.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1364,6 +1462,65 @@ refreshLog();
                     mouse_button_event(str(body.get("button", "left")), True); time.sleep(0.02)
                     mouse_button_event(str(body.get("button", "left")), False); time.sleep(iv)
                 self._send_json({"ok": True}); return
+            if path == "/api/token/rotate":
+                new_tok = _rotate_token()
+                STATE.log("token", "Rotated local access token", "idle")
+                self._send_json({"ok": True, "token": new_tok, "tokenFingerprint": hashlib.sha256(new_tok.encode("utf-8")).hexdigest()[:12]}); return
+            if path == "/api/macros":
+                name = str(body.get("name", "")).strip()[:40]
+                steps = body.get("steps") or []
+                if not name or not isinstance(steps, list) or not steps:
+                    raise ValueError("Macro requires non-empty name and steps array")
+                items = [m for m in _load_macros() if m.get("name") != name]
+                items.insert(0, {"name": name, "steps": steps[:24], "savedAt": time.strftime("%Y-%m-%d %H:%M:%S")})
+                _save_macros(items)
+                self._send_json({"ok": True, "name": name, "count": len(items)}); return
+            if path == "/api/macros/run":
+                name = str(body.get("name", "")).strip()
+                target = next((m for m in _load_macros() if m.get("name") == name), None)
+                if target is None:
+                    self._send_json({"ok": False, "error": f"Macro '{name}' not found"}, 404); return
+                ran = []
+                for step in (target.get("steps") or [])[:24]:
+                    t = str(step.get("tool", "")).lower()
+                    if t == "reflex":
+                        ran.append(run_reflex(str(step.get("command", ""))))
+                    elif t == "wait":
+                        time.sleep(max(0.0, min(4.0, float(step.get("ms", 200)) / 1000.0)))
+                        ran.append({"ok": True, "waited": True})
+                    elif t == "click":
+                        cx, cy, _ = resolve_point(step)
+                        mouse_click(cx, cy, str(step.get("button", "left")), int(step.get("clicks", 1)))
+                        ran.append({"ok": True, "x": cx, "y": cy})
+                self._send_json({"ok": True, "name": name, "stepsRun": len(ran), "results": ran}); return
+            if path == "/api/game/burst":
+                steps = (body.get("steps") or [])[:24]
+                out = []
+                for step in steps:
+                    t = str(step.get("tool", "")).lower()
+                    if t == "key_hold":
+                        vk = VK_MAP.get(str(step.get("key", "")).lower())
+                        if vk is not None:
+                            send_vk(vk, False); time.sleep(max(0.01, float(step.get("durationMs", 80)) / 1000.0)); send_vk(vk, True)
+                            out.append({"ok": True, "tool": t})
+                    elif t == "combo":
+                        vks = [VK_MAP[str(k).lower()] for k in (step.get("keys") or []) if str(k).lower() in VK_MAP]
+                        for vk in vks: send_vk(vk, False)
+                        time.sleep(max(0.01, float(step.get("durationMs", 90)) / 1000.0))
+                        for vk in reversed(vks): send_vk(vk, True)
+                        out.append({"ok": True, "tool": t})
+                    elif t == "mouse_rel":
+                        mouse_move_rel(float(step.get("dx", 0)), float(step.get("dy", 0)))
+                        out.append({"ok": True, "tool": t})
+                    elif t == "click":
+                        cx, cy, _ = resolve_point(step)
+                        mouse_click(cx, cy, str(step.get("button", "left")), int(step.get("clicks", 1)))
+                        out.append({"ok": True, "tool": t, "x": cx, "y": cy})
+                    elif t == "wait":
+                        time.sleep(max(0.0, min(2.0, float(step.get("ms", 18)) / 1000.0)))
+                        out.append({"ok": True, "tool": t})
+                    time.sleep(0.018)
+                self._send_json({"ok": True, "burstSteps": len(out), "results": out}); return
             if path == "/api/game/release_all":
                 for k in list(STATE.held_keys):
                     vk = VK_MAP.get(k)
@@ -1398,7 +1555,7 @@ def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 5.5.0 (Windows)")
+        _log("LumenDesk 6.0.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1411,10 +1568,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.5.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 5.5.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 6.0.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -1434,7 +1591,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 5.5.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 6.0.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

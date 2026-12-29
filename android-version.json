@@ -1,7 +1,7 @@
 {
-  "versionCode": 560,
-  "versionName": "5.6.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.6.0/LumenDesk-Stream-v5.6.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.6.0/LumenDesk-Stream-v5.6.0.aab",
-  "notes": "Driving Mode 5.6.0 (69 tools, zero local AI): full-screen Hands-Free Voice-Only Driving Mode HUD (keep-awake, huge Answer/End Call/Speaker/Maps/Mute/Exit buttons), TelecomManager answer_call/end_call/set_speakerphone/navigate_to + Hindi/Hinglish driving reflexes, incoming message voice alerts, Android Digital Assistant routing (ACTION_ASSIST) + Quick Settings 'Lumen Drive' tile + lumendesk://mode/driving NFC tag (zero idle mic dot!), strict 2-word 'Hey Lumen' mode, PARTIAL_WAKE_LOCK & Unrestricted Battery helper!"
+  "versionCode": 600,
+  "versionName": "6.0.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.0.0/LumenDesk-Stream-v6.0.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.0.0/LumenDesk-Stream-v6.0.0.aab",
+  "notes": "LumenDesk 6.0.0 Android (72 tools, zero local AI): Car Bluetooth Driving Mode auto-prompt, Emergency SOS SMS draft with Google Maps GPS pin (never auto-sends!), 1-sentence drive_summary, get_device_health diagnostics, 1-tap Community Playbook Gallery Importer, plus full 5.6 Driving Mode HUD, TelecomManager call control, Maps nav, Digital Assistant (ACTION_ASSIST) & Quick Settings tile!"
 }

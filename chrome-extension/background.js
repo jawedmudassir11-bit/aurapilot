@@ -30,13 +30,13 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 5.5** (works on macOS & Windows — zero API keys needed!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.0** (works on macOS & Windows — zero API keys needed!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
-1. Screenshots include an **exact 10×10 labeled grid**: divider lines are **0.1..0.9** (cyan ticks on right/bottom) and cell centers are exact 2-decimal coords **A·0.05..J·0.95** (cols) and **1·0.05..10·0.95** (rows).
+1. Screenshots include an **exact 20×20 labeled Precision Graph**: subtle **0.05** minor sub-grid lines, bold **0.1..0.9** divider lines, bright **0.50** center crosshair, and cell centers **A·0.05..J·0.95** / **1·0.05..10·0.95**.
 2. Click using **exact normalized coords** (\`"nx":0.452,"ny":0.318\`), **percentage** (\`"gridX":45,"gridY":32\`), or **grid cell** (\`"gridCell":"E3"\`).
-3. For small buttons/icons, call \`zoom_crop\` first to receive a **3× magnified reticle crop** centered on \`(nx, ny)\`, check the crosshair, adjust slightly if needed, then click with \`"verify":true\` to inspect the post-click marker!
+3. For small buttons/icons, call \`zoom_crop\` first to receive a **560×560 3× magnified reticle crop** with **0.01/0.02 ruler ticks**, check the crosshair, adjust slightly if needed, then click with \`"verify":true\`!
 4. Always preserve the exact \`displayId\` returned in screenshots when clicking across multi-monitor setups.
 
 Example (Grid screenshot → Zoom-verify → Verified Click):
@@ -63,8 +63,9 @@ Available tools:
 - {"tool":"key","key":"return","modifiers":[]} // cmd/ctrl, shift, alt/opt
 - {"tool":"open_app","name":"Notes"}
 - {"tool":"app_action","action":"focus","target":"Notes"}
-- {"tool":"status"} / {"tool":"active_app"} / {"tool":"apps"} / {"tool":"windows"}
+- {"tool":"diagnostics"} / {"tool":"status"} / {"tool":"active_app"} / {"tool":"apps"} / {"tool":"windows"}
 - {"tool":"clipboard_get"} / {"tool":"clipboard_set","text":"..."}
+- {"tool":"game_burst","steps":[{"tool":"key_hold","key":"w","durationMs":120},{"tool":"click","nx":0.5,"ny":0.5}]}
 - {"tool":"game_key_hold","key":"w","durationMs":600}
 - {"tool":"game_combo","keys":["w","shift"],"durationMs":500}
 - {"tool":"game_mouse_rel","dx":200,"dy":0,"steps":8,"durationMs":120}
@@ -74,7 +75,7 @@ Available tools:
 - {"tool":"session","active":true,"durationSeconds":60,"label":"AI Active"}
 - {"tool":"pause"} / {"tool":"resume"}
 
-Reply briefly confirming LumenDesk precision mode is ready.`;
+Reply briefly confirming LumenDesk 6.0 precision mode is ready.`;
 
 let queueChain = Promise.resolve();
 let pendingCount = 0;
@@ -187,6 +188,7 @@ async function dispatchTool(cmdObj, skipLog = false) {
       result = { ok: true, waitedMs: Number(args.ms || 300) };
       break;
     case "status": result = await callAuraPilot("GET", "/api/status"); break;
+    case "diagnostics": result = await callAuraPilot("GET", "/api/diagnostics"); break;
     case "active_app": result = await callAuraPilot("GET", "/api/active_app"); break;
     case "apps": result = await callAuraPilot("GET", "/api/apps"); break;
     case "windows": result = await callAuraPilot("GET", "/api/windows"); break;
@@ -233,6 +235,7 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "game_mouse_rel": result = await callAuraPilot("POST", "/api/game/mouse_rel", args); break;
     case "game_rapid_click": result = await callAuraPilot("POST", "/api/game/rapid_click", withDisplayId(args, cfg)); break;
     case "game_sequence": result = await callAuraPilot("POST", "/api/game/sequence", args); break;
+    case "game_burst": result = await callAuraPilot("POST", "/api/game/burst", args); break;
     case "game_release_all": result = await callAuraPilot("POST", "/api/game/release_all", {}); break;
     case "speak": result = await callAuraPilot("POST", "/api/voice/speak", args); break;
     case "voice_listen": result = await callAuraPilot("POST", "/api/voice/listen", { on: args.on !== false }); break;

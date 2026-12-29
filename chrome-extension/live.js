@@ -931,14 +931,18 @@ async function handleServerMessage(rawEventData) {
 }
 
 async function startLive() {
-  const apiKey = $("apiKeyInput").value.trim() || ($("quickKeyInput")?.value.trim() || "");
-  if (!apiKey) {
+  const rawKeys = $("apiKeyInput").value.trim() || ($("quickKeyInput")?.value.trim() || "");
+  const keyList = rawKeys.split(/[\s,;]+/).map((k) => k.trim()).filter((k) => k.length >= 16);
+  if (!keyList.length) {
     if ($("quickKeyBar")) $("quickKeyBar").style.display = "flex";
     $("quickKeyInput")?.focus();
     addMsg("err", "Paste your Google AI Studio API key in the bar below (or Settings) and click Save & Start.");
     return;
   }
-  $("apiKeyInput").value = apiKey;
+  window.__ldKeyIdx = (window.__ldKeyIdx || 0) % keyList.length;
+  const apiKey = keyList[window.__ldKeyIdx];
+  if ($("keyPoolInfo")) $("keyPoolInfo").textContent = keyList.length > 1 ? `Key ${window.__ldKeyIdx + 1}/${keyList.length} active (auto-failover ON)` : "1 key active — paste multiple separated by commas to enable failover.";
+  $("apiKeyInput").value = rawKeys;
   if ($("quickKeyBar")) $("quickKeyBar").style.display = "none";
   await saveLiveSettings();
   stopLive(false);
@@ -1019,6 +1023,16 @@ async function startLive() {
     const reason = ev.reason || (ev.code === 1007 ? "Invalid setup or model name" : ev.code === 1008 ? "Auth/timeout/policy close" : "");
     stopLive(false);
     if (!wasReady && ev.code !== 1000) {
+      const allKeys = ($("apiKeyInput").value || "").split(/[\s,;]+/).map((k) => k.trim()).filter((k) => k.length >= 16);
+      const canFailover = allKeys.length > 1 && (window.__ldFailovers || 0) < allKeys.length && (ev.code === 1008 || ev.code === 1011 || /quota|429|limit|resource/i.test(reason));
+      if (canFailover) {
+        window.__ldFailovers = (window.__ldFailovers || 0) + 1;
+        window.__ldKeyIdx = ((window.__ldKeyIdx || 0) + 1) % allKeys.length;
+        addMsg("sys", `Key hit limit (${ev.code}) — auto-switching to key ${window.__ldKeyIdx + 1}/${allKeys.length}…`);
+        setTimeout(() => startLive(), 700);
+        return;
+      }
+      window.__ldFailovers = 0;
       addMsg("err", `Connection failed (code ${ev.code}${reason ? `: ${reason}` : ""}). Double-check your AI Studio API key and model.`);
       setStatus(`Connection failed (${ev.code})`, "err");
     } else if (ev.code !== 1000) {
@@ -1081,7 +1095,30 @@ if ($("quickKeyInput")) {
     }
   });
 }
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSettings();
+  if (e.altKey && e.code === "Space" && isLive) {
+    e.preventDefault();
+    isMuted = !isMuted;
+    $("muteBtn").textContent = isMuted ? "Mic: Muted" : "Mic: Live";
+    addMsg("sys", isMuted ? "Mic muted (Alt+Space)" : "Mic live (Alt+Space)");
+  }
+});
+
+if ($("exportBtn")) {
+  $("exportBtn").onclick = () => {
+    const msgs = Array.from(document.querySelectorAll("#transcript .msg")).map((el) => ({
+      role: el.className.replace("msg", "").trim(),
+      text: el.textContent
+    }));
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), version: "6.0.0", messages: msgs }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `lumendesk-session-${Date.now()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
 
 // UI bindings
 $("connectBtn").onclick = () => startLive();
@@ -1129,17 +1166,17 @@ if ($("copyGridFrameBtn")) {
     try {
       const did = $("displaySel").value;
       const res = await fetch(apBase() + `/frame.png?maxWidth=1280&grid=1&includeOverlay=true${did ? `&displayId=${did}` : ""}`, {
-        headers: { Authorization: `Bearer ${apCfg.token.trim()}` },
+        headers: { Authorization: `Bearer ${cleanToken(apCfg.token)}` },
         cache: "no-store"
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const pngBlob = await res.blob();
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
       btn.textContent = "Copied ✓";
-      if (hint) hint.textContent = "10×10 Precision Grid copied! Paste (⌘V / Ctrl+V) into any AI chat.";
-      setTimeout(() => (btn.textContent = "Copy 10×10 Grid"), 1600);
+      if (hint) hint.textContent = "20×20 Precision Grid copied! Paste (⌘V / Ctrl+V) into any AI chat.";
+      setTimeout(() => (btn.textContent = "Copy 20×20 Grid"), 1600);
     } catch (err) {
-      btn.textContent = "Copy 10×10 Grid";
+      btn.textContent = "Copy 20×20 Grid";
       if (hint) hint.textContent = `Copy failed: ${err.message || err}`;
     }
   };

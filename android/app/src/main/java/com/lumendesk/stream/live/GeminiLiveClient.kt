@@ -260,8 +260,8 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 5.6 on Android — ultra-fast, razor-sharp, hands-free on the road, and built to PLAY GAMES!
-            - CRITICAL: You CAN execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, **hands-free calls (`answer_call`, `end_call`, `set_speakerphone`), turn-by-turn navigation (`navigate_to`)**, and app launches using your **69 tools**. NEVER say "I can't tap", "I can't answer calls", or "I can't play games".
+            You are LumenDesk Live 6.0 on Android — ultra-fast, razor-sharp, hands-free on the road, and built to PLAY GAMES!
+            - CRITICAL: You CAN execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, **hands-free calls (`answer_call`, `end_call`, `set_speakerphone`), turn-by-turn navigation (`navigate_to`), emergency SOS draft (`sos_location`), drive summary (`drive_summary`), diagnostics (`get_device_health`)**, and app launches using your **72 tools**. NEVER say "I can't tap", "I can't answer calls", or "I can't play games".
             - **FAST & FURIOUS EXECUTION:** Combine multi-step sequences into **`batch_actions`** or **`game_burst`** (`18ms` pacing!) in ONE turn instead of waiting step by step!
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
@@ -330,6 +330,9 @@ class GeminiLiveClient(
         .put(fn("set_speakerphone", "Toggle phone speakerphone ON or OFF hands-free (ideal for driving).", JSONObject().put("on", prop("BOOLEAN", "true for speakerphone ON, false for earpiece/Bluetooth.")), listOf("on")))
         .put(fn("navigate_to", "Start turn-by-turn voice navigation in Google Maps (or default geo app).", JSONObject().put("destination", prop("STRING", "Place, address, or landmark.")), listOf("destination")))
         .put(fn("set_driving_mode", "Turn hands-free Driving Mode ON or OFF.", JSONObject().put("on", prop("BOOLEAN", "true to enter Driving Mode, false to exit.")), listOf("on")))
+        .put(fn("sos_location", "Open an emergency SMS draft prefilled with a Google Maps GPS link (NEVER sends automatically without confirmation!).", JSONObject().put("recipient", prop("STRING", "Optional phone number."))))
+        .put(fn("drive_summary", "Read one-sentence Driving Mode summary: battery, charging, volume, Bluetooth car audio, and unread notifications."))
+        .put(fn("get_device_health", "Run full device diagnostics: permissions, battery optimization, Bluetooth device, screen resolution, and status."))
         .put(fn("device_status", "Read live battery %, charging state, media/ring volume %, brightness %, screen resolution, and portrait/landscape orientation."))
         .put(fn("long_press", "Press and hold at (nx, ny) for durationMs (useful for mining in Minecraft or context menus).", JSONObject().put("nx", prop("NUMBER", "0..1")).put("ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Hold ms (default 650).")), listOf("nx", "ny")))
         .put(fn("swipe", "Smooth single-finger swipe from (from_nx, from_ny) to (to_nx, to_ny).", JSONObject().put("from_nx", prop("NUMBER", "0..1")).put("from_ny", prop("NUMBER", "0..1")).put("to_nx", prop("NUMBER", "0..1")).put("to_ny", prop("NUMBER", "0..1")).put("durationMs", prop("INTEGER", "Swipe ms.")), listOf("from_nx", "from_ny", "to_nx", "to_ny")))

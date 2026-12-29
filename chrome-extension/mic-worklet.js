@@ -11,6 +11,8 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
     this._ratioAccum = 0;
     this._sampleSum = 0;
     this._sampleCount = 0;
+    this._rmsSqSum = 0;
+    this._rmsCount = 0;
   }
 
   process(inputs) {
@@ -18,10 +20,9 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
     if (!input || !input[0] || !input[0].length) return true;
     const ch = input[0];
 
-    // Compute RMS for UI meter
-    let sq = 0;
-    for (let i = 0; i < ch.length; i++) sq += ch[i] * ch[i];
-    const rms = Math.sqrt(sq / ch.length);
+    // Accumulate RMS across the full 1600-sample (100ms) chunk instead of only the last 128-sample quantum
+    for (let i = 0; i < ch.length; i++) this._rmsSqSum += ch[i] * ch[i];
+    this._rmsCount += ch.length;
 
     // Simple box-averaged resampling from AudioContext sampleRate -> 16 kHz
     const step = sampleRate / this._targetRate;
@@ -38,6 +39,9 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 
         if (this._offset >= this._chunkSamples) {
           const out = this._buf.slice(0);
+          const rms = Math.sqrt(this._rmsSqSum / Math.max(1, this._rmsCount));
+          this._rmsSqSum = 0;
+          this._rmsCount = 0;
           this.port.postMessage({ pcm16: out.buffer, rms }, [out.buffer]);
           this._offset = 0;
         }

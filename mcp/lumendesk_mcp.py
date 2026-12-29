@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency stdio MCP server exposing all 24 LumenDesk 2.0 tools."""
+"""Zero-dependency stdio MCP server exposing all 32 LumenDesk 6.0 tools (macOS & Windows)."""
 from __future__ import annotations
 
 import json
@@ -13,21 +13,37 @@ TOKEN_PATH = pathlib.Path.home() / ".lumendesk" / "token"
 SERVER_INFO_PATH = pathlib.Path.home() / ".lumendesk" / "server.json"
 
 
+def _clean_token(raw: str) -> str:
+    t = (raw or "").replace("\ufeff", "").replace("\u200b", "").strip()
+    t = t.strip('"').strip("'").strip()
+    if t.lower().startswith("bearer "):
+        t = t[7:].strip().strip('"').strip("'").strip()
+    return t
+
+
 def _base_url() -> str:
-    port = int(os.environ.get("LUMENDESK_PORT", "47921"))
+    preferred = int(os.environ.get("LUMENDESK_PORT", "47921"))
     if SERVER_INFO_PATH.exists():
         try:
-            info = json.loads(SERVER_INFO_PATH.read_text(encoding="utf-8"))
-            port = int(info.get("port", port))
+            info = json.loads(SERVER_INFO_PATH.read_text(encoding="utf-8-sig"))
+            preferred = int(info.get("port", preferred))
         except Exception:
             pass
-    return f"http://127.0.0.1:{port}"
+    for p in [preferred] + [x for x in range(47921, 47927) if x != preferred]:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{p}/health", timeout=0.6) as r:
+                body = r.read().decode("utf-8", errors="ignore")
+                if r.status == 200 and "lumen" in body.lower():
+                    return f"http://127.0.0.1:{p}"
+        except Exception:
+            continue
+    return f"http://127.0.0.1:{preferred}"
 
 
 def _api(method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not TOKEN_PATH.exists():
-        raise RuntimeError(f"LumenDesk token not found at {TOKEN_PATH}. Launch LumenDesk.app first.")
-    token = TOKEN_PATH.read_text(encoding="utf-8").strip()
+        raise RuntimeError(f"LumenDesk token not found at {TOKEN_PATH}. Launch LumenDesk first.")
+    token = _clean_token(TOKEN_PATH.read_text(encoding="utf-8-sig", errors="ignore"))
     headers = {"Authorization": f"Bearer {token}"}
     data = None
     if payload is not None:
@@ -65,12 +81,30 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "lumendesk_reflex", "description": "Execute a natural-language command locally on-device in <10ms (walk, stop walking, turn left/right, jump, mine, place, open/close app, copy/paste/undo/save, type <text>, theme switches, Minecraft day/weather).", "inputSchema": {"type": "object", "required": ["command"], "properties": {"command": {"type": "string"}}}},
     {"name": "lumendesk_voice_mode", "description": "Set Voice Control mode: 'reflex' (<10ms instant local commands), 'dictation' (live keystroke typing), or 'hybrid' (reflex + AI queue).", "inputSchema": {"type": "object", "required": ["mode"], "properties": {"mode": {"type": "string", "enum": ["reflex", "dictation", "hybrid"]}}}},
     {"name": "lumendesk_session", "description": "Hold the aura border active across a multi-step task.", "inputSchema": {"type": "object", "required": ["active"], "properties": {"active": {"type": "boolean"}, "durationSeconds": {"type": "number"}, "label": {"type": "string"}}}},
+    {"name": "lumendesk_diagnostics", "description": "Run LumenDesk 6.0 self-test diagnostics (DPI, monitors, capture backend, CORS, port, held keys, uptime).", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_zoom_crop", "description": "Capture a 560x560 3x magnified reticle crop with 0.01/0.02 precision ruler ticks around (nx, ny).", "inputSchema": {"type": "object", "required": ["nx", "ny"], "properties": {"nx": {"type": "number"}, "ny": {"type": "number"}, "cropFraction": {"type": "number", "default": 0.22}, "displayId": {"type": "integer"}}}},
+    {"name": "lumendesk_game_burst", "description": "Execute a fast 18ms-paced sequence of game inputs (key_hold, combo, click, mouse_rel, wait) in one round-trip.", "inputSchema": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object"}}}}},
+    {"name": "lumendesk_macros_list", "description": "List saved persistent local desktop macros.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_macro_save", "description": "Save a named multi-step local macro on disk for zero-API replay.", "inputSchema": {"type": "object", "required": ["name", "steps"], "properties": {"name": {"type": "string"}, "steps": {"type": "array", "items": {"type": "object"}}}}},
+    {"name": "lumendesk_macro_run", "description": "Replay a saved local macro by name.", "inputSchema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}},
 ]
 
 
 def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if name == "lumendesk_status":
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/status"), indent=2)}]}
+    if name == "lumendesk_diagnostics":
+        return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/diagnostics"), indent=2)}]}
+    if name == "lumendesk_macros_list":
+        return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/macros"), indent=2)}]}
+    if name == "lumendesk_zoom_crop":
+        res = _api("POST", "/api/zoom_crop", args)
+        b64 = res.pop("imageBase64", None)
+        content: List[Dict[str, Any]] = []
+        if b64:
+            content.append({"type": "image", "data": b64, "mimeType": "image/jpeg"})
+        content.append({"type": "text", "text": json.dumps(res)})
+        return {"content": content}
     if name == "lumendesk_active_app":
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/active_app"), indent=2)}]}
     if name == "lumendesk_apps":
@@ -122,6 +156,9 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "lumendesk_reflex": "/api/reflex",
         "lumendesk_voice_mode": "/api/voice/mode",
         "lumendesk_session": "/api/session",
+        "lumendesk_game_burst": "/api/game/burst",
+        "lumendesk_macro_save": "/api/macros",
+        "lumendesk_macro_run": "/api/macros/run",
     }
     if name not in route_map:
         return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
@@ -155,7 +192,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "lumendesk", "version": "3.0.0"},
+                "serverInfo": {"name": "lumendesk", "version": "6.0.0"},
             })
         elif method == "notifications/initialized":
             continue

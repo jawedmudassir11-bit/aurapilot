@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "5.5.0",
-  "description": "Zero-API macOS & Windows desktop control bridge with CORS/PNA fix, auto-port scan (47921-47926), 1-click Mac/Win token & setup copy buttons, aspect-exact viewport clicks, Server VAD, Adaptive Speaker Barge-In, and 4K/60 preview.",
+  "version": "6.0.0",
+  "description": "LumenDesk Bridge 6.0 — Zero-API macOS & Windows control, 20x20 Precision Grid, 560px Zoom-Verify, game_burst, Multi-Key Failover Pool, 1-click Connection Diagnostics, Alt+Space Push-to-Talk, Session Export, Server VAD & Barge-In.",
   "permissions": [
     "storage",
     "activeTab",
