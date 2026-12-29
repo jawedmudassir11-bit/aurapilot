@@ -59,36 +59,40 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.3.1.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.3.1.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.4.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.4.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.3.1.apk
-          jarsigner -verify -certs LumenDesk-Stream-v5.3.1.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v5.3.1.apk LumenDesk-Stream-v5.3.1.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.4.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v5.4.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v5.4.0.apk LumenDesk-Stream-v5.4.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v5.3.1
+          name: LumenDesk-Stream-Android-v5.4.0
           path: |
-            android/LumenDesk-Stream-v5.3.1.apk
-            android/LumenDesk-Stream-v5.3.1.aab
+            android/LumenDesk-Stream-v5.4.0.apk
+            android/LumenDesk-Stream-v5.4.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v5.3.1
-          name: "LumenDesk Stream Android v5.3.1 (Fixed In-App Updater + Hardware AEC + Signed APK & AAB)"
+          tag_name: android-v5.4.0
+          name: "LumenDesk Stream Android v5.4.0 (100% Exact Click Alignment + Fixed Updater + Signed APK & AAB)"
           body: |
-            In-place update over `4.3.0–5.3.0` — **both `.apk` and `.aab` signed with the same persistent cert!**
-            - **Fixed In-App Updater:** Atomic `.part` download, exact byte-length + APK `PK` header validation, `Dispatchers.Main` installer launch, `no-cache` feed check, and real error messages visible right inside Settings!
-            - Includes Google-style **Hardware AEC (`VOICE_COMMUNICATION`)**, server-side VAD, adaptive speaker barge-in, **"Interrupt Live responses"** toggle, 1-tap **`Interrupt` / `Talk`** button, and zero local AI models.
+            In-place update over `4.3.0–5.3.1` — **both `.apk` and `.aab` signed with the same persistent cert!**
+            - **Exact Click Alignment (`5.4.0`):**
+              - Adds Android 14/15 `MediaProjection.Callback.onCapturedContentResize` to eliminate black-bar letterboxing offsets on rotation, split-screen, and full-screen games!
+              - Draws **all 60** Set-of-Mark `#IDs` (previously capped at 48 while JSON listed 60!).
+              - Keeps the main video stream single-frame so 2×2 Motion Strips never scramble tap coordinates (`get_motion_strip` stays on-demand!).
+              - Tightens `tapNormalized` / `tapPx` clamping (`[1..w-2, 1..h-2]`, `0.1f` micro-stroke).
+            - Includes the fixed atomic in-app updater, Hardware AEC, server VAD, adaptive speaker barge-in, 1-tap `Interrupt` / `Talk` button, and zero local AI models.
           files: |
-            android/LumenDesk-Stream-v5.3.1.apk
-            android/LumenDesk-Stream-v5.3.1.aab
+            android/LumenDesk-Stream-v5.4.0.apk
+            android/LumenDesk-Stream-v5.4.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

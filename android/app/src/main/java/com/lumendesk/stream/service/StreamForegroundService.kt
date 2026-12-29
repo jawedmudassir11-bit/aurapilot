@@ -257,7 +257,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 5.3 live — tap Stop to end")
+        val notif = buildNotification("LumenDesk 5.4 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -420,6 +420,13 @@ class StreamForegroundService : Service() {
 
             proj.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { shutdownStream("Screen capture ended.") }
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    // Android 14/15: prevent black-bar letterboxing on rotation / split-screen / full-screen games!
+                    val real = ScreenMetricsHelper.realSize(this@StreamForegroundService)
+                    if (mediaProjection != null && (real.widthPx != lastDisplayW || real.heightPx != lastDisplayH)) {
+                        recreateVirtualDisplay()
+                    }
+                }
             }, Handler(mainLooper))
 
             val ht = HandlerThread("lumendesk-capture").apply { start() }
@@ -569,21 +576,18 @@ class StreamForegroundService : Service() {
                         val diff = ScreenGridRenderer.diffPct(lastSentThumb, thumb)
                         val heartbeatDue = (now - lastSentAtMs) >= 4200L
                         if (forceNextFrame || heartbeatDue || diff >= 1.2f) {
-                            val jpeg = if (currentSettings.motionStripAuto) {
-                                motionBuffer.buildStripJpeg(currentSettings.jpegQuality) ?: ByteArray(0)
-                            } else {
-                                val marks = if (currentSettings.somEnabled) {
-                                    LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
-                                } else emptyList()
-                                val rendered = ScreenGridRenderer.render(
-                                    source = streamBmp,
-                                    drawGrid = currentSettings.gridEnabled,
-                                    marks = marks
-                                )
-                                val out = ScreenGridRenderer.encodeJpeg(rendered, currentSettings.jpegQuality)
-                                rendered.recycle()
-                                out
-                            }
+                            // Always send single-frame SoM + 10x10 grid on the main stream so (nx, ny) stays 100% exact!
+                            // (2x2 Motion Strip stays on-demand via get_motion_strip so it never scrambles click coordinates.)
+                            val marks = if (currentSettings.somEnabled) {
+                                LumenAccessibilityService.instance?.collectUiMarks(60) ?: emptyList()
+                            } else emptyList()
+                            val rendered = ScreenGridRenderer.render(
+                                source = streamBmp,
+                                drawGrid = currentSettings.gridEnabled,
+                                marks = marks
+                            )
+                            val jpeg = ScreenGridRenderer.encodeJpeg(rendered, currentSettings.jpegQuality)
+                            rendered.recycle()
                             if (jpeg.isNotEmpty()) {
                                 liveClient?.sendVideoJpeg(jpeg)
                                 lastSentThumb = thumb
@@ -1180,7 +1184,7 @@ class StreamForegroundService : Service() {
         val intPi = PendingIntent.getService(this, 2, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_INTERRUPT }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 5.3")
+            .setContentTitle("LumenDesk Stream 5.4")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

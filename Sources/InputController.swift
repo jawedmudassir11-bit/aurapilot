@@ -57,9 +57,13 @@ final class InputController {
     }
 
     func resolvePoint(from dict: [String: Any]) throws -> CGPoint {
+        return try resolvePointWithDisplay(from: dict).point
+    }
+
+    func resolvePointWithDisplay(from dict: [String: Any]) throws -> (point: CGPoint, displayID: CGDirectDisplayID) {
         // Resolve target display accurately:
         // 1) Explicit displayId if supplied
-        // 2) Otherwise the exact display from the most recent capture (fixes multi-display mis-clicks!)
+        // 2) Otherwise the exact display from the most recent non-silent AI capture (never clobbered by Studio preview!)
         // 3) Fallback to main display
         let explicitID: CGDirectDisplayID? = {
             if let u = dict["displayId"] as? UInt32 { return u }
@@ -71,16 +75,25 @@ final class InputController {
             return nil
         }()
 
-        let targetBounds: CGRect = {
+        let chosenID: CGDirectDisplayID = {
             if let id = explicitID {
                 let b = CGDisplayBounds(id)
-                if b.width > 0 && b.height > 0 { return b }
+                if b.width > 0 && b.height > 0 { return id }
             }
-            if let meta = ScreenCapturer.shared.lastMeta(), meta.bounds.width > 0, meta.bounds.height > 0 {
-                return meta.bounds
+            if let aiMeta = ScreenCapturer.shared.lastAIMeta(), aiMeta.bounds.width > 0, aiMeta.bounds.height > 0 {
+                return aiMeta.displayID
             }
-            return CGDisplayBounds(CGMainDisplayID())
+            return CGMainDisplayID()
         }()
+        let targetBounds = CGDisplayBounds(chosenID)
+        let clamp = { (x: Double, y: Double) -> CGPoint in
+            let maxX = targetBounds.origin.x + max(1.0, targetBounds.width - 1.0)
+            let maxY = targetBounds.origin.y + max(1.0, targetBounds.height - 1.0)
+            return CGPoint(
+                x: max(targetBounds.origin.x, min(maxX, x)).rounded(),
+                y: max(targetBounds.origin.y, min(maxY, y)).rounded()
+            )
+        }
 
         // Grid cell support (e.g., "E5" or 10x10 grid labels A1..J10)
         if let cell = (dict["gridCell"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
@@ -90,42 +103,43 @@ final class InputController {
            let rowNum = Int(cell.dropFirst()), rowNum >= 1 && rowNum <= 10 {
             let colIdx = Double(colScalar.value - 65) + 0.5
             let rowIdx = Double(rowNum - 1) + 0.5
-            return CGPoint(
-                x: targetBounds.origin.x + (colIdx / 10.0) * targetBounds.width,
-                y: targetBounds.origin.y + (rowIdx / 10.0) * targetBounds.height
-            )
+            return (clamp(
+                targetBounds.origin.x + (colIdx / 10.0) * targetBounds.width,
+                targetBounds.origin.y + (rowIdx / 10.0) * targetBounds.height
+            ), chosenID)
         }
 
         // Percentage 0..100 gridX/gridY support
         if let gx = numeric(dict["gridX"]), let gy = numeric(dict["gridY"]) {
             let cx = max(0, min(1, gx / 100.0))
             let cy = max(0, min(1, gy / 100.0))
-            return CGPoint(
-                x: targetBounds.origin.x + cx * targetBounds.width,
-                y: targetBounds.origin.y + cy * targetBounds.height
-            )
+            return (clamp(
+                targetBounds.origin.x + cx * targetBounds.width,
+                targetBounds.origin.y + cy * targetBounds.height
+            ), chosenID)
         }
 
         if let nx = numeric(dict["nx"]), let ny = numeric(dict["ny"]) {
-            return CGPoint(
-                x: targetBounds.origin.x + max(0, min(1, nx)) * targetBounds.width,
-                y: targetBounds.origin.y + max(0, min(1, ny)) * targetBounds.height
-            )
+            return (clamp(
+                targetBounds.origin.x + max(0, min(1, nx)) * targetBounds.width,
+                targetBounds.origin.y + max(0, min(1, ny)) * targetBounds.height
+            ), chosenID)
         }
 
         if let imgX = numeric(dict["imgX"]), let imgY = numeric(dict["imgY"]) {
-            if let meta = ScreenCapturer.shared.lastMeta(), meta.imageWidth > 0, meta.imageHeight > 0 {
+            if let meta = ScreenCapturer.shared.lastMeta(for: explicitID), meta.imageWidth > 0, meta.imageHeight > 0 {
                 let bounds = explicitID.map { CGDisplayBounds($0) } ?? meta.bounds
-                return CGPoint(
-                    x: bounds.origin.x + (imgX / Double(meta.imageWidth)) * bounds.width,
-                    y: bounds.origin.y + (imgY / Double(meta.imageHeight)) * bounds.height
-                )
+                let maxX = bounds.origin.x + max(1.0, bounds.width - 1.0)
+                let maxY = bounds.origin.y + max(1.0, bounds.height - 1.0)
+                let px = max(bounds.origin.x, min(maxX, bounds.origin.x + (imgX / Double(meta.imageWidth)) * bounds.width)).rounded()
+                let py = max(bounds.origin.y, min(maxY, bounds.origin.y + (imgY / Double(meta.imageHeight)) * bounds.height)).rounded()
+                return (CGPoint(x: px, y: py), meta.displayID)
             }
             throw InputError.invalidParameter("No screenshot metadata available yet for imgX/imgY mapping.")
         }
 
         if let x = numeric(dict["x"]), let y = numeric(dict["y"]) {
-            return CGPoint(x: x, y: y)
+            return (CGPoint(x: x.rounded(), y: y.rounded()), chosenID)
         }
 
         throw InputError.invalidParameter("Provide (nx, ny), (gridX, gridY), gridCell ('E5'), (imgX, imgY), or (x, y).")
@@ -210,9 +224,11 @@ final class InputController {
         controlLock.lock(); defer { controlLock.unlock() }
         try preflight()
 
-        // Ensure pointer position matches target right before firing mouseDown
+        // Warp cursor directly to exact Quartz global point (eliminates cross-display/Retina drift!)
+        // then emit mouseMoved so macOS hover states settle before mouseDown.
+        CGWarpMouseCursorPosition(target)
         postMouseEvent(type: .mouseMoved, point: target)
-        usleep(12_000)
+        usleep(18_000)
 
         let clickCount = max(1, min(3, clicks))
         let btnName = button.lowercased()

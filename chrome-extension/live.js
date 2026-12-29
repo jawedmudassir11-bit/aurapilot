@@ -478,16 +478,34 @@ function showRipple(e) {
   setTimeout(() => dot.remove(), 450);
 }
 
+function getRenderedImgRect(img) {
+  const r = img.getBoundingClientRect();
+  const nw = img.naturalWidth || 0;
+  const nh = img.naturalHeight || 0;
+  if (!nw || !nh || !r.width || !r.height) return r;
+  const boxRatio = r.width / r.height;
+  const imgRatio = nw / nh;
+  let w = r.width, h = r.height, left = r.left, top = r.top;
+  if (imgRatio > boxRatio) {
+    h = r.width / imgRatio;
+    top = r.top + (r.height - h) / 2;
+  } else {
+    w = r.height * imgRatio;
+    left = r.left + (r.width - w) / 2;
+  }
+  return { left, top, width: w, height: h };
+}
+
 const sImg = $("screenImg");
 let downPt = null;
 sImg.onmousedown = (e) => {
   if (e.button !== 0) return;
-  const r = sImg.getBoundingClientRect();
-  downPt = { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY };
+  const r = getRenderedImgRect(sImg);
+  downPt = { nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), x: e.clientX, y: e.clientY };
 };
 sImg.onmouseup = (e) => {
   if (e.button !== 0 || !downPt) return;
-  const r = sImg.getBoundingClientRect();
+  const r = getRenderedImgRect(sImg);
   const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
   showRipple(e);
@@ -500,14 +518,14 @@ sImg.onmouseup = (e) => {
   downPt = null;
 };
 sImg.ondblclick = (e) => {
-  const r = sImg.getBoundingClientRect();
-  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "left", clicks: 2, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
+  const r = getRenderedImgRect(sImg);
+  apFetch("POST", "/api/click", { nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), button: "left", clicks: 2, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
 };
 sImg.oncontextmenu = (e) => {
   e.preventDefault();
   showRipple(e);
-  const r = sImg.getBoundingClientRect();
-  apFetch("POST", "/api/click", { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, button: "right", clicks: 1, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
+  const r = getRenderedImgRect(sImg);
+  apFetch("POST", "/api/click", { nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), ny: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), button: "right", clicks: 1, displayId: apCfg.lastDisplayId || apCfg.selectedDisplayId || undefined }).catch(() => {});
 };
 sImg.onwheel = (e) => {
   e.preventDefault();

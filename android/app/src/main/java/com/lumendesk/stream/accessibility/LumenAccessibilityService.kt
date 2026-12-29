@@ -276,8 +276,8 @@ class LumenAccessibilityService : AccessibilityService() {
 
     suspend fun tapNormalized(nx: Float, ny: Float, clicks: Int = 1, durationMs: Long = 68L): Triple<Boolean, Int, Int> {
         val (w, h) = realScreenPx()
-        val x = (nx.coerceIn(0f, 1f) * w).roundToInt().coerceIn(0, w - 1)
-        val y = (ny.coerceIn(0f, 1f) * h).roundToInt().coerceIn(0, h - 1)
+        val x = (nx.coerceIn(0f, 1f) * w).roundToInt().coerceIn(1, (w - 2).coerceAtLeast(1))
+        val y = (ny.coerceIn(0f, 1f) * h).roundToInt().coerceIn(1, (h - 2).coerceAtLeast(1))
         val ok = tapPx(x, y, clicks, durationMs)
         return Triple(ok, x, y)
     }
@@ -298,11 +298,14 @@ class LumenAccessibilityService : AccessibilityService() {
     }
 
     suspend fun tapPx(x: Int, y: Int, clicks: Int = 1, durationMs: Long = 68L): Boolean {
+        val (w, h) = realScreenPx()
+        val sx = x.coerceIn(1, (w - 2).coerceAtLeast(1)).toFloat()
+        val sy = y.coerceIn(1, (h - 2).coerceAtLeast(1)).toFloat()
         val count = clicks.coerceIn(1, 4)
         var ok = true
         repeat(count) { idx ->
-            // Tiny 0.5f displacement + 68ms hold ensures games (Unity/Minecraft/WebViews) never drop synthetic taps!
-            ok = dispatchStroke(x.toFloat(), y.toFloat(), x + 0.5f, y.toFloat(), durationMs) && ok
+            // Tiny 0.1f displacement + 68ms hold ensures games & Compose buttons never drop synthetic taps!
+            ok = dispatchStroke(sx, sy, sx + 0.1f, sy, durationMs) && ok
             if (idx + 1 < count) delay(85L)
         }
         return ok

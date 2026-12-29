@@ -239,12 +239,12 @@ struct DesktopUpdateInfo: Codable {
 
 final class DesktopUpdater: ObservableObject {
     static let shared = DesktopUpdater()
-    static let localVersionCode = 530
-    static let localVersionName = "5.3.0"
+    static let localVersionCode = 540
+    static let localVersionName = "5.4.0"
     static let feedURL = URL(string: "https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json")!
 
     @Published var available: DesktopUpdateInfo?
-    @Published var statusText: String = "Up to date (v5.3.0)"
+    @Published var statusText: String = "Up to date (v5.4.0)"
     @Published var busy: Bool = false
 
     private init() {}
@@ -406,6 +406,10 @@ final class DesktopUpdater: ObservableObject {
                 try FileManager.default.removeItem(atPath: dstApp)
             }
             try FileManager.default.moveItem(atPath: staged, toPath: dstApp)
+            let xattr = Process()
+            xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+            xattr.arguments = ["-dr", "com.apple.quarantine", dstApp]
+            try? xattr.run(); xattr.waitUntilExit()
             return true
         } catch {
             try? FileManager.default.removeItem(atPath: staged)

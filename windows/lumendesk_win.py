@@ -137,6 +137,8 @@ class AuraState:
         self.recent_actions: List[Dict[str, Any]] = []
         self.held_keys: set[str] = set()
         self.last_meta: Dict[str, Any] = {}
+        self.last_ai_meta: Dict[str, Any] = {}
+        self.meta_by_display: Dict[int, Dict[str, Any]] = {}
         self.last_thumb: Optional[bytes] = None
         self.last_diff_pct = 0.0
         self.theme_id = "lumen_blue"
@@ -327,7 +329,20 @@ def list_displays() -> List[Dict[str, Any]]:
 def set_cursor_abs(x: float, y: float) -> None:
     if not IS_WIN:
         return
-    user32.SetCursorPos(int(round(x)), int(round(y)))
+    ix, iy = int(round(x)), int(round(y))
+    user32.SetCursorPos(ix, iy)
+    cx, cy = get_cursor()
+    # Mixed-DPI / multi-monitor fallback: exact normalized virtual-desktop SendInput!
+    if abs(cx - ix) > 1 or abs(cy - iy) > 1:
+        vx = int(user32.GetSystemMetrics(76))  # SM_XVIRTUALSCREEN
+        vy = int(user32.GetSystemMetrics(77))  # SM_YVIRTUALSCREEN
+        vw = max(1, int(user32.GetSystemMetrics(78)) - 1)  # SM_CXVIRTUALSCREEN
+        vh = max(1, int(user32.GetSystemMetrics(79)) - 1)  # SM_CYVIRTUALSCREEN
+        ax = int(round((ix - vx) * 65535.0 / vw))
+        ay = int(round((iy - vy) * 65535.0 / vh))
+        inp = INPUT(type=INPUT_MOUSE)
+        inp.u.mi = MOUSEINPUT(dx=ax, dy=ay, mouseData=0, dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, time=0, dwExtraInfo=0)
+        user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
 
 def mouse_button_event(button: str, down: bool) -> None:
@@ -381,11 +396,19 @@ def resolve_point(data: Dict[str, Any]) -> Tuple[int, int, int]:
             target = next((d for d in displays if int(d["id"]) == tid), None)
         except Exception:
             target = None
+    if target is None and STATE.last_ai_meta.get("bounds"):
+        b = STATE.last_ai_meta["bounds"]
+        target = {"id": STATE.last_ai_meta.get("displayID", 1), "x": b["x"], "y": b["y"], "width": b["width"], "height": b["height"]}
     if target is None and STATE.last_meta.get("bounds"):
         b = STATE.last_meta["bounds"]
         target = {"id": STATE.last_meta.get("displayID", 1), "x": b["x"], "y": b["y"], "width": b["width"], "height": b["height"]}
     if target is None:
         target = displays[0]
+
+    def _clamp(px: float, py: float) -> Tuple[int, int, int]:
+        mx = target["x"] + max(0, target["width"] - 1)
+        my = target["y"] + max(0, target["height"] - 1)
+        return (int(round(max(target["x"], min(mx, px)))), int(round(max(target["y"], min(my, py)))), int(target["id"]))
 
     # Grid cell A1..J10
     cell = str(data.get("gridCell") or "").strip().upper()
@@ -394,30 +417,24 @@ def resolve_point(data: Dict[str, Any]) -> Tuple[int, int, int]:
         if 1 <= row <= 10:
             col_i = (ord(cell[0]) - 65) + 0.5
             row_i = (row - 1) + 0.5
-            return (int(round(target["x"] + col_i / 10.0 * target["width"])),
-                    int(round(target["y"] + row_i / 10.0 * target["height"])),
-                    int(target["id"]))
+            return _clamp(target["x"] + col_i / 10.0 * target["width"], target["y"] + row_i / 10.0 * target["height"])
 
     if "gridX" in data and "gridY" in data:
         cx = max(0.0, min(1.0, float(data["gridX"]) / 100.0))
         cy = max(0.0, min(1.0, float(data["gridY"]) / 100.0))
-        return (int(round(target["x"] + cx * target["width"])),
-                int(round(target["y"] + cy * target["height"])),
-                int(target["id"]))
+        return _clamp(target["x"] + cx * target["width"], target["y"] + cy * target["height"])
 
     if "nx" in data and "ny" in data:
         nx = max(0.0, min(1.0, float(data["nx"])))
         ny = max(0.0, min(1.0, float(data["ny"])))
-        return (int(round(target["x"] + nx * target["width"])),
-                int(round(target["y"] + ny * target["height"])),
-                int(target["id"]))
+        return _clamp(target["x"] + nx * target["width"], target["y"] + ny * target["height"])
 
-    if "imgX" in data and "imgY" in data and STATE.last_meta:
-        iw = max(1, int(STATE.last_meta.get("imageWidth", 1)))
-        ih = max(1, int(STATE.last_meta.get("imageHeight", 1)))
-        return (int(round(target["x"] + float(data["imgX"]) / iw * target["width"])),
-                int(round(target["y"] + float(data["imgY"]) / ih * target["height"])),
-                int(target["id"]))
+    if "imgX" in data and "imgY" in data:
+        meta = STATE.meta_by_display.get(int(target["id"])) or STATE.last_ai_meta or STATE.last_meta
+        if meta:
+            iw = max(1, int(meta.get("imageWidth", 1)))
+            ih = max(1, int(meta.get("imageHeight", 1)))
+            return _clamp(target["x"] + float(data["imgX"]) / iw * target["width"], target["y"] + float(data["imgY"]) / ih * target["height"])
 
     if "x" in data and "y" in data:
         return (int(round(float(data["x"]))), int(round(float(data["y"]))), int(target["id"]))
@@ -491,7 +508,7 @@ def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id:
     return Image.alpha_composite(rgba, overlay).convert("RGB")
 
 
-def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False, marker: Optional[Tuple[float, float]] = None) -> Tuple[bytes, Dict[str, Any]]:
+def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False, marker: Optional[Tuple[float, float]] = None, silent: bool = False) -> Tuple[bytes, Dict[str, Any]]:
     if Image is None:
         raise RuntimeError("Pillow is required for screen capture on Windows. Run Setup-LumenDesk.bat or: pip install mss pillow")
 
@@ -538,6 +555,9 @@ def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, d
         "frameDiffPct": diff_pct,
     }
     STATE.last_meta = meta
+    STATE.meta_by_display[int(mon["id"])] = meta
+    if not silent:
+        STATE.last_ai_meta = meta
     return buf.getvalue(), meta
 
 
@@ -795,7 +815,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.3.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.4.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -803,7 +823,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.3.0 Studio</title>
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.4.0 Studio</title>
 <style>
 :root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
 *{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
@@ -825,7 +845,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
 .badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 5.3.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 5.4.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
   <div class='row'>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
@@ -945,7 +965,7 @@ refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "5.3.0", "updateAvailable": rem_code > 530 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "5.4.0", "updateAvailable": rem_code > 540 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -981,10 +1001,11 @@ refreshLog();
             q = float((qs.get("quality") or ["0.70"])[0])
             did = int(qs["displayId"][0]) if qs.get("displayId") and qs["displayId"][0].isdigit() else None
             grid = (qs.get("grid") or ["0"])[0] in ("1", "true")
-            if (qs.get("silent") or ["0"])[0] != "1":
+            is_silent = (qs.get("silent") or ["0"])[0] == "1"
+            if not is_silent:
                 STATE.touch_capture("Live Viewport Active")
             try:
-                data, meta = capture_frame(fmt, mw, q, did, grid=grid)
+                data, meta = capture_frame(fmt, mw, q, did, grid=grid, silent=is_silent)
                 b = meta["bounds"]
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png" if fmt == "png" else "image/jpeg")
@@ -1028,7 +1049,7 @@ refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "5.3.0",
+                "version": "5.4.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1298,7 +1319,7 @@ def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 5.3.0 (Windows)")
+        _log("LumenDesk 5.4.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1312,10 +1333,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.3.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.4.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 5.3.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 5.4.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -1336,7 +1357,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 5.3.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 5.4.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

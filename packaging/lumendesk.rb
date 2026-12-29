@@ -1,6 +1,6 @@
 cask "lumendesk" do
-  version "5.3.0"
-  sha256 "21a4b268a1345849282771673f42f9f8e7502b631f687cf0bd0ff5f3422662b4"
+  version "5.4.0"
+  sha256 "2d94188989981c3ff2fb8a2c731d647f2c3c08af6d368d25e93e9a37be4ef27e"
 
   url "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v#{version}/LumenDesk-macOS-v#{version}-Universal.dmg"
   name "LumenDesk"

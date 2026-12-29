@@ -118,7 +118,7 @@ object ScreenGridRenderer {
                 this.textSize = max(10f, w / 64f)
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
-            for (m in marks.take(48)) {
+            for (m in marks.take(60)) {
                 val l = (m.leftNx * w).coerceIn(0f, w - 1f)
                 val t = (m.topNx * h).coerceIn(0f, h - 1f)
                 val r = (m.rightNx * w).coerceIn(l + 2f, w)

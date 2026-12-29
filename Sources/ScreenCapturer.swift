@@ -118,6 +118,8 @@ final class ScreenCapturer {
 
     private let lock = NSLock()
     private var _lastMeta: ScreenshotMeta?
+    private var _lastAIMeta: ScreenshotMeta?
+    private var _metaByDisplay: [CGDirectDisplayID: ScreenshotMeta] = [:]
     private var _lastThumb: [UInt8] = []
     private var _lastDiffPct: Double = 0.0
     private var _lastDiffSeq: UInt64 = 0
@@ -141,6 +143,17 @@ final class ScreenCapturer {
     func lastMeta() -> ScreenshotMeta? {
         lock.lock(); defer { lock.unlock() }
         return _lastMeta
+    }
+
+    func lastAIMeta() -> ScreenshotMeta? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastAIMeta ?? _lastMeta
+    }
+
+    func lastMeta(for displayID: CGDirectDisplayID?) -> ScreenshotMeta? {
+        lock.lock(); defer { lock.unlock() }
+        if let id = displayID, let m = _metaByDisplay[id] { return m }
+        return _lastAIMeta ?? _lastMeta
     }
 
     func lastFrameDiffPct() -> Double {
@@ -330,6 +343,7 @@ final class ScreenCapturer {
         drawGrid: Bool = false,
         marker: CGPoint? = nil,
         forceFresh: Bool = false,
+        isSilentPreview: Bool = false,
         completion: @escaping (Result<(Data, ScreenshotMeta), Error>) -> Void
     ) {
         if !Permissions.status().screenRecording {
@@ -380,6 +394,8 @@ final class ScreenCapturer {
                     )
                     self.lock.lock()
                     self._lastMeta = meta
+                    self._metaByDisplay[actualID] = meta
+                    if !isSilentPreview { self._lastAIMeta = meta }
                     self._lastDiffPct = diffPct
                     self.lock.unlock()
                     completion(.success((encoded, meta)))
@@ -465,6 +481,8 @@ final class ScreenCapturer {
 
                 self.lock.lock()
                 self._lastMeta = meta
+                self._metaByDisplay[display.displayID] = meta
+                if !isSilentPreview { self._lastAIMeta = meta }
                 self._lastDiffPct = diffPct
                 self.lock.unlock()
 
@@ -558,7 +576,7 @@ final class ScreenCapturer {
                 if !hasSubs { return }
 
                 inFlight = true
-                self.captureFrame(format: "jpeg", maxWidth: 1280, quality: 0.68, includeOverlay: true) { res in
+                self.captureFrame(format: "jpeg", maxWidth: 1280, quality: 0.68, includeOverlay: true, isSilentPreview: true) { res in
                     defer { inFlight = false }
                     if case .success(let (data, _)) = res {
                         self.lock.lock()

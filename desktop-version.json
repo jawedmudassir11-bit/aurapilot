@@ -1,12 +1,12 @@
 {
-  "versionCode": 530,
-  "versionName": "5.3.0",
-  "macVersionCode": 530,
-  "macVersionName": "5.3.0",
-  "winVersionCode": 530,
-  "winVersionName": "5.3.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.3.0/LumenDesk-macOS-v5.3.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.3.0/LumenDesk-Windows-v5.3.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.3.0/LumenDesk-Windows-v5.3.0-Portable.zip",
-  "notes": "Fixed updaters across macOS & Windows! macOS 5.3.0 Universal now performs 1-click silent DMG mount -> replace /Applications/LumenDesk.app -> relaunch (and fixes the false 5.0.0->5.1.0 loop!). Windows 5.3.0 adds real Download Update button + per-OS version codes + cache-busting."
+  "versionCode": 540,
+  "versionName": "5.4.0",
+  "macVersionCode": 540,
+  "macVersionName": "5.4.0",
+  "winVersionCode": 540,
+  "winVersionName": "5.4.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-Windows-v5.4.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-Windows-v5.4.0-Portable.zip",
+  "notes": "Precision Click 5.4.0: fixes multi-monitor display metadata clobbering, adds CGWarpMouseCursorPosition (macOS Retina + dual-display) & SendInput VIRTUALDESK fallback (Windows mixed DPI), removes stale '4.2' UI labels dynamically, and includes 1-click silent DMG update + quarantine cleanup!"
 }

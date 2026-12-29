@@ -120,7 +120,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "5.3.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": DesktopUpdater.localVersionName, "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
             return
         }
 
@@ -150,7 +150,7 @@ final class HTTPServer {
                 let silent = (query["silent"] ?? "0") == "1"
                 let dID = query["displayId"].flatMap { UInt32($0) }
                 if !silent { AppState.shared.touchCaptureActivity(label: "Live Viewport Active") }
-                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid) { [weak self] res in
+                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid, isSilentPreview: silent) { [weak self] res in
                     switch res {
                     case .success(let (data, meta)):
                         let extra: [String: String] = [
@@ -282,8 +282,9 @@ final class HTTPServer {
                 let includeOverlay = (query["includeOverlay"] ?? "false") == "true"
                 let drawGrid = (query["grid"] ?? "0") == "1" || (query["grid"] ?? "false") == "true"
                 let dID = query["displayId"].flatMap { UInt32($0) }
-                if (query["silent"] ?? "0") != "1" { AppState.shared.touchCaptureActivity(label: "AI Viewing Screen") }
-                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid) { [weak self] res in
+                let silent = (query["silent"] ?? "0") == "1"
+                if !silent { AppState.shared.touchCaptureActivity(label: "AI Viewing Screen") }
+                ScreenCapturer.shared.captureFrame(format: fmt, maxWidth: maxW, quality: q, includeOverlay: includeOverlay, displayID: dID, drawGrid: drawGrid, isSilentPreview: silent) { [weak self] res in
                     switch res {
                     case .success(let (data, meta)):
                         let cursor = InputController.shared.currentCursor()
@@ -412,8 +413,11 @@ final class HTTPServer {
 
             case "/api/click":
                 var pt: CGPoint? = nil
+                var clickedDisplayID: CGDirectDisplayID = ScreenCapturer.shared.lastAIMeta()?.displayID ?? CGMainDisplayID()
                 if json["x"] != nil || json["nx"] != nil || json["imgX"] != nil || json["gridX"] != nil || json["gridCell"] != nil {
-                    pt = try InputController.shared.resolvePoint(from: json)
+                    let resolved = try InputController.shared.resolvePointWithDisplay(from: json)
+                    pt = resolved.point
+                    clickedDisplayID = resolved.displayID
                 }
                 let button = (json["button"] as? String) ?? "left"
                 let clicks = (json["clicks"] as? Int) ?? 1
@@ -421,15 +425,11 @@ final class HTTPServer {
                 let wantVerify = (json["verify"] as? Bool) == true || (query["verify"] ?? "0") == "1"
                 try InputController.shared.click(at: pt, button: button, clicks: clicks, moveDuration: num(json["moveDuration"]) ?? 0.22, precision: precision)
                 let finalPt = pt ?? InputController.shared.currentCursor()
-                var payload: [String: Any] = ["ok": true, "x": finalPt.x, "y": finalPt.y, "button": button, "clicks": clicks, "precision": precision]
+                var payload: [String: Any] = ["ok": true, "x": finalPt.x, "y": finalPt.y, "displayID": Int(clickedDisplayID), "button": button, "clicks": clicks, "precision": precision]
                 if wantVerify {
-                    // Wait briefly for UI hover/click response, then snap verified frame with crosshair at clicked point!
+                    // Wait briefly for UI hover/click response, then snap verified frame on the EXACT display clicked!
                     usleep(115_000)
-                    let dID = (json["displayId"] as? Int).map { CGDirectDisplayID($0) }
-                        ?? (json["displayID"] as? Int).map { CGDirectDisplayID($0) }
-                        ?? (json["displayId"] as? String).flatMap { UInt32($0) }
-                        ?? ScreenCapturer.shared.lastMeta()?.displayID
-                        ?? CGMainDisplayID()
+                    let dID = clickedDisplayID
                     let b = CGDisplayBounds(dID)
                     let nx = b.width > 0 ? max(0, min(1, (finalPt.x - b.origin.x) / b.width)) : 0.5
                     let ny = b.height > 0 ? max(0, min(1, (finalPt.y - b.origin.y) / b.height)) : 0.5

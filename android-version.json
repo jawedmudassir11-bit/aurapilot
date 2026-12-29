@@ -1,7 +1,7 @@
 {
-  "versionCode": 531,
-  "versionName": "5.3.1",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.1/LumenDesk-Stream-v5.3.1.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.1/LumenDesk-Stream-v5.3.1.aab",
-  "notes": "Fixed in-app updater on Android (atomic .part download + size & APK header verification, Main-thread installer launch, real error messages inside Settings, no-cache feed check). Includes Google-style Hardware AEC, server VAD, adaptive speaker barge-in, 1-tap Interrupt/Talk button & zero local AI."
+  "versionCode": 540,
+  "versionName": "5.4.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.4.0/LumenDesk-Stream-v5.4.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.4.0/LumenDesk-Stream-v5.4.0.aab",
+  "notes": "Precision Click 5.4.0: adds Android 14/15 onCapturedContentResize (eliminates black-bar letterboxing offsets!), draws all 60 Set-of-Mark #IDs (was 48), keeps main stream single-frame so 2x2 motion strips never scramble coords, and tightens tap clamping. Includes fixed updater, Hardware AEC, server VAD, barge-in & zero local AI."
 }
