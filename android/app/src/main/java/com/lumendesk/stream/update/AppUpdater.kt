@@ -38,14 +38,28 @@ object AppUpdater {
 
     fun isNewer(remoteCode: Int, localCode: Int = BuildConfig.VERSION_CODE): Boolean = remoteCode > localCode
 
-    suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
+    fun isValidApkHeader(header: ByteArray, fileSize: Long): Boolean {
+        return fileSize > 1_000_000L &&
+            header.size >= 4 &&
+            header[0] == 0x50.toByte() &&
+            header[1] == 0x4B.toByte() &&
+            header[2] == 0x03.toByte() &&
+            header[3] == 0x04.toByte()
+    }
+
+    suspend fun checkForUpdate(): UpdateInfo? = checkForUpdateResult().getOrNull()
+
+    suspend fun checkForUpdateResult(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder()
                 .url("$VERSION_JSON_URL?t=${System.currentTimeMillis()}")
                 .header("Cache-Control", "no-cache")
+                .header("Pragma", "no-cache")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("Update check failed (HTTP ${resp.code})"))
+                }
                 val raw = resp.body?.string().orEmpty()
                 val j = JSONObject(raw)
                 val code = j.optInt("versionCode", 0)
@@ -53,11 +67,13 @@ object AppUpdater {
                 val url = j.optString("apkUrl", "")
                 val notes = j.optString("notes", "")
                 if (isNewer(code) && url.startsWith("https://")) {
-                    UpdateInfo(code, name, url, notes)
-                } else null
+                    Result.success(UpdateInfo(code, name, url, notes))
+                } else {
+                    Result.success(null)
+                }
             }
-        } catch (_: Throwable) {
-            null
+        } catch (t: Throwable) {
+            Result.failure(IllegalStateException("Update check error: ${t.message ?: "network unavailable"}"))
         }
     }
 
@@ -72,22 +88,28 @@ object AppUpdater {
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${context.packageName}")
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(permIntent)
+                withContext(Dispatchers.Main) { context.startActivity(permIntent) }
                 return@withContext Result.failure(IllegalStateException("Allow 'Install unknown apps' for LumenDesk, then tap Update again."))
             }
 
-            val dir = File(context.getExternalFilesDir(null), "updates").apply { mkdirs() }
+            val dir = File(context.getExternalFilesDir(null) ?: context.cacheDir, "updates").apply { mkdirs() }
             val outFile = File(dir, "LumenDesk-Stream-${info.versionName}.apk")
+            val partFile = File(dir, "LumenDesk-Stream-${info.versionName}.apk.part")
+            if (partFile.exists()) partFile.delete()
             if (outFile.exists()) outFile.delete()
 
-            val req = Request.Builder().url(info.apkUrl).build()
+            val sep = if (info.apkUrl.contains("?")) "&" else "?"
+            val req = Request.Builder()
+                .url("${info.apkUrl}${sep}t=${System.currentTimeMillis()}")
+                .header("Cache-Control", "no-cache")
+                .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext Result.failure(IllegalStateException("Download failed (HTTP ${resp.code})"))
                 val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Empty download body"))
                 val total = body.contentLength()
                 var readTotal = 0L
                 body.byteStream().use { input ->
-                    FileOutputStream(outFile).use { output ->
+                    FileOutputStream(partFile).use { output ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
                             val n = input.read(buf)
@@ -95,11 +117,27 @@ object AppUpdater {
                             output.write(buf, 0, n)
                             readTotal += n
                             if (total > 0) {
-                                onProgress(((readTotal * 100L) / total).toInt().coerceIn(0, 100))
+                                val pct = ((readTotal * 100L) / total).toInt().coerceIn(0, 100)
+                                withContext(Dispatchers.Main) { onProgress(pct) }
                             }
                         }
                     }
                 }
+                if (total > 0 && readTotal != total) {
+                    partFile.delete()
+                    return@withContext Result.failure(IllegalStateException("Incomplete download ($readTotal / $total bytes)"))
+                }
+            }
+
+            val header = ByteArray(4)
+            partFile.inputStream().use { it.read(header) }
+            if (!isValidApkHeader(header, partFile.length())) {
+                partFile.delete()
+                return@withContext Result.failure(IllegalStateException("Downloaded file is not a valid APK package."))
+            }
+            if (!partFile.renameTo(outFile)) {
+                partFile.copyTo(outFile, overwrite = true)
+                partFile.delete()
             }
 
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
@@ -107,7 +145,7 @@ object AppUpdater {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(installIntent)
+            withContext(Dispatchers.Main) { context.startActivity(installIntent) }
             Result.success(Unit)
         } catch (t: Throwable) {
             Result.failure(t)

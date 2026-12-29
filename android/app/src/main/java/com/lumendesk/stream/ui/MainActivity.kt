@@ -734,12 +734,20 @@ private fun LumenDeskStreamApp(
                     Text("Settings", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Sky)
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = {
+                        updateStatus = "Checking…"
                         scope.launch {
-                            val res = AppUpdater.checkForUpdate()
-                            updateInfo = res
-                            updateStatus = if (res != null) "Update v${res.versionName} available!" else "Already on latest v${BuildConfig.VERSION_NAME}"
+                            val res = AppUpdater.checkForUpdateResult()
+                            res.onSuccess { info ->
+                                updateInfo = info
+                                updateStatus = if (info != null) "Update v${info.versionName} available!" else "Already on latest v${BuildConfig.VERSION_NAME}"
+                            }.onFailure { err ->
+                                updateStatus = err.message ?: "Update check failed"
+                            }
                         }
                     }) { Text("Check Updates", color = Cyan, fontSize = 12.sp) }
+                }
+                if (updateStatus.isNotBlank()) {
+                    Text(updateStatus, color = Sky, fontSize = 11.5.sp)
                 }
 
                 // Unlimited API Key Pool

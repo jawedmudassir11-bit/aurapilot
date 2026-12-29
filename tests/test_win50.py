@@ -27,10 +27,10 @@ def test_live_http_health_and_studio():
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
             body = json.loads(r.read().decode("utf-8"))
-            assert body["ok"] is True and body["version"] == "5.1.0"
+            assert body["ok"] is True and body["version"] == "5.3.0"
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
             html = r.read().decode("utf-8")
-            assert "Lumen" in html and "5.1.0" in html
+            assert "Lumen" in html and "5.3.0" in html and "installUpd" in html
     finally:
         srv.shutdown()
         srv.server_close()

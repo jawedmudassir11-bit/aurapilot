@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_BUNDLE="$ROOT_DIR/LumenDesk.app"
 MACOS_DIR="$APP_BUNDLE/Contents/MacOS"
 RES_DIR="$APP_BUNDLE/Contents/Resources"
-VERSION="${LUMENDESK_VERSION:-5.0.0}"
+VERSION="${LUMENDESK_VERSION:-5.3.0}"
 UNIVERSAL="${UNIVERSAL:-0}"
 BUILD_DMG="${BUILD_DMG:-0}"
 

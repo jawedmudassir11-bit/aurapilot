@@ -225,74 +225,191 @@ final class DesktopKeyPool: ObservableObject {
 struct DesktopUpdateInfo: Codable {
     let versionCode: Int
     let versionName: String
+    let macVersionCode: Int?
+    let macVersionName: String?
+    let winVersionCode: Int?
+    let winVersionName: String?
     let macDmgUrl: String
     let winExeUrl: String
     let notes: String
+
+    var effectiveMacVersionCode: Int { macVersionCode ?? versionCode }
+    var effectiveMacVersionName: String { (macVersionName?.isEmpty == false ? macVersionName! : versionName) }
 }
 
 final class DesktopUpdater: ObservableObject {
     static let shared = DesktopUpdater()
-    static let localVersionCode = 500
-    static let localVersionName = "5.0.0"
+    static let localVersionCode = 530
+    static let localVersionName = "5.3.0"
     static let feedURL = URL(string: "https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json")!
 
     @Published var available: DesktopUpdateInfo?
-    @Published var statusText: String = "Up to date (v5.0.0)"
+    @Published var statusText: String = "Up to date (v5.3.0)"
     @Published var busy: Bool = false
 
     private init() {}
 
-    func check(silent: Bool = false) {
+    func check(silent: Bool = false, completion: ((DesktopUpdateInfo?, String?) -> Void)? = nil) {
         if !silent { statusText = "Checking for updates…" }
-        var req = URLRequest(url: Self.feedURL)
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        req.timeoutInterval = 10
-        URLSession.shared.dataTask(with: req) { data, _, err in
+        var comps = URLComponents(url: Self.feedURL, resolvingAgainstBaseURL: false)
+        comps?.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
+        guard let url = comps?.url else {
+            completion?(nil, "Invalid feed URL")
+            return
+        }
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        req.timeoutInterval = 12
+        URLSession.shared.dataTask(with: req) { data, resp, err in
             DispatchQueue.main.async {
                 if let err = err {
-                    if !silent { self.statusText = "Check failed: \(err.localizedDescription)" }
+                    let msg = "Check failed: \(err.localizedDescription)"
+                    if !silent { self.statusText = msg }
+                    completion?(nil, msg)
+                    return
+                }
+                if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    let msg = "Update server returned HTTP \(http.statusCode)"
+                    if !silent { self.statusText = msg }
+                    completion?(nil, msg)
                     return
                 }
                 guard let data = data,
                       let info = try? JSONDecoder().decode(DesktopUpdateInfo.self, from: data) else {
-                    if !silent { self.statusText = "Invalid update feed." }
+                    let msg = "Invalid update feed."
+                    if !silent { self.statusText = msg }
+                    completion?(nil, msg)
                     return
                 }
-                if info.versionCode > Self.localVersionCode {
+                if info.effectiveMacVersionCode > Self.localVersionCode, info.macDmgUrl.hasPrefix("https://") {
                     self.available = info
-                    self.statusText = "Update v\(info.versionName) available!"
+                    self.statusText = "Update v\(info.effectiveMacVersionName) available!"
+                    completion?(info, nil)
                 } else {
                     self.available = nil
                     if !silent { self.statusText = "Latest version installed (v\(Self.localVersionName))" }
+                    completion?(nil, nil)
                 }
             }
         }.resume()
     }
 
-    func downloadAndOpenDmg() {
+    func downloadAndOpenDmg() { downloadAndInstall() }
+
+    func downloadAndInstall() {
         guard let info = available, let url = URL(string: info.macDmgUrl) else { return }
         busy = true
-        statusText = "Downloading v\(info.versionName)…"
-        URLSession.shared.downloadTask(with: url) { tmp, _, err in
-            DispatchQueue.main.async {
-                self.busy = false
-                if let err = err {
+        let targetName = info.effectiveMacVersionName
+        statusText = "Downloading v\(targetName)…"
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = 120
+        URLSession.shared.downloadTask(with: req) { tmp, resp, err in
+            if let err = err {
+                DispatchQueue.main.async {
+                    self.busy = false
                     self.statusText = "Download failed: \(err.localizedDescription)"
-                    return
                 }
-                guard let tmp = tmp else { self.statusText = "Empty download."; return }
-                let dlDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-                    ?? FileManager.default.temporaryDirectory
-                let dest = dlDir.appendingPathComponent("LumenDesk-macOS-v\(info.versionName)-Universal.dmg")
+                return
+            }
+            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.statusText = "Download failed (HTTP \(http.statusCode))"
+                }
+                return
+            }
+            guard let tmp = tmp else {
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.statusText = "Empty download."
+                }
+                return
+            }
+            let dlDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            let dest = dlDir.appendingPathComponent("LumenDesk-macOS-v\(targetName)-Universal.dmg")
+            do {
+                let attrs = try FileManager.default.attributesOfItem(atPath: tmp.path)
+                let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+                guard size > 500_000 else {
+                    throw NSError(domain: "DesktopUpdater", code: 1, userInfo: [NSLocalizedDescriptionKey: "Downloaded DMG is too small (\(size) bytes)"])
+                }
                 try? FileManager.default.removeItem(at: dest)
-                do {
-                    try FileManager.default.moveItem(at: tmp, to: dest)
-                    self.statusText = "Opened DMG in Finder — drag LumenDesk to Applications!"
-                    NSWorkspace.shared.open(dest)
-                } catch {
+                try FileManager.default.moveItem(at: tmp, to: dest)
+            } catch {
+                DispatchQueue.main.async {
+                    self.busy = false
                     self.statusText = "Save error: \(error.localizedDescription)"
+                }
+                return
+            }
+
+            // Attempt silent in-place mount -> ditto -> /Applications -> relaunch (falls back to Finder if denied)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let installed = Self.silentInstallDmg(dest)
+                DispatchQueue.main.async {
+                    self.busy = false
+                    if installed {
+                        self.statusText = "Installed v\(targetName)! Relaunching…"
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            let p = Process()
+                            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                            p.arguments = ["-n", "/Applications/LumenDesk.app"]
+                            try? p.run()
+                            NSApp.terminate(nil)
+                        }
+                    } else {
+                        self.statusText = "Opened DMG — drag LumenDesk to Applications to finish."
+                        NSWorkspace.shared.open(dest)
+                    }
                 }
             }
         }.resume()
+    }
+
+    private static func silentInstallDmg(_ dmgURL: URL) -> Bool {
+        let mnt = "/tmp/lumendesk-upd-\(Int(Date().timeIntervalSince1970))"
+        try? FileManager.default.createDirectory(atPath: mnt, withIntermediateDirectories: true)
+        defer {
+            let detach = Process()
+            detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            detach.arguments = ["detach", mnt, "-quiet", "-force"]
+            try? detach.run()
+            detach.waitUntilExit()
+            try? FileManager.default.removeItem(atPath: mnt)
+        }
+        let attach = Process()
+        attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        attach.arguments = ["attach", dmgURL.path, "-nobrowse", "-readonly", "-quiet", "-mountpoint", mnt]
+        do { try attach.run(); attach.waitUntilExit() } catch { return false }
+        guard attach.terminationStatus == 0 else { return false }
+
+        let srcApp = "\(mnt)/LumenDesk.app"
+        let dstApp = "/Applications/LumenDesk.app"
+        guard FileManager.default.fileExists(atPath: srcApp) else { return false }
+        guard FileManager.default.isWritableFile(atPath: "/Applications") else { return false }
+
+        let staged = "/Applications/.LumenDesk-new.app"
+        try? FileManager.default.removeItem(atPath: staged)
+        let copy = Process()
+        copy.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        copy.arguments = [srcApp, staged]
+        do { try copy.run(); copy.waitUntilExit() } catch { return false }
+        guard copy.terminationStatus == 0 else {
+            try? FileManager.default.removeItem(atPath: staged)
+            return false
+        }
+        do {
+            if FileManager.default.fileExists(atPath: dstApp) {
+                try FileManager.default.removeItem(atPath: dstApp)
+            }
+            try FileManager.default.moveItem(atPath: staged, toPath: dstApp)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(atPath: staged)
+            return false
+        }
     }
 }

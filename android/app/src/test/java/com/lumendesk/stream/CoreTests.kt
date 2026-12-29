@@ -105,9 +105,12 @@ class CoreTests {
 
     @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 530, localCode = 520))
-        assertFalse(AppUpdater.isNewer(remoteCode = 530, localCode = 530))
-        assertFalse(AppUpdater.isNewer(remoteCode = 520, localCode = 530))
+        assertTrue(AppUpdater.isNewer(remoteCode = 531, localCode = 530))
+        assertFalse(AppUpdater.isNewer(remoteCode = 531, localCode = 531))
+        assertFalse(AppUpdater.isNewer(remoteCode = 530, localCode = 531))
+        assertTrue(AppUpdater.isValidApkHeader(byteArrayOf(0x50, 0x4B, 0x03, 0x04), 5_000_000L))
+        assertFalse(AppUpdater.isValidApkHeader(byteArrayOf(0x3C, 0x21, 0x44, 0x4F), 5_000_000L))
+        assertFalse(AppUpdater.isValidApkHeader(byteArrayOf(0x50, 0x4B, 0x03, 0x04), 10_000L))
     }
 
     @Test

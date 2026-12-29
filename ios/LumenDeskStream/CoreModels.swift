@@ -186,24 +186,46 @@ struct iOSUpdateInfo: Codable {
 
 @MainActor
 final class iOSUpdater: ObservableObject {
-    @Published var status = "v4.5.0"
+    static var localVersionCode: Int {
+        Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 500
+    }
+    static var localVersionName: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "5.0.0"
+    }
+
+    @Published var status = "v\(iOSUpdater.localVersionName)"
     @Published var updateAvailable: iOSUpdateInfo?
 
     func check() {
-        guard let url = URL(string: "https://jawedmudassir11-bit.github.io/aurapilot/ios-version.json") else { return }
+        let ts = Int(Date().timeIntervalSince1970)
+        guard let url = URL(string: "https://jawedmudassir11-bit.github.io/aurapilot/ios-version.json?t=\(ts)") else { return }
+        status = "Checking…"
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         Task {
             do {
-                let (data, _) = try await URLSession.shared.data(from: url)
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    status = "Check failed (HTTP \(http.statusCode))"
+                    return
+                }
                 let info = try JSONDecoder().decode(iOSUpdateInfo.self, from: data)
-                if info.versionCode > 450 {
+                if info.versionCode > Self.localVersionCode, info.ipaUrl.hasPrefix("https://") {
                     updateAvailable = info
                     status = "Update v\(info.versionName) ready"
                 } else {
-                    status = "Up to date (v4.5.0)"
+                    updateAvailable = nil
+                    status = "Up to date (v\(Self.localVersionName))"
                 }
             } catch {
-                status = "Check failed"
+                status = "Check failed: \(error.localizedDescription)"
             }
         }
+    }
+
+    func openUpdate() {
+        guard let ipa = updateAvailable?.ipaUrl, let url = URL(string: ipa) else { return }
+        UIApplication.shared.open(url)
     }
 }

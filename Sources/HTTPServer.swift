@@ -120,7 +120,7 @@ final class HTTPServer {
         }
 
         if path == "/health" && method == "GET" {
-            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "5.0.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
+            sendJSON(conn: conn, obj: ["ok": true, "name": "LumenDesk", "version": "5.3.0", "platform": "macos", "port": Int(AppState.shared.port), "activeStreams": ScreenCapturer.shared.activeStreamCount()])
             return
         }
 
@@ -213,15 +213,24 @@ final class HTTPServer {
                 sendJSON(conn: conn, obj: ["ok": true, "genres": UniversalDesktopGames.jsonArray()])
                 return
             case "/api/update_check":
-                DesktopUpdater.shared.check(silent: false)
-                let avail = DesktopUpdater.shared.available
-                sendJSON(conn: conn, obj: [
-                    "ok": true,
-                    "current": DesktopUpdater.localVersionName,
-                    "updateAvailable": avail != nil,
-                    "latest": avail?.versionName ?? DesktopUpdater.localVersionName,
-                    "macDmgUrl": avail?.macDmgUrl ?? ""
-                ])
+                DesktopUpdater.shared.check(silent: false) { [weak self] avail, errMsg in
+                    if let errMsg = errMsg {
+                        self?.sendJSON(conn: conn, status: "502 Bad Gateway", obj: [
+                            "ok": false,
+                            "current": DesktopUpdater.localVersionName,
+                            "error": errMsg
+                        ])
+                    } else {
+                        self?.sendJSON(conn: conn, obj: [
+                            "ok": true,
+                            "current": DesktopUpdater.localVersionName,
+                            "updateAvailable": avail != nil,
+                            "latest": avail?.effectiveMacVersionName ?? DesktopUpdater.localVersionName,
+                            "macDmgUrl": avail?.macDmgUrl ?? "",
+                            "notes": avail?.notes ?? ""
+                        ])
+                    }
+                }
                 return
             case "/api/motion_strip":
                 if let jpg = DesktopMotionBuffer.shared.buildStripJPEG(quality: 0.78) {

@@ -795,7 +795,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.1.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "5.3.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -803,7 +803,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.1.0 Studio</title>
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 5.3.0 Studio</title>
 <style>
 :root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
 *{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
@@ -825,7 +825,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
 .badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 5.1.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 5.3.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
   <div class='row'>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
@@ -857,6 +857,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
       <div class='row' style='margin-top:8px'>
         <button class='pill ghost' onclick='probeOllama()'>Probe Ollama Offline AI</button>
         <button class='pill ghost' onclick='showPair()'>Show Pairing Info</button>
+        <button class='pill ghost' id='updBtn' onclick='installUpd()' style='display:none'>Download Update</button>
       </div>
       <div id='hubOut' style='font-size:11px;color:var(--sky);margin-top:6px'></div>
     </div>
@@ -887,7 +888,8 @@ async function motionStrip(){{autoOn=false;document.getElementById('autoBtn').te
 async function saveScopes(){{await api('POST','/api/scopes',{{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value}});document.getElementById('hubOut').textContent='Saved security & voice profile.';}}
 async function probeOllama(){{const d=await api('GET','/api/ollama');document.getElementById('hubOut').textContent=d.ok?('Ollama Online: '+(d.models||[]).join(', ')):'Ollama offline — install ollama.com for $0 local AI';}}
 async function showPair(){{const d=await api('GET','/api/pair_info');document.getElementById('hubOut').textContent='Pair URI: '+d.scheme+' (use ~/.lumendesk/token)';}}
-async function checkUpd(){{const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.updateAvailable?('Update v'+d.latest+' ready: '+d.winExeUrl):('Up to date (v'+d.current+')');}}
+async function checkUpd(){{const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.ok?(d.updateAvailable?('Update v'+d.latest+' ready!'):('Up to date (v'+d.current+')')):(d.error||'Update check failed');document.getElementById('updBtn').style.display=d.updateAvailable?'inline-flex':'none';}}
+async function installUpd(){{document.getElementById('hubOut').textContent='Downloading update to Downloads…';const d=await api('POST','/api/update_install',{{}});document.getElementById('hubOut').textContent=d.ok?('Saved '+d.path+' — opened in Explorer!'):('Update error: '+(d.error||'failed'));}}
 async function refreshLog(){{const d=await api('GET','/api/timeline');document.getElementById('logBox').innerHTML=(d.steps||[]).map(s=>s.ts+' · '+s.action+' — '+s.detail).join('<br/>')||'No actions yet';}}
 setInterval(()=>{{if(autoOn)document.getElementById('view').src='/frame.jpg?grid=1&maxWidth=1280&silent=1&token='+T+'&_='+Date.now();}},950);
 refreshLog();
@@ -936,11 +938,16 @@ refreshLog();
 
         if path == "/api/update_check":
             try:
-                with urllib.request.urlopen("https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json", timeout=8) as r:
+                url = f"https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json?t={int(time.time())}"
+                req = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
+                with urllib.request.urlopen(req, timeout=10) as r:
                     info = json.loads(r.read().decode("utf-8"))
-                self._send_json({"ok": True, "current": "5.1.0", "updateAvailable": int(info.get("versionCode", 0)) > 510, "latest": info.get("versionName"), "winExeUrl": info.get("winExeUrl"), "notes": info.get("notes")})
+                rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
+                rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
+                dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
+                self._send_json({"ok": True, "current": "5.3.0", "updateAvailable": rem_code > 530 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
-                self._send_json({"ok": False, "error": str(e)}, 500)
+                self._send_json({"ok": False, "error": str(e)}, 502)
             return
 
         if path == "/api/privacy":
@@ -1021,7 +1028,7 @@ refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "5.1.0",
+                "version": "5.3.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1119,6 +1126,35 @@ refreshLog();
                 task = {"id": len(STATE.task_queue) + 1, "device": str(body.get("device", "windows")), "goal": str(body.get("goal", "")), "status": "queued"}
                 STATE.task_queue.append(task)
                 self._send_json({"ok": True, "task": task}); return
+            if path == "/api/update_install":
+                url = f"https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json?t={int(time.time())}"
+                req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    info = json.loads(r.read().decode("utf-8"))
+                dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
+                if not dl_url.startswith("https://"):
+                    raise ValueError("No valid Windows update URL found in desktop-version.json")
+                dl_dir = pathlib.Path.home() / "Downloads"
+                dl_dir.mkdir(parents=True, exist_ok=True)
+                fname = dl_url.split("/")[-1].split("?")[0] or "LumenDesk-Windows-Update.zip"
+                dest = dl_dir / fname
+                part = dl_dir / (fname + ".part")
+                if part.exists():
+                    part.unlink()
+                dl_req = urllib.request.Request(dl_url, headers={"Cache-Control": "no-cache"})
+                with urllib.request.urlopen(dl_req, timeout=120) as r, open(part, "wb") as f:
+                    while True:
+                        chunk = r.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                if part.stat().st_size < 500_000:
+                    part.unlink(missing_ok=True)
+                    raise RuntimeError("Downloaded update file is incomplete/too small")
+                part.replace(dest)
+                if IS_WIN:
+                    subprocess.Popen(["explorer", "/select,", str(dest)])
+                self._send_json({"ok": True, "path": str(dest), "size": dest.stat().st_size}); return
             if path == "/api/relay":
                 target = str(body.get("targetUrl", "")).rstrip("/")
                 subpath = str(body.get("path", "/api/action"))
@@ -1262,7 +1298,7 @@ def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 5.1.0 (Windows)")
+        _log("LumenDesk 5.3.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1276,10 +1312,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.1.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "5.3.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 5.1.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 5.3.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -1300,7 +1336,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 5.1.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 5.3.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

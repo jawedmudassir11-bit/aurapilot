@@ -1,8 +1,12 @@
 {
-  "versionCode": 510,
-  "versionName": "5.1.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.0.0/LumenDesk-macOS-v5.0.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.1.0/LumenDesk-Windows-v5.1.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.1.0/LumenDesk-Windows-v5.1.0-Portable.zip",
-  "notes": "Windows 5.1.0 crash-fix release: fixes --noconsole stdout crash, 64-bit HWND truncation, missing mss/PIL bundles, adds single-instance detection, port auto-fallback, server-ready launch wait, live /health CI smoke test, Portable ZIP (instant launch, zero temp extraction), and interactive Liquid Glass Studio! (macOS Universal DMG remains 5.0.0.)"
+  "versionCode": 530,
+  "versionName": "5.3.0",
+  "macVersionCode": 530,
+  "macVersionName": "5.3.0",
+  "winVersionCode": 530,
+  "winVersionName": "5.3.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.3.0/LumenDesk-macOS-v5.3.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.3.0/LumenDesk-Windows-v5.3.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.3.0/LumenDesk-Windows-v5.3.0-Portable.zip",
+  "notes": "Fixed updaters across macOS & Windows! macOS 5.3.0 Universal now performs 1-click silent DMG mount -> replace /Applications/LumenDesk.app -> relaunch (and fixes the false 5.0.0->5.1.0 loop!). Windows 5.3.0 adds real Download Update button + per-OS version codes + cache-busting."
 }

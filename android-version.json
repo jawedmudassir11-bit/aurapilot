@@ -1,7 +1,7 @@
 {
-  "versionCode": 530,
-  "versionName": "5.3.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.0/LumenDesk-Stream-v5.3.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.0/LumenDesk-Stream-v5.3.0.aab",
-  "notes": "Google-style Hardware AEC (MODE_IN_COMMUNICATION + USAGE_VOICE_COMMUNICATION loudspeaker chip routing) + Server-Side VAD (START_SENSITIVITY_LOW + activityHandling) + Adaptive Speaker Barge-In + 'Interrupt Live responses' toggle + 1-tap Interrupt/Talk button! Single-engine iOS VoiceProcessing AEC. Zero local AI models. 63 native tools, signed APK + AAB (in-place over 5.2.0)."
+  "versionCode": 531,
+  "versionName": "5.3.1",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.1/LumenDesk-Stream-v5.3.1.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.3.1/LumenDesk-Stream-v5.3.1.aab",
+  "notes": "Fixed in-app updater on Android (atomic .part download + size & APK header verification, Main-thread installer launch, real error messages inside Settings, no-cache feed check). Includes Google-style Hardware AEC, server VAD, adaptive speaker barge-in, 1-tap Interrupt/Talk button & zero local AI."
 }

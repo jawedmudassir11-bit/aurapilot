@@ -1175,15 +1175,15 @@ private struct SafetyMCPView: View {
                 .foregroundStyle(.secondary)
         }
 
-        CardBox(title: "In-App Auto-Updater (LumenDesk 5.0.0 Universal)", icon: "arrow.down.circle.fill") {
+        CardBox(title: "In-App Auto-Updater (LumenDesk 5.3.0 Universal)", icon: "arrow.down.circle.fill") {
             HStack {
                 Text(updater.statusText).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Check Updates") { updater.check(silent: false) }
                     .buttonStyle(.bordered)
                 if updater.available != nil {
-                    Button(updater.busy ? "Downloading…" : "Download & Open DMG") {
-                        updater.downloadAndOpenDmg()
+                    Button(updater.busy ? "Installing…" : "Update & Relaunch") {
+                        updater.downloadAndInstall()
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(updater.busy)

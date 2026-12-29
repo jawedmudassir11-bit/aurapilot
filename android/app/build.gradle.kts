@@ -12,8 +12,8 @@ android {
         applicationId = "com.lumendesk.stream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 530
-        versionName = "5.3.0"
+        versionCode = 531
+        versionName = "5.3.1"
 
         vectorDrawables {
             useSupportLibrary = true

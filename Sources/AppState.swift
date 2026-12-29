@@ -449,7 +449,7 @@ final class AppState {
         return [
             "ok": true,
             "name": "LumenDesk",
-            "version": "5.0.0",
+            "version": "5.3.0",
             "port": Int(port),
             "mode": mode,
             "statusText": statusText,
