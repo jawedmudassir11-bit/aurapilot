@@ -376,6 +376,20 @@ final class HTTPServer {
                 } else {
                     sendJSON(conn: conn, status: "400 Bad Request", obj: ["ok": false, "error": "Capture a screen frame first."])
                 }
+            case "/api/relay":
+                guard let target = json["targetUrl"] as? String, let url = URL(string: target.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + ((json["path"] as? String) ?? "/api/action")) else {
+                    throw InputError.invalidParameter("Provide valid targetUrl.")
+                }
+                var req = URLRequest(url: url); req.httpMethod = "POST"; req.timeoutInterval = 8
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                if let tok = json["token"] as? String, !tok.isEmpty { req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization") }
+                req.httpBody = try? JSONSerialization.data(withJSONObject: (json["payload"] as? [String: Any]) ?? [:])
+                URLSession.shared.dataTask(with: req) { rdata, resp, err in
+                    if let err = err { self.sendJSON(conn: conn, status: "502 Bad Gateway", obj: ["ok": false, "error": err.localizedDescription]); return }
+                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    let txt = String(data: rdata ?? Data(), encoding: .utf8) ?? ""
+                    self.sendJSON(conn: conn, obj: ["ok": (200...299).contains(code), "statusCode": code, "response": String(txt.prefix(400))])
+                }.resume()
             case "/api/move":
                 let pt = try InputController.shared.resolvePoint(from: json)
                 try InputController.shared.moveMouse(

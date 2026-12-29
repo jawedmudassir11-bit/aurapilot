@@ -544,6 +544,7 @@ function stopPlaybackQueue() {
     try { src.stop(); } catch (_) {}
   }
   activeSources = [];
+  window.__ldAiSpeakingUntil = 0;
   if (playCtx) nextPlayTime = playCtx.currentTime;
 }
 
@@ -568,6 +569,9 @@ function enqueuePcm24k(b64) {
   const startAt = Math.max(ctx.currentTime + 0.025, nextPlayTime);
   src.start(startAt);
   nextPlayTime = startAt + buf.duration;
+  // Echo Guard: track exact playback finish (+550ms room-reverb hangover) so AI voice NEVER loops back into mic!
+  const remainingMs = Math.max(0, (nextPlayTime - ctx.currentTime) * 1000);
+  window.__ldAiSpeakingUntil = performance.now() + remainingMs + 550;
   activeSources.push(src);
   src.onended = () => {
     activeSources = activeSources.filter((s) => s !== src);
@@ -614,9 +618,10 @@ async function startMic() {
     micProc.port.onmessage = (ev) => {
       if (!isLive || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return;
       const { pcm16, rms } = ev.data || {};
+      const aiSpeaking = activeSources.length > 0 || performance.now() < (window.__ldAiSpeakingUntil || 0);
       const bar = $("micBar");
-      if (bar) bar.style.width = isMuted ? "0%" : `${Math.min(100, Math.round((rms || 0) * 380))}%`;
-      if (isMuted || !pcm16) return;
+      if (bar) bar.style.width = (isMuted || aiSpeaking) ? "0%" : `${Math.min(100, Math.round((rms || 0) * 380))}%`;
+      if (isMuted || aiSpeaking || !pcm16) return;
       const b64 = bytesToBase64(new Uint8Array(pcm16));
       ws.send(JSON.stringify({
         realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } }

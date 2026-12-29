@@ -30,9 +30,28 @@ import com.lumendesk.stream.ui.StreamState
 import java.util.Locale
 
 /**
- * Hands-free wake-word listener ("Hey Lumen" / "Lumen") using on-device Android SpeechRecognizer.
- * ZERO Gemini API cost while listening! Automatically pauses while Stream is active so the mic never conflicts.
+ * Reliable hands-free wake-word listener ("Hey Lumen" / "Lumen") using Android SpeechRecognizer.
+ * - Matches common phonetic variants ("hey luman", "loomen", "hay lumen", "a lumen", "lu men", etc.)!
+ * - Recreates SpeechRecognizer automatically on hard errors so it never silently dies!
+ * - Uses Android Overlay exemption + high-priority wake notification fallback on Android 10-15!
+ * - Pauses recognition during TTS replies (+650ms) so it never hears itself!
  */
+/** Pure-JVM phonetic wake-word matcher (handles real Android SpeechRecognizer mis-spellings of "Lumen"!). */
+object WakeWordMatcher {
+    private val WAKE_REGEX = Regex(
+        "\\b(hey|hay|hi|ok|okay|he|a)?\\s*(lumen|luman|loomen|leuman|louman|luming|lu\\s+men|le\\s+men|luminous|lumean|lomen)\\b"
+    )
+    private val WAKE_PREFIX_REGEX = Regex(
+        "\\b(hey|hay|hi|ok|okay)\\s+(human|lemon|roman|newman|woman|lumen|luman|loomen|luming)\\b"
+    )
+
+    fun matches(raw: String): Boolean {
+        val p = raw.trim().lowercase(Locale.US)
+        if (p.isEmpty()) return false
+        return WAKE_REGEX.containsMatchIn(p) || WAKE_PREFIX_REGEX.containsMatchIn(p)
+    }
+}
+
 class WakeWordService : Service() {
 
     companion object {
@@ -42,7 +61,11 @@ class WakeWordService : Service() {
         const val ACTION_RESUME_AFTER_STREAM = "com.lumendesk.stream.WAKE_RESUME"
 
         private const val CHANNEL_ID = "lumendesk_wake_channel"
+        private const val ALERT_CHANNEL_ID = "lumendesk_wake_alert_channel"
         private const val NOTIF_ID = 4202
+        private const val ALERT_NOTIF_ID = 4203
+
+        fun matchesWakePhrase(raw: String): Boolean = WakeWordMatcher.matches(raw)
 
         @Volatile
         var isRunning: Boolean = false
@@ -74,6 +97,8 @@ class WakeWordService : Service() {
     private var pausedForStream = false
     private var active = false
     private var lastTriggerAt = 0L
+    private var useOfflineHint = true
+    private var consecutiveErrors = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -85,7 +110,7 @@ class WakeWordService : Service() {
                 try { tts?.language = Locale.US } catch (_: Throwable) {}
             }
         }
-        ensureChannel()
+        ensureChannels()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -105,30 +130,39 @@ class WakeWordService : Service() {
             }
             ACTION_RESUME_AFTER_STREAM -> {
                 pausedForStream = false
-                if (active) scheduleListen(700L)
+                if (active) scheduleListen(800L)
                 return START_STICKY
             }
             ACTION_START -> {
                 active = true
                 isRunning = true
                 pausedForStream = false
+                consecutiveErrors = 0
                 val notif = buildNotification()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 } else {
                     startForeground(NOTIF_ID, notif)
                 }
-                scheduleListen(250L)
+                if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                    StreamState.addMessage(MsgRole.ERROR, "Wake word unavailable: install/enable Google Speech Services on this device.")
+                } else {
+                    StreamState.addMessage(MsgRole.SYS, "Hey Lumen wake listener active! Say \"Hey Lumen\" anytime.")
+                    scheduleListen(300L)
+                }
             }
         }
         return START_STICKY
     }
 
-    private fun scheduleListen(delayMs: Long) {
+    private fun scheduleListen(delayMs: Long, recreate: Boolean = false) {
         handler.removeCallbacks(listenRunnable)
-        if (active && !pausedForStream) {
-            handler.postDelayed(listenRunnable, delayMs)
+        if (!active || pausedForStream) return
+        if (recreate) {
+            try { recognizer?.destroy() } catch (_: Throwable) {}
+            recognizer = null
         }
+        handler.postDelayed(listenRunnable, delayMs)
     }
 
     private val listenRunnable = Runnable {
@@ -141,19 +175,21 @@ class WakeWordService : Service() {
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            if (useOfflineHint) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         try {
             recognizer?.startListening(intent)
         } catch (_: Throwable) {
-            scheduleListen(1200L)
+            scheduleListen(1200L, recreate = true)
         }
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onReadyForSpeech(params: Bundle?) { consecutiveErrors = 0 }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
@@ -161,7 +197,23 @@ class WakeWordService : Service() {
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onError(error: Int) {
-            scheduleListen(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 900L else 550L)
+            consecutiveErrors += 1
+            // If offline language pack isn't downloaded, automatically fall back to default recognition!
+            if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_NETWORK) {
+                useOfflineHint = false
+            }
+            val hard = error == SpeechRecognizer.ERROR_CLIENT ||
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                error == SpeechRecognizer.ERROR_AUDIO ||
+                error == SpeechRecognizer.ERROR_SERVER ||
+                consecutiveErrors >= 3
+            val delay = when (error) {
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1100L
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 300L
+                else -> 750L
+            }
+            if (hard) consecutiveErrors = 0
+            scheduleListen(delay, recreate = hard)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
@@ -169,50 +221,75 @@ class WakeWordService : Service() {
         }
 
         override fun onResults(results: Bundle?) {
-            if (!checkMatch(results)) scheduleListen(350L)
+            if (!checkMatch(results)) scheduleListen(300L)
         }
     }
 
     private fun checkMatch(bundle: Bundle?): Boolean {
         val list = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return false
-        val hitPhrase = list.firstOrNull { phrase ->
-            val p = phrase.lowercase(Locale.US)
-            p.contains("hey lumen") || p.contains("hi lumen") || p.contains("ok lumen") ||
-                p.contains("okay lumen") || Regex("\\blumen\\b").containsMatchIn(p)
-        } ?: return false
+        val hitPhrase = list.firstOrNull { matchesWakePhrase(it) } ?: return false
 
         val now = System.currentTimeMillis()
-        if (now - lastTriggerAt < 2800L) return true
+        if (now - lastTriggerAt < 2600L) return true
         lastTriggerAt = now
 
-        // First try ZERO-API offline <20ms reflex (e.g. "Hey Lumen, flashlight on" / "volume 80" / "battery")!
+        // 1) Try ZERO-API offline reflex first ("Hey Lumen, flashlight chalu karo" / "volume 80" / "battery")
         val reflex = OfflineReflexEngine.parse(hitPhrase)
         if (reflex != null) {
             val reply = executeOfflineReflex(reflex)
             StreamState.addMessage(MsgRole.TOOL, "⚡ Offline Reflex: $reply")
+            // Pause mic briefly so TTS reply doesn't trigger the wake listener again!
+            destroyRecognizer()
             try { tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "ld_reflex") } catch (_: Throwable) {}
-            scheduleListen(1100L)
+            scheduleListen(2100L, recreate = true)
             return true
         }
 
+        // 2) Full wake-up! Beep + bring LumenDesk Stream right up!
         try {
             ToneGenerator(AudioManager.STREAM_MUSIC, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 160)
         } catch (_: Throwable) {}
 
         pausedForStream = true
         destroyRecognizer()
-        StreamState.addMessage(MsgRole.SYS, "Wake word detected (\"Hey Lumen\") — activating live view!")
+        StreamState.addMessage(MsgRole.SYS, "Wake word detected (\"$hitPhrase\") — starting live view!")
 
         if (StreamForegroundService.hasWarmProjection()) {
             StreamForegroundService.resumeFromWake(this)
         } else {
-            val wakeIntent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(MainActivity.EXTRA_WAKE_TRIGGER, true)
-            }
-            startActivity(wakeIntent)
+            launchActivityReliably()
         }
         return true
+    }
+
+    private fun launchActivityReliably() {
+        val wakeIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra(MainActivity.EXTRA_WAKE_TRIGGER, true)
+        }
+        try {
+            startActivity(wakeIntent)
+        } catch (_: Throwable) {}
+
+        // Also post a high-priority heads-up notification fallback in case Android 12-15 blocks background activity launch!
+        val pi = PendingIntent.getActivity(
+            this, 4203, wakeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alert = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_lumendesk_mark)
+            .setContentTitle("Hey Lumen heard you!")
+            .setContentText("Tap to start live screen stream")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setAutoCancel(true)
+            .setFullScreenIntent(pi, true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(ALERT_NOTIF_ID, alert)
+        } catch (_: Throwable) {}
     }
 
     private fun executeOfflineReflex(r: ReflexIntent): String {
@@ -252,10 +329,11 @@ class WakeWordService : Service() {
         super.onDestroy()
     }
 
-    private fun ensureChannel() {
+    private fun ensureChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "LumenDesk Wake Word", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL_ID, "Hey Lumen Wake Alert", NotificationManager.IMPORTANCE_HIGH))
         }
     }
 
@@ -267,7 +345,7 @@ class WakeWordService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
             .setContentTitle("Say \"Hey Lumen\" to activate")
-            .setContentText("On-device wake word active (zero API cost)")
+            .setContentText("Wake word active (works with Hey Lumen / Lumen)")
             .setOngoing(true)
             .addAction(0, "Off", stopPi)
             .build()

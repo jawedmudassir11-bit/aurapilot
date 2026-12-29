@@ -59,38 +59,37 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.1.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.1.0.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v5.2.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v5.2.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.1.0.apk
-          jarsigner -verify -certs LumenDesk-Stream-v5.1.0.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v5.1.0.apk LumenDesk-Stream-v5.1.0.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v5.2.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v5.2.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v5.2.0.apk LumenDesk-Stream-v5.2.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v5.1.0
+          name: LumenDesk-Stream-Android-v5.2.0
           path: |
-            android/LumenDesk-Stream-v5.1.0.apk
-            android/LumenDesk-Stream-v5.1.0.aab
+            android/LumenDesk-Stream-v5.2.0.apk
+            android/LumenDesk-Stream-v5.2.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v5.1.0
-          name: "LumenDesk Stream Android v5.1.0 (Signed APK + Signed AAB Bundle)"
+          tag_name: android-v5.2.0
+          name: "LumenDesk Stream Android v5.2.0 (Echo Guard + Hey Lumen Fix + Signed APK & AAB)"
           body: |
-            In-place update over `5.0.0` — **both `.apk` and `.aab` Play Store bundle are signed with the same persistent certificate** (keeps all API keys & settings!).
-            - **Direct install:** `LumenDesk-Stream-v5.1.0.apk`
-            - **Google Play / Store bundle:** `LumenDesk-Stream-v5.1.0.aab`
-            - **Checksums:** `SHA256SUMS-android.txt`
-            - Includes all **63 native Android tools**, Offline ML Kit OCR, Self-Healing Tap Loop, Live AI Vision Preview, 2×2 Motion Strip, 8 Universal Genre Brains, Auto-Detect Match-3 Solver, HUD Telemetry Reader, 3-Finger Multi-Touch, Death Replay Memory, Privacy Shield, Offline `<20ms` English + Hindi/Hinglish Voice Reflexes, Notification Reader & Quick Reply, AES-256-GCM Encrypted Memory, Cost Router, Per-AI Permission Scopes, Safety Gate & Replay Timeline, Reflex Watchers, `"Watch Me Once"` Demo Recorder, Live Translator, Auto QA, NFC Desk-Tag Modes, and Thermal/Battery Guard.
+            In-place update over `5.1.0` — **both `.apk` and `.aab` Play Bundle signed with the same persistent cert!**
+            - **Fixed AI Voice Loopback:** New **Echo Guard** suppresses mic streaming while AI audio plays (`+550ms` room-reverb hangover + `AutomaticGainControl`), with a toggle for headphones!
+            - **Fixed `"Hey Lumen"` / `"Lumen"` Auto-Wake:** Enabled by default once mic permission is granted, adds phonetic matching (`hey luman`, `loomen`, `hay lumen`, `a lumen`, `lu men`), auto-recreates `SpeechRecognizer` on errors, falls back cleanly when offline language packs aren't installed, pauses mic during TTS replies, and posts a high-priority heads-up wake alert on Android 12–15!
+            - **No local AI bundled** — pure cloud Gemini Live + fast zero-API native tools (`63` tools) + `SHA256SUMS-android.txt`.
           files: |
-            android/LumenDesk-Stream-v5.1.0.apk
-            android/LumenDesk-Stream-v5.1.0.aab
+            android/LumenDesk-Stream-v5.2.0.apk
+            android/LumenDesk-Stream-v5.2.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

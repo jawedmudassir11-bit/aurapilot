@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "4.5.0",
-  "description": "Zero-API macOS & Windows desktop control bridge with 4K 60 FPS capture ring buffer, 2x2 Motion Strip, Vision OCR, 8 Universal Genre Brains, API Key Pool, and Apple-style Liquid Glass UI.",
+  "version": "5.2.0",
+  "description": "Zero-API macOS & Windows desktop control bridge with Echo Guard (zero AI voice loopback!), 4K 60 FPS capture ring buffer, 2x2 Motion Strip, Vision OCR, 8 Universal Genre Brains, API Key Pool, and Liquid Glass UI.",
   "permissions": [
     "storage",
     "activeTab",

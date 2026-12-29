@@ -17,7 +17,8 @@ data class StreamSettings(
     val captureProfile: String = "1080p",
     val assistantVolume: Float = 1.25f,
     val loudnessBoost: Boolean = true,
-    val wakeWordEnabled: Boolean = false,
+    val echoGuardEnabled: Boolean = true,
+    val wakeWordEnabled: Boolean = true,
     val gridEnabled: Boolean = true,
     val somEnabled: Boolean = true,
     val ripplesEnabled: Boolean = true,
@@ -74,7 +75,8 @@ class SettingsStore(context: Context) {
             captureProfile = prefs.getString("capture_profile", "1080p").orEmpty().ifBlank { "1080p" },
             assistantVolume = prefs.getFloat("assistant_volume", 1.25f).coerceIn(0f, 1.5f),
             loudnessBoost = prefs.getBoolean("loudness_boost", true),
-            wakeWordEnabled = prefs.getBoolean("wake_word_enabled", false),
+            echoGuardEnabled = prefs.getBoolean("echo_guard_enabled", true),
+            wakeWordEnabled = prefs.getBoolean("wake_word_enabled", true),
             gridEnabled = prefs.getBoolean("grid_enabled", true),
             somEnabled = prefs.getBoolean("som_enabled", true),
             ripplesEnabled = prefs.getBoolean("ripples_enabled", true),
@@ -119,6 +121,7 @@ class SettingsStore(context: Context) {
             .putString("capture_profile", s.captureProfile)
             .putFloat("assistant_volume", s.assistantVolume.coerceIn(0f, 1.5f))
             .putBoolean("loudness_boost", s.loudnessBoost)
+            .putBoolean("echo_guard_enabled", s.echoGuardEnabled)
             .putBoolean("wake_word_enabled", s.wakeWordEnabled)
             .putBoolean("grid_enabled", s.gridEnabled)
             .putBoolean("som_enabled", s.somEnabled)

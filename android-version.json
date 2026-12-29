@@ -1,7 +1,7 @@
 {
-  "versionCode": 510,
-  "versionName": "5.1.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.1.0/LumenDesk-Stream-v5.1.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.1.0/LumenDesk-Stream-v5.1.0.aab",
-  "notes": "Signed release APK + Signed Play-ready Android App Bundle (.aab)! Includes all 63 native Android tools: AES-256-GCM encrypted memory, Auto-detect Match-3 bounds, 2x2 Motion Strip, 8 Universal Genre Brains, Reflex Watchers, Watch Me Once Demo Recorder, Cost Router, Per-AI Permission Scopes, Safety Gate & Timeline, Live Translator, Auto QA, Hindi/Hinglish offline voice reflexes, and NFC modes. Updates in-place over 5.0.0."
+  "versionCode": 520,
+  "versionName": "5.2.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.2.0/LumenDesk-Stream-v5.2.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v5.2.0/LumenDesk-Stream-v5.2.0.aab",
+  "notes": "Echo Guard fixes AI voice loopback into chat (+550ms hangover + AGC + headphone toggle)! Fixed 'Hey Lumen' / 'Lumen' auto-wake (ON by default, phonetic matching, auto-recreate on errors, high-priority heads-up fallback, offline-to-online fallback, TTS pause). Zero local AI models. 63 native tools, signed APK + signed AAB bundle (in-place over 5.1.0)."
 }

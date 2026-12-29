@@ -8,6 +8,8 @@ final class LiveAudioEngine {
     private let player = AVAudioPlayerNode()
     private let playFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
     private var playing = false
+    private var aiSpeakingUntil: TimeInterval = 0
+    var echoGuardEnabled = true
     var isMuted = false
     var onMicPcm16k: ((Data) -> Void)?
 
@@ -25,6 +27,7 @@ final class LiveAudioEngine {
         }
 
         let input = captureEngine.inputNode
+        try? input.setVoiceProcessingEnabled(true) // Apple hardware acoustic echo cancellation!
         let hwFmt = input.outputFormat(forBus: 0)
         guard let targetFmt = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: hwFmt, to: targetFmt) else { return }
@@ -32,6 +35,7 @@ final class LiveAudioEngine {
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 2048, format: hwFmt) { [weak self] buf, _ in
             guard let self = self, !self.isMuted else { return }
+            if self.echoGuardEnabled && Date().timeIntervalSince1970 < self.aiSpeakingUntil { return }
             let cap = AVAudioFrameCount(Double(buf.frameLength) * (16000.0 / hwFmt.sampleRate) + 16)
             guard let outBuf = AVAudioPCMBuffer(pcmFormat: targetFmt, frameCapacity: cap) else { return }
             var err: NSError?
@@ -60,10 +64,14 @@ final class LiveAudioEngine {
                 ch[i] = Float(i16[i]) / 32768.0
             }
         }
+        let durSec = Double(samples) / 24000.0
+        let now = Date().timeIntervalSince1970
+        aiSpeakingUntil = max(aiSpeakingUntil, now) + durSec + 0.55
         player.scheduleBuffer(buf, completionHandler: nil)
     }
 
     func interrupt() {
+        aiSpeakingUntil = 0
         player.stop()
         if playing { player.play() }
     }

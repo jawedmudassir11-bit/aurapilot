@@ -7,6 +7,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.NoiseSuppressor
 import kotlin.concurrent.thread
@@ -14,19 +15,37 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * Loud, crystal-clear PCM audio engine for Android:
- * - Uses USAGE_MEDIA + CONTENT_TYPE_SPEECH so voice plays out the LOUD bottom stereo speaker
- *   instead of the quiet voice-call earpiece!
+ * Pure-JVM Acoustic Echo Gate so loud USAGE_MEDIA speaker playback NEVER loops back
+ * into the mic and causes the AI to transcribe or reply to itself!
+ */
+object EchoGuard {
+    const val HANGOVER_MS = 550L
+
+    fun shouldSuppressMic(
+        echoGuardEnabled: Boolean,
+        nowMs: Long,
+        playEndTimeMs: Long,
+        hangoverMs: Long = HANGOVER_MS
+    ): Boolean = echoGuardEnabled && playEndTimeMs > 0L && nowMs <= (playEndTimeMs + hangoverMs)
+}
+
+/**
+ * Loud, crystal-clear, ZERO-LOOPBACK PCM audio engine for Android:
+ * - Uses USAGE_MEDIA + CONTENT_TYPE_SPEECH so voice plays out the LOUD bottom stereo speaker.
  * - Applies LoudnessEnhancer (+11 dB optional boost) + independent Assistant Volume slider (0..150%)
  *   with smooth tanh soft-limiting so loud speech never clips or distorts.
+ * - Smart Half-Duplex Echo Guard suppresses mic streaming while AI audio is playing (+550ms
+ *   room-reverb hangover) because Android's AEC doesn't cancel USAGE_MEDIA speaker output!
  */
 class PcmAudioEngine(
     private val onMicChunk: (pcm16kBytes: ByteArray, rms: Float) -> Unit
 ) {
     @Volatile private var recording = false
     @Volatile var isMuted = false
+    @Volatile var echoGuardEnabled: Boolean = true
     @Volatile var assistantVolume: Float = 1.25f
     @Volatile var loudnessBoost: Boolean = true
+    @Volatile private var playEndTimeMs: Long = 0L
 
     private var recordThread: Thread? = null
     private var audioRecord: AudioRecord? = null
@@ -34,14 +53,18 @@ class PcmAudioEngine(
     private var enhancer: LoudnessEnhancer? = null
     private var sawFirstNonZeroChunk = false
 
-    fun applyOutputSettings(volume: Float, boost: Boolean) {
+    fun applyOutputSettings(volume: Float, boost: Boolean, echoGuard: Boolean = echoGuardEnabled) {
         assistantVolume = volume.coerceIn(0f, 1.5f)
         loudnessBoost = boost
+        echoGuardEnabled = echoGuard
         try {
             enhancer?.setTargetGain(if (boost) 1100 else 0)
             enhancer?.enabled = boost
         } catch (_: Throwable) {}
     }
+
+    fun isAiSpeaking(nowMs: Long = System.currentTimeMillis()): Boolean =
+        EchoGuard.shouldSuppressMic(echoGuardEnabled, nowMs, playEndTimeMs)
 
     @SuppressLint("MissingPermission")
     fun startMic() {
@@ -67,6 +90,7 @@ class PcmAudioEngine(
         try {
             if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(recorder.audioSessionId)?.enabled = true
             if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(recorder.audioSessionId)?.enabled = true
+            if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(recorder.audioSessionId)?.enabled = true
         } catch (_: Throwable) {}
 
         audioRecord = recorder
@@ -89,7 +113,9 @@ class PcmAudioEngine(
                         i += 2
                     }
                     val rms = if (samples > 0) sqrt(sumSq / samples).toFloat() else 0f
-                    if (isMuted) {
+                    val gated = EchoGuard.shouldSuppressMic(echoGuardEnabled, System.currentTimeMillis(), playEndTimeMs)
+                    if (isMuted || gated) {
+                        // Drop speaker loopback audio while AI is speaking (+550ms hangover) so it NEVER echoes into chat!
                         onMicChunk(ByteArray(0), 0f)
                     } else {
                         onMicChunk(buf.copyOf(read), rms)
@@ -155,6 +181,10 @@ class PcmAudioEngine(
         } else {
             scalePcm16(pcmBytes, gain)
         }
+        // Track exact playback end timestamp so EchoGuard blocks mic loopback while speakers play!
+        val chunkDurationMs = ((out.size / 2L) * 1000L) / 24000L
+        val now = System.currentTimeMillis()
+        playEndTimeMs = maxOf(playEndTimeMs, now) + chunkDurationMs
         try {
             track.write(out, 0, out.size)
         } catch (_: Throwable) {}
@@ -177,6 +207,7 @@ class PcmAudioEngine(
     }
 
     fun interruptPlayback() {
+        playEndTimeMs = 0L
         audioTrack?.let {
             try {
                 it.pause()
@@ -188,6 +219,7 @@ class PcmAudioEngine(
 
     fun stopAll() {
         recording = false
+        playEndTimeMs = 0L
         recordThread?.interrupt()
         recordThread = null
         audioRecord?.let {

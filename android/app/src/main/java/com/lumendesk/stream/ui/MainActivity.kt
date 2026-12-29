@@ -233,7 +233,7 @@ private fun LumenDeskStreamApp(
     val saveSettings: (StreamSettings) -> Unit = { next ->
         settings = next
         store.save(next)
-        StreamForegroundService.applyLiveAudio(next.assistantVolume, next.loudnessBoost)
+        StreamForegroundService.applyLiveAudio(next.assistantVolume, next.loudnessBoost, next.echoGuardEnabled)
         keyRefreshTick++
     }
 
@@ -255,7 +255,12 @@ private fun LumenDeskStreamApp(
 
     val runtimePermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { refreshPermissions(ctx) }
+    ) {
+        refreshPermissions(ctx)
+        if (settings.wakeWordEnabled && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            WakeWordService.start(ctx)
+        }
+    }
 
     val startStream: () -> Unit = {
         val pasted = ApiKeyPool.parseBulkKeys(quickKey)
@@ -882,6 +887,7 @@ private fun LumenDeskStreamApp(
                     if (it && ui.isMicReady) WakeWordService.start(ctx) else WakeWordService.stop(ctx)
                 }
                 CheckLine("Loudness Boost (+11 dB speaker clarity)", settings.loudnessBoost) { saveSettings(settings.copy(loudnessBoost = it)) }
+                CheckLine("Echo Guard (stops AI voice looping back into mic!)", settings.echoGuardEnabled) { saveSettings(settings.copy(echoGuardEnabled = it)) }
                 CheckLine("Show live typing HUD above keyboard", settings.showTypingHud) { saveSettings(settings.copy(showTypingHud = it)) }
                 CheckLine("Set-of-Mark #IDs (pixel-exact buttons)", settings.somEnabled) { saveSettings(settings.copy(somEnabled = it)) }
                 CheckLine("Show 10×10 Precision Grid to AI", settings.gridEnabled) { saveSettings(settings.copy(gridEnabled = it)) }

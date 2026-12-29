@@ -110,8 +110,8 @@ class StreamForegroundService : Service() {
             })
         }
 
-        fun applyLiveAudio(volume: Float, boost: Boolean) {
-            activeInstance?.audioEngine?.applyOutputSettings(volume, boost)
+        fun applyLiveAudio(volume: Float, boost: Boolean, echoGuard: Boolean = true) {
+            activeInstance?.audioEngine?.applyOutputSettings(volume, boost, echoGuard)
         }
 
         fun toggleMute() { activeInstance?.toggleMuteInternal() }
@@ -247,7 +247,7 @@ class StreamForegroundService : Service() {
     }
 
     private fun startForegroundWithTypes(includeMic: Boolean) {
-        val notif = buildNotification("LumenDesk 5.0 live — tap Stop to end")
+        val notif = buildNotification("LumenDesk 5.2 live — tap Stop to end")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -282,7 +282,7 @@ class StreamForegroundService : Service() {
             StreamState.update { it.copy(micLevel = rms.coerceIn(0f, 1f)) }
             liveClient?.sendAudioPcm16k(chunk)
         }.apply {
-            applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost)
+            applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost, currentSettings.echoGuardEnabled)
         }
         audioEngine = audio
 
@@ -339,7 +339,7 @@ class StreamForegroundService : Service() {
                     else "Live (${currentSettings.captureProfile}) — Pixel-Perfect SoM + Loud Audio + Device Control ready!"
                 )
                 if (currentSettings.modality == "AUDIO") {
-                    audioEngine?.applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost)
+                    audioEngine?.applyOutputSettings(currentSettings.assistantVolume, currentSettings.loudnessBoost, currentSettings.echoGuardEnabled)
                     audioEngine?.startPlayback()
                     if (currentSettings.micEnabled) audioEngine?.startMic()
                 }
@@ -1143,7 +1143,7 @@ class StreamForegroundService : Service() {
         val stopPi = PendingIntent.getService(this, 1, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle("LumenDesk Stream 5.0")
+            .setContentTitle("LumenDesk Stream 5.2")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

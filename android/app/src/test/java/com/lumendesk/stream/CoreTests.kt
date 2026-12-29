@@ -2,6 +2,7 @@ package com.lumendesk.stream
 
 import com.lumendesk.stream.data.ApiKeyPool
 import com.lumendesk.stream.data.KeyHealth
+import com.lumendesk.stream.audio.EchoGuard
 import com.lumendesk.stream.automation.DemoAndQaEngine
 import com.lumendesk.stream.gaming.GameProfiles
 import com.lumendesk.stream.gaming.Match3Solver
@@ -10,6 +11,7 @@ import com.lumendesk.stream.gaming.UniversalGameEngine
 import com.lumendesk.stream.security.CostAndScopeEngine
 import com.lumendesk.stream.security.PermissionScope
 import com.lumendesk.stream.security.SafetyGateAndTimeline
+import com.lumendesk.stream.voice.WakeWordMatcher
 import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.update.AppUpdater
 import com.lumendesk.stream.voice.OfflineReflexEngine
@@ -102,9 +104,29 @@ class CoreTests {
 
     @Test
     fun updaterComparesVersionCodesCorrectly() {
-        assertTrue(AppUpdater.isNewer(remoteCode = 510, localCode = 500))
-        assertFalse(AppUpdater.isNewer(remoteCode = 510, localCode = 510))
-        assertFalse(AppUpdater.isNewer(remoteCode = 450, localCode = 510))
+        assertTrue(AppUpdater.isNewer(remoteCode = 520, localCode = 510))
+        assertFalse(AppUpdater.isNewer(remoteCode = 520, localCode = 520))
+        assertFalse(AppUpdater.isNewer(remoteCode = 500, localCode = 520))
+    }
+
+    @Test
+    fun echoGuardSuppressesSpeakerLoopbackAndHangover() {
+        // AI audio scheduled to end at t=10_000ms -> suppress until 10_550ms
+        assertTrue(EchoGuard.shouldSuppressMic(echoGuardEnabled = true, nowMs = 9_500L, playEndTimeMs = 10_000L))
+        assertTrue(EchoGuard.shouldSuppressMic(echoGuardEnabled = true, nowMs = 10_400L, playEndTimeMs = 10_000L))
+        assertFalse(EchoGuard.shouldSuppressMic(echoGuardEnabled = true, nowMs = 10_700L, playEndTimeMs = 10_000L))
+        // Disabled for headphone full-duplex barge-in mode
+        assertFalse(EchoGuard.shouldSuppressMic(echoGuardEnabled = false, nowMs = 9_500L, playEndTimeMs = 10_000L))
+    }
+
+    @Test
+    fun wakeWordMatcherCatchesPhoneticVariants() {
+        assertTrue(WakeWordMatcher.matches("Hey Lumen"))
+        assertTrue(WakeWordMatcher.matches("hay luman open camera"))
+        assertTrue(WakeWordMatcher.matches("lumen"))
+        assertTrue(WakeWordMatcher.matches("hey loomen"))
+        assertTrue(WakeWordMatcher.matches("hey lemon"))
+        assertFalse(WakeWordMatcher.matches("what is the weather today"))
     }
 
     @Test

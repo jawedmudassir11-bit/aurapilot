@@ -1119,6 +1119,18 @@ refreshLog();
                 task = {"id": len(STATE.task_queue) + 1, "device": str(body.get("device", "windows")), "goal": str(body.get("goal", "")), "status": "queued"}
                 STATE.task_queue.append(task)
                 self._send_json({"ok": True, "task": task}); return
+            if path == "/api/relay":
+                target = str(body.get("targetUrl", "")).rstrip("/")
+                subpath = str(body.get("path", "/api/action"))
+                if not target.startswith("http"):
+                    raise ValueError("Provide valid targetUrl")
+                hdrs = {"Content-Type": "application/json"}
+                tok = str(body.get("token", "")).strip()
+                if tok:
+                    hdrs["Authorization"] = f"Bearer {tok}"
+                req = urllib.request.Request(f"{target}{subpath}", data=json.dumps(body.get("payload") or {}).encode("utf-8"), headers=hdrs)
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    self._send_json({"ok": 200 <= r.status < 300, "statusCode": r.status, "response": r.read().decode("utf-8", errors="ignore")[:400]}); return
             if path == "/api/move":
                 tx, ty, did = resolve_point(body)
                 smooth_move(tx, ty, float(body.get("duration", 0.20)))
