@@ -1,6 +1,6 @@
 # LumenDesk 5.1 — Universal Liquid Glass AI Control Platform
 
-<p align="center"><img src="assets/lumendesk-logo.svg" alt="LumenDesk" width="380" /></p>
+<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 5.1 — Liquid Glass AI Control &amp; Fair-Play Gaming Engine" width="100%" /></p>
 
 Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS 14+ (Intel & Apple Silicon Universal)**, **Android 8–15**, **iOS 17+**, and **Chrome/Brave/Arc/Edge** — built with Apple-style **Liquid Glass** UI, **63 native Android tools**, strict fair-play gaming brains (zero cheats/aimbots), local-first security, and verifiable **SHA-256 checksums**.
 

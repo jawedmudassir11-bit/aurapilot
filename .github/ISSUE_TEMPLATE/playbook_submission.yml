@@ -1,0 +1,19 @@
+name: Community Game Playbook Submission
+description: Share a fair-play JSON playbook/calibration pack for playbooks/gallery.json.
+labels: ["playbook", "enhancement"]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game Name & Genre
+      placeholder: e.g. Terraria (sandbox_survival)
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Playbook JSON (schema lumendesk.playbook.v1)
+      description: Fair-play strategy, OCR labels & normalized button coords only (NO cheats/aimbots).
+      render: json
+    validations:
+      required: true
