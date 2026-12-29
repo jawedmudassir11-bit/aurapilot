@@ -25,6 +25,7 @@ import com.lumendesk.stream.R
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
 import com.lumendesk.stream.device.DeviceControlEngine
 import com.lumendesk.stream.notifications.LumenNotificationService
+import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.service.StreamForegroundService
 import com.lumendesk.stream.ui.MainActivity
 import com.lumendesk.stream.ui.MsgRole
@@ -391,7 +392,13 @@ class WakeWordService : Service() {
             }
             "media" -> { deviceControl.mediaControl(r.argStr); r.speakReply }
             "nav" -> { a11y?.performNav(r.argStr); r.speakReply }
-            "open_app" -> { a11y?.openAppByName(r.argStr); r.speakReply }
+            "open_app" -> {
+                if (PrivacyShield.isBankingAppName(r.argStr)) {
+                    "Blocked — LumenDesk never opens banking or UPI apps."
+                } else {
+                    a11y?.openAppByName(r.argStr); r.speakReply
+                }
+            }
             "battery" -> {
                 val st = deviceControl.deviceStatus()
                 "Battery is ${st.optInt("batteryPct")} percent."

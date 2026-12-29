@@ -189,6 +189,15 @@ async function dispatchTool(cmdObj, skipLog = false) {
       break;
     case "status": result = await callAuraPilot("GET", "/api/status"); break;
     case "diagnostics": result = await callAuraPilot("GET", "/api/diagnostics"); break;
+    case "ui_tree": result = await callAuraPilot("GET", "/api/ui_tree"); break;
+    case "click_element": result = await callAuraPilot("POST", "/api/click_element", args); break;
+    case "window_action": result = await callAuraPilot("POST", "/api/window_action", args); break;
+    case "system_info": result = await callAuraPilot("GET", "/api/system_info"); break;
+    case "system_volume": result = await callAuraPilot("POST", "/api/system_volume", args); break;
+    case "fs_list": result = await callAuraPilot("POST", "/api/fs/list", args); break;
+    case "fs_read": result = await callAuraPilot("POST", "/api/fs/read", args); break;
+    case "fs_write": result = await callAuraPilot("POST", "/api/fs/write", args); break;
+    case "bank_safe": result = await callAuraPilot("POST", "/api/bank_safe", {}, 8000, 0); break;
     case "active_app": result = await callAuraPilot("GET", "/api/active_app"); break;
     case "apps": result = await callAuraPilot("GET", "/api/apps"); break;
     case "windows": result = await callAuraPilot("GET", "/api/windows"); break;

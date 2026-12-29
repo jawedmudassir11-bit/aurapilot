@@ -120,6 +120,9 @@ import com.lumendesk.stream.gaming.UniversalGameEngine
 import com.lumendesk.stream.security.CostAndScopeEngine
 import com.lumendesk.stream.security.PermissionScope
 import com.lumendesk.stream.security.SafetyGateAndTimeline
+import com.lumendesk.stream.privacy.BankDiagnostics
+import com.lumendesk.stream.privacy.BankSafeManager
+import com.lumendesk.stream.privacy.SecureAccessibilityToggle
 import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.service.StreamForegroundService
 import com.lumendesk.stream.update.AppUpdater
@@ -632,7 +635,7 @@ private fun LumenDeskStreamApp(
                                         .clip(RoundedCornerShape(99.dp))
                                         .background(Color(0x26D9384E))
                                         .border(1.dp, DangerRed, RoundedCornerShape(99.dp))
-                                        .clickable { LumenAccessibilityService.disableForBanking(ctx) }
+                                        .clickable { BankSafeManager.triggerZeroTraceShutdown(ctx) }
                                         .padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1023,8 +1026,33 @@ private fun LumenDeskStreamApp(
                 CheckLine("Self-healing auto-retry (zoom → Carbon → re-tap)", settings.selfHealEnabled) { saveSettings(settings.copy(selfHealEnabled = it)) }
                 CheckLine("Privacy Shield (auto-pause password managers)", settings.privacyShieldEnabled) { saveSettings(settings.copy(privacyShieldEnabled = it)) }
                 CheckLine("Bank Safe: Auto-turn OFF Accessibility on UPI/Bank apps", settings.autoDisableA11yForBanking) { saveSettings(settings.copy(autoDisableA11yForBanking = it)) }
+                var bankDiagMsg by remember { mutableStateOf("") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        BankSafeManager.triggerZeroTraceShutdown(ctx)
+                        bankDiagMsg = "Zero-Trace Bank Safe done! Swipe-close & reopen bank app if cached."
+                    }) { Text("Bank Safe (OFF ALL)", color = Color(0xFFFF9FAA), fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = {
+                        val r = BankDiagnostics.inspect(ctx)
+                        bankDiagMsg = r.summaryText()
+                    }) { Text("4-Check Bank Diagnostics", color = Cyan, fontSize = 11.5.sp) }
+                    TextButton(onClick = {
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("adb", SecureAccessibilityToggle.ADB_GRANT_CMD))
+                        bankDiagMsg = "Copied ADB auto-restore grant command! (${ShizukuHelper.statusSummary(ctx)})"
+                    }) { Text("Copy Auto-Restore ADB", color = Sky, fontSize = 11.5.sp) }
+                    TextButton(onClick = {
+                        try { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Throwable) {}
+                    }) { Text("A11y Settings", color = Sky, fontSize = 11.5.sp) }
+                    TextButton(onClick = {
+                        try { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } catch (_: Throwable) {}
+                    }) { Text("Dev Options", color = Sky, fontSize = 11.5.sp) }
+                }
+                if (bankDiagMsg.isNotBlank()) {
+                    Text(bankDiagMsg, color = Color(0xFFFFD6DC), fontSize = 10.5.sp)
+                }
                 Text(
-                    "Hard Banking Lock is ALWAYS ON — LumenDesk never reads, captures, announces OTPs, opens, or taps inside banking/UPI apps. Use the 'Bank Safe' pill or Quick Settings tile before opening PhonePe/GPay/YONO/HDFC (Android requires 1 tap to turn Accessibility back ON afterward).",
+                    "Hard Banking Lock is ALWAYS ON — LumenDesk never reads, captures, announces OTPs, opens, or taps inside banking/UPI apps. 1 tap on 'Bank Safe' kills capture, overlay, mic, sync & Accessibility simultaneously.",
                     color = Color(0xA6FFD6DC), fontSize = 10.2.sp
                 )
                 if (settings.privacyShieldEnabled) {

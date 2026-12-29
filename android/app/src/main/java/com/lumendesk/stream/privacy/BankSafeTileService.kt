@@ -5,35 +5,43 @@ import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.lumendesk.stream.accessibility.LumenAccessibilityService
+import com.lumendesk.stream.service.StreamForegroundService
 
 /**
- * 1-tap Quick Settings Tile ("Lumen Bank"):
- * - When Accessibility is ON -> instantly turns it OFF via disableSelf() so UPI/banking apps open cleanly!
- * - When Accessibility is OFF -> opens Accessibility Settings so you can re-enable it in 1 tap after banking.
+ * 1-tap Quick Settings Tile ("Bank Safe"):
+ * - When Accessibility or Screen Capture is ON -> triggers Full Zero-Trace Bank Shutdown!
+ * - When OFF -> auto-restores via WRITE_SECURE_SETTINGS (if granted) or opens Accessibility Settings in 1 tap.
  */
 class BankSafeTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
-        val a11yOn = LumenAccessibilityService.isConnected()
+        val active = LumenAccessibilityService.isConnected() || StreamForegroundService.hasWarmProjection()
         qsTile?.apply {
-            state = if (a11yOn) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            label = if (a11yOn) "Pause A11y" else "Bank Safe"
+            state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            label = if (active) "Bank Safe" else "Resume A11y"
             updateTile()
         }
     }
 
     override fun onClick() {
         super.onClick()
-        if (LumenAccessibilityService.isConnected()) {
-            LumenAccessibilityService.disableForBanking(this)
+        val active = LumenAccessibilityService.isConnected() || StreamForegroundService.hasWarmProjection()
+        if (active) {
+            BankSafeManager.triggerZeroTraceShutdown(this)
             qsTile?.apply {
                 state = Tile.STATE_INACTIVE
+                label = "Resume A11y"
+                updateTile()
+            }
+        } else if (!SecureAccessibilityToggle.enableOwnService(this)) {
+            val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(i) } catch (_: Throwable) {}
+        } else {
+            qsTile?.apply {
+                state = Tile.STATE_ACTIVE
                 label = "Bank Safe"
                 updateTile()
             }
-        } else {
-            val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try { startActivity(i) } catch (_: Throwable) {}
         }
     }
 }

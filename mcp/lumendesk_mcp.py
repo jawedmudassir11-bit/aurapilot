@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency stdio MCP server exposing all 32 LumenDesk 6.0 tools (macOS & Windows)."""
+"""Zero-dependency stdio MCP server exposing all 41 LumenDesk 6.2 tools (macOS & Windows, Bank-Safe locked)."""
 from __future__ import annotations
 
 import json
@@ -87,6 +87,15 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "lumendesk_macros_list", "description": "List saved persistent local desktop macros.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "lumendesk_macro_save", "description": "Save a named multi-step local macro on disk for zero-API replay.", "inputSchema": {"type": "object", "required": ["name", "steps"], "properties": {"name": {"type": "string"}, "steps": {"type": "array", "items": {"type": "object"}}}}},
     {"name": "lumendesk_macro_run", "description": "Replay a saved local macro by name.", "inputSchema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}},
+    {"name": "lumendesk_ui_tree", "description": "Read foreground OS UI element tree (IDs, labels, exact nx/ny). Hard-blocked on banking windows!", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_click_element", "description": "Click an element from ui_tree directly by ID or label.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "query": {"type": "string"}}}},
+    {"name": "lumendesk_window_action", "description": "Minimize, maximize, restore, snap_left, snap_right, move_resize, or close foreground window.", "inputSchema": {"type": "object", "required": ["action"], "properties": {"action": {"type": "string"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}},
+    {"name": "lumendesk_system_info", "description": "Read OS, Python, disk free GB, available RAM MB, uptime, and front window.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_system_volume", "description": "Adjust system volume (up, down, mute).", "inputSchema": {"type": "object", "required": ["action"], "properties": {"action": {"type": "string"}, "steps": {"type": "integer"}}}},
+    {"name": "lumendesk_fs_list", "description": "List files inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}},
+    {"name": "lumendesk_fs_read", "description": "Read a text file inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}}}},
+    {"name": "lumendesk_fs_write", "description": "Write a text file (<=200KB) inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "required": ["path", "content"], "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}},
+    {"name": "lumendesk_bank_safe", "description": "Emergency Bank Safe: pause control, release held keys, hide overlays, wipe RAM thumbnail & timeline.", "inputSchema": {"type": "object", "properties": {}}},
 ]
 
 
@@ -95,6 +104,10 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/status"), indent=2)}]}
     if name == "lumendesk_diagnostics":
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/diagnostics"), indent=2)}]}
+    if name == "lumendesk_ui_tree":
+        return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/ui_tree"), indent=2)}]}
+    if name == "lumendesk_system_info":
+        return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/system_info"), indent=2)}]}
     if name == "lumendesk_macros_list":
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/macros"), indent=2)}]}
     if name == "lumendesk_zoom_crop":
@@ -159,6 +172,13 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "lumendesk_game_burst": "/api/game/burst",
         "lumendesk_macro_save": "/api/macros",
         "lumendesk_macro_run": "/api/macros/run",
+        "lumendesk_click_element": "/api/click_element",
+        "lumendesk_window_action": "/api/window_action",
+        "lumendesk_system_volume": "/api/system_volume",
+        "lumendesk_fs_list": "/api/fs/list",
+        "lumendesk_fs_read": "/api/fs/read",
+        "lumendesk_fs_write": "/api/fs/write",
+        "lumendesk_bank_safe": "/api/bank_safe",
     }
     if name not in route_map:
         return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
@@ -192,7 +212,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "lumendesk", "version": "6.0.0"},
+                "serverInfo": {"name": "lumendesk", "version": "6.2.0"},
             })
         elif method == "notifications/initialized":
             continue

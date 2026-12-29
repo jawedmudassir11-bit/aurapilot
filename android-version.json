@@ -1,7 +1,7 @@
 {
-  "versionCode": 610,
-  "versionName": "6.1.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.1.0/LumenDesk-Stream-v6.1.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.1.0/LumenDesk-Stream-v6.1.0.aab",
-  "notes": "Banking & UPI Safe 6.1.0 (72 tools, zero local AI): non-bypassable Hard Banking Lock (NEVER reads/captures/opens/taps banking or UPI apps, NEVER reads OTPs/PINs aloud!), auto-disables Accessibility via official disableSelf() the instant PhonePe/GPay/Paytm/YONO/HDFC/ICICI/Axis/Kotak opens (plus 1-tap 'Bank Safe' pill, notification 'Bank Pause' button & Quick Settings tile + 'Tap to re-enable' notification!)."
+  "versionCode": 620,
+  "versionName": "6.2.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.2.0/LumenDesk-Stream-v6.2.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.2.0/LumenDesk-Stream-v6.2.0.aab",
+  "notes": "18-Step Bank-Proof Fortress 6.2.0 (72 tools, zero local AI): True Zero-Trace Bank Safe Shutdown (kills MediaProjection, overlays, mic/WakeLock, PhoneSync, RAM bitmaps & Accessibility in 1 tap!), multi-window/split-screen + regional bank auto-detection, WRITE_SECURE_SETTINGS auto-restore helper (preserves unrelated A11y services!), Shizuku safe shell builders, 4-Check Bank Diagnostics inspector, and 3-min Resume reminder!"
 }

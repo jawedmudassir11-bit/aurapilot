@@ -250,7 +250,7 @@ document.getElementById("copyMcpBtn").onclick = async (e) => {
 (() => {
   const verEl = document.getElementById("extVer");
   if (verEl && chrome.runtime?.getManifest) {
-    verEl.textContent = chrome.runtime.getManifest().version || "6.0.0";
+    verEl.textContent = chrome.runtime.getManifest().version || "6.2.0";
   }
   const cmds = {
     copyMacTokBtn: {
@@ -438,6 +438,12 @@ liveImg.oncontextmenu = (e) => { e.preventDefault(); sendImgClick(e, "right", 1)
 liveImg.onwheel = (e) => {
   e.preventDefault();
   send({ type: "EXECUTE", command: { tool: "scroll", dx: Math.round(-e.deltaX), dy: Math.round(-e.deltaY), steps: 2, displayId: activeDisplayId || undefined } });
+};
+
+document.getElementById("bankSafePopupBtn").onclick = async () => {
+  const res = await send({ type: "EXECUTE", command: { tool: "bank_safe" } });
+  document.getElementById("connText").textContent = res.ok ? "Bank Safe ON — all control & overlays paused!" : "Paused locally — launch app to confirm.";
+  refresh();
 };
 
 document.getElementById("stopBtn").onclick = async () => {

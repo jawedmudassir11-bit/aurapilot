@@ -132,6 +132,14 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".privacy.BankResumeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.lumendesk.stream.BANK_RESUME" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

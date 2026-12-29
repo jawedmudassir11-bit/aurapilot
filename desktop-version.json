@@ -3,10 +3,10 @@
   "versionName": "5.4.0",
   "macVersionCode": 540,
   "macVersionName": "5.4.0",
-  "winVersionCode": 600,
-  "winVersionName": "6.0.0",
+  "winVersionCode": 620,
+  "winVersionName": "6.2.0",
   "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.0.0/LumenDesk-Windows-v6.0.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.0.0/LumenDesk-Windows-v6.0.0-Portable.zip",
-  "notes": "Windows 6.0.0: 20x20 Precision Graph + 560x560 zoom-crop (0.01/0.02 ticks), POST /api/game/burst (18ms combos), GET /api/diagnostics, persistent JSON macros (/api/macros), and 1-click Rotate Token in Studio! (macOS stays cleanly on 5.4.0 — zero fake update loop.)"
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0-Portable.zip",
+  "notes": "Windows 6.2.0: 31 live tools (UI tree + element clicks, window snap/resize/minimize, sandboxed Downloads/Desktop/Documents FS, system_info, system_volume, game_burst), Hard Banking/UPI Lock, 1-click Bank Safe shutdown, plus 20x20 graph & 560px zoom! (macOS stays cleanly on 5.4.0.)"
 }

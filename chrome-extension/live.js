@@ -231,6 +231,94 @@ const TOOL_DECLARATIONS = [
       },
       required: ["on"]
     }
+  },
+  {
+    name: "ui_tree",
+    description: "Read the foreground app's OS UI element tree (element IDs, labels, classes, exact normalized centers nx/ny). Hard-blocked on banking/UPI windows!",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "click_element",
+    description: "Click a UI element directly by ID or label from ui_tree (exact pixel center, no visual guessing!).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        id: { type: "INTEGER" },
+        query: { type: "STRING" }
+      }
+    }
+  },
+  {
+    name: "window_action",
+    description: "Manage foreground window programmatically: minimize, maximize, restore, snap_left, snap_right, move_resize, close.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        action: { type: "STRING" },
+        x: { type: "INTEGER" },
+        y: { type: "INTEGER" },
+        width: { type: "INTEGER" },
+        height: { type: "INTEGER" }
+      },
+      required: ["action"]
+    }
+  },
+  {
+    name: "system_info",
+    description: "Read OS version, Python version, free disk GB, available RAM MB, uptime, and foreground window title.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "system_volume",
+    description: "Adjust system volume directly: up, down, or mute.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        action: { type: "STRING" },
+        steps: { type: "INTEGER" }
+      },
+      required: ["action"]
+    }
+  },
+  {
+    name: "fs_list",
+    description: "List files inside sandboxed user directories only (Downloads, Desktop, Documents).",
+    parameters: { type: "OBJECT", properties: { path: { type: "STRING" } } }
+  },
+  {
+    name: "fs_read",
+    description: "Read a text file inside sandboxed user directories only (Downloads, Desktop, Documents).",
+    parameters: { type: "OBJECT", properties: { path: { type: "STRING" } }, required: ["path"] }
+  },
+  {
+    name: "fs_write",
+    description: "Write a text file (<=200KB) inside sandboxed user directories only (Downloads, Desktop, Documents).",
+    parameters: { type: "OBJECT", properties: { path: { type: "STRING" }, content: { type: "STRING" } }, required: ["path", "content"] }
+  },
+  {
+    name: "clipboard_get",
+    description: "Read clipboard text.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "clipboard_set",
+    description: "Write text to clipboard.",
+    parameters: { type: "OBJECT", properties: { text: { type: "STRING" } }, required: ["text"] }
+  },
+  {
+    name: "diagnostics",
+    description: "Run LumenDesk self-test diagnostics (port, monitors, capture backend, 20x20 grid, CORS/PNA, Bank Lock).",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "game_burst",
+    description: "Execute rapid 18ms-paced game inputs (key_hold, combo, mouse_rel, click, wait) in one turn.",
+    parameters: { type: "OBJECT", properties: { steps: { type: "ARRAY", items: { type: "OBJECT" } } }, required: ["steps"] }
+  },
+  {
+    name: "bank_safe",
+    description: "Emergency Bank Safe: immediately release held keys, pause control, hide overlays, clear RAM thumbnails & timeline.",
+    parameters: { type: "OBJECT", properties: {} }
   }
 ];
 
@@ -847,6 +935,19 @@ async function executeAuraTool(name, args = {}) {
     case "game_rapid_click": res = await apFetch("POST", "/api/game/rapid_click", args); break;
     case "game_release_all": res = await apFetch("POST", "/api/game/release_all", {}); break;
     case "set_glow": res = await apFetch("POST", "/api/glow", args); break;
+    case "ui_tree": res = await apFetch("GET", "/api/ui_tree"); break;
+    case "click_element": res = await apFetch("POST", "/api/click_element", args); break;
+    case "window_action": res = await apFetch("POST", "/api/window_action", args); break;
+    case "system_info": res = await apFetch("GET", "/api/system_info"); break;
+    case "system_volume": res = await apFetch("POST", "/api/system_volume", args); break;
+    case "fs_list": res = await apFetch("POST", "/api/fs/list", args); break;
+    case "fs_read": res = await apFetch("POST", "/api/fs/read", args); break;
+    case "fs_write": res = await apFetch("POST", "/api/fs/write", args); break;
+    case "clipboard_get": res = await apFetch("GET", "/api/clipboard"); break;
+    case "clipboard_set": res = await apFetch("POST", "/api/clipboard", { text: String(args.text || "") }); break;
+    case "diagnostics": res = await apFetch("GET", "/api/diagnostics"); break;
+    case "game_burst": res = await apFetch("POST", "/api/game/burst", args); break;
+    case "bank_safe": res = await apFetch("POST", "/api/bank_safe", {}); break;
     default: throw new Error(`Unknown tool: ${name}`);
   }
   forceSendNextFrame = true;
@@ -1186,6 +1287,16 @@ $("auraBtn").onclick = async () => {
   await apFetch("POST", "/api/glow", { on: glowActive }).catch(() => {});
 };
 $("studioBtn").onclick = () => apFetch("POST", "/api/studio", {}).catch(() => {});
+if ($("bankSafeBtn")) {
+  $("bankSafeBtn").onclick = async () => {
+    stopLive(false);
+    isPaused = true;
+    syncPauseBtn();
+    await apFetch("POST", "/api/bank_safe", {}).catch(() => {});
+    setStatus("Bank Safe ON — stream stopped, control paused, keys & RAM cleared!", "err");
+    addMsg("sys", "Bank Safe activated — all control, overlays, keys & stream stopped.");
+  };
+}
 $("stopBtn").onclick = async () => {
   if (isPaused) {
     await apFetch("POST", "/api/resume", {}).catch(() => {});

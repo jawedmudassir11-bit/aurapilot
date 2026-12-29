@@ -193,11 +193,23 @@ class AuraState:
         self.cost_calls = 0
         self.est_usd = 0.0
 
+    def is_banking_title(self, title: str) -> bool:
+        t = (title or "").lower()
+        return any(k in t for k in (
+            "phonepe", "gpay", "google pay", "paytm", "bhim", "yono", "sbi",
+            "hdfc", "icici", "axis bank", "kotak", "pnb", "canara", "idfc",
+            "indusind", "yes bank", "cred", "netbanking", "mobile banking",
+            "paypal", "venmo", "cashapp", "chase", "bank of america", "wells fargo",
+            "citibank", "hsbc", "barclays", "revolut", "monzo", "upi", "bank"
+        ))
+
     def is_frontmost_sensitive(self, title: str) -> bool:
+        if self.is_banking_title(title):
+            return True
         if not self.privacy_enabled:
             return False
         t = (title or "").lower()
-        return any(k in t for k in ("1password", "bitwarden", "lastpass", "dashlane", "keepass", "paypal", "bank", "chase", "coinbase", "upi", "wallet"))
+        return any(k in t for k in ("1password", "bitwarden", "lastpass", "dashlane", "keepass", "wallet", "coinbase", "authenticator"))
 
     def check_risk(self, action: str, payload: Any) -> Optional[str]:
         if not self.safety_gate_enabled:
@@ -905,7 +917,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.0.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.2.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -913,7 +925,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.0.0 Studio</title>
+            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.2.0 Studio</title>
 <style>
 :root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
 *{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
@@ -935,7 +947,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
 .badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 6.0.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 6.2.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
   <div class='row'>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
@@ -966,6 +978,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
       </div>
       <div class='row' style='margin-top:8px'>
         <button class='pill primary' onclick='copyTok()'>Copy Extension Token</button>
+        <button class='pill danger' onclick='bankSafe()'>Bank Safe (OFF ALL)</button>
         <button class='pill ghost' onclick='rotateTok()'>Rotate Token</button>
         <button class='pill ghost' onclick='runDiag()'>Diagnostics</button>
         <button class='pill ghost' onclick='showPair()'>Pairing Info</button>
@@ -1003,6 +1016,7 @@ function clickView(e){{const r=e.target.getBoundingClientRect();const nx=(e.clie
 function toggleAuto(){{autoOn=!autoOn;document.getElementById('autoBtn').textContent='Live Auto: '+(autoOn?'ON':'OFF');}}
 async function motionStrip(){{autoOn=false;document.getElementById('autoBtn').textContent='Live Auto: OFF';const d=await api('GET','/api/motion_strip');if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64;}}
 async function saveScopes(){{await api('POST','/api/scopes',{{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value}});document.getElementById('hubOut').textContent='Saved security & voice profile.';}}
+async function bankSafe(){{const d=await api('POST','/api/bank_safe',{{}});document.getElementById('hubOut').textContent=d.ok?'Bank Safe ON — control paused, held keys released, overlay & RAM cleared!':(d.error||'Failed');}}
 async function copyTok(){{try{{await navigator.clipboard.writeText(T);document.getElementById('hubOut').textContent='Token copied! Paste into Chrome Extension -> Save.';}}catch(e){{prompt('Copy this token:',T);}}}}
 async function rotateTok(){{if(!confirm('Generate a brand-new token and invalidate the old one?'))return;const d=await api('POST','/api/token/rotate',{{}});if(d.ok&&d.token){{T=d.token;try{{await navigator.clipboard.writeText(T);}}catch(_){{}}document.getElementById('hubOut').textContent='Token rotated & copied! Re-paste into Chrome Extension -> Save.';}}}}
 async function runDiag(){{const d=await api('GET','/api/diagnostics');document.getElementById('hubOut').textContent='OK v'+d.version+' · port '+d.port+' · '+d.displayCount+' display(s) · capture='+d.captureBackend+' · CORS/PNA=ON · uptime='+d.uptimeSec+'s';}}
@@ -1067,7 +1081,7 @@ refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "6.0.0", "updateAvailable": rem_code > 600 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "6.2.0", "updateAvailable": rem_code > 620 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1153,7 +1167,7 @@ refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.0.0",
+                "version": "6.2.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1162,11 +1176,56 @@ refreshLog();
                 "gridMode": "20x20",
                 "zoomCropSize": 560,
                 "corsPnaEnabled": True,
+                "bankingLock": True,
                 "tokenLength": len(TOKEN),
                 "heldKeysCount": len(STATE.held_keys),
                 "macroCount": len(_load_macros()),
                 "uptimeSec": round(time.time() - STARTED_AT, 1),
             }); return
+        if path == "/api/system_info":
+            import platform, shutil
+            home = pathlib.Path.home()
+            du = shutil.disk_usage(str(home))
+            ram_mb = 0
+            if IS_WIN:
+                class MEMORYSTATUSEX(ctypes.Structure):
+                    _fields_ = [("dwLength", wt.DWORD), ("dwMemoryLoad", wt.DWORD), ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64), ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64), ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64), ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+                ms = MEMORYSTATUSEX(); ms.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+                try:
+                    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+                    ram_mb = int(ms.ullAvailPhys // (1024 * 1024))
+                except Exception:
+                    pass
+            self._send_json({"ok": True, "os": platform.platform(), "python": platform.python_version(), "diskFreeGb": round(du.free / (1024**3), 1), "ramAvailMb": ram_mb, "uptimeSec": round(time.time() - STARTED_AT, 1), "frontWindow": active_window_title()}); return
+        if path == "/api/ui_tree":
+            fg_title = active_window_title()
+            if STATE.is_banking_title(fg_title):
+                self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+            items: List[Dict[str, Any]] = []
+            if IS_WIN:
+                try:
+                    u32 = ctypes.windll.user32
+                    hwnd = u32.GetForegroundWindow()
+                    displays = list_displays(); mw = max(1, displays[0]["width"]); mh = max(1, displays[0]["height"])
+                    EnumProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+                    def _cb(ch, _):
+                        if len(items) >= 60: return False
+                        if not u32.IsWindowVisible(ch): return True
+                        ln = u32.GetWindowTextLengthW(ch)
+                        buf_t = ctypes.create_unicode_buffer(max(2, ln + 1))
+                        if ln > 0: u32.GetWindowTextW(ch, buf_t, ln + 1)
+                        cls_b = ctypes.create_unicode_buffer(64)
+                        u32.GetClassNameW(ch, cls_b, 64)
+                        rc = wt.RECT(); u32.GetWindowRect(ch, ctypes.byref(rc))
+                        rw, rh = rc.right - rc.left, rc.bottom - rc.top
+                        if rw >= 12 and rh >= 12:
+                            cx, cy = (rc.left + rc.right) / 2.0, (rc.top + rc.bottom) / 2.0
+                            items.append({"id": len(items) + 1, "label": buf_t.value.strip()[:48], "class": cls_b.value, "nx": round(cx / mw, 3), "ny": round(cy / mh, 3), "w": rw, "h": rh})
+                        return True
+                    u32.EnumChildWindows(hwnd, EnumProc(_cb), 0)
+                except Exception:
+                    pass
+            self._send_json({"ok": True, "window": fg_title, "count": len(items), "elements": items}); return
         if path == "/api/macros":
             items = _load_macros()
             self._send_json({"ok": True, "count": len(items), "macros": items}); return
@@ -1175,7 +1234,7 @@ refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.0.0",
+                "version": "6.2.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1462,6 +1521,97 @@ refreshLog();
                     mouse_button_event(str(body.get("button", "left")), True); time.sleep(0.02)
                     mouse_button_event(str(body.get("button", "left")), False); time.sleep(iv)
                 self._send_json({"ok": True}); return
+            if path == "/api/bank_safe":
+                for k in list(STATE.held_keys):
+                    vk = VK_MAP.get(k)
+                    if vk: send_vk(vk, True)
+                STATE.held_keys.clear()
+                STATE.paused = True
+                STATE.manual_glow = False
+                STATE.session_active = False
+                STATE.last_thumb = None
+                STATE.timeline.clear()
+                STATE.record_audit("BANK_LOCK", True, "Zero-trace Bank Safe pause")
+                self._send_json({"ok": True, "paused": True, "bankingLock": True, "note": "Control paused, keys released, overlay off, RAM thumbnail & timeline cleared."}); return
+            if path == "/api/window_action":
+                act = str(body.get("action", "")).lower()
+                if STATE.is_banking_title(active_window_title()):
+                    self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+                if IS_WIN:
+                    u32 = ctypes.windll.user32
+                    hwnd = u32.GetForegroundWindow()
+                    if act == "minimize": u32.ShowWindow(hwnd, 6)
+                    elif act == "maximize": u32.ShowWindow(hwnd, 3)
+                    elif act == "restore": u32.ShowWindow(hwnd, 9)
+                    elif act in ("snap_left", "snap_right"):
+                        sw, sh = u32.GetSystemMetrics(0), u32.GetSystemMetrics(1)
+                        x0 = 0 if act == "snap_left" else sw // 2
+                        u32.ShowWindow(hwnd, 9)
+                        u32.MoveWindow(hwnd, x0, 0, sw // 2, max(200, sh - 44), True)
+                    elif act == "move_resize":
+                        u32.ShowWindow(hwnd, 9)
+                        u32.MoveWindow(hwnd, int(body.get("x", 80)), int(body.get("y", 80)), int(body.get("width", 1100)), int(body.get("height", 740)), True)
+                    elif act == "close": u32.PostMessageW(hwnd, 0x0010, 0, 0)
+                self._send_json({"ok": True, "action": act}); return
+            if path == "/api/system_volume":
+                act = str(body.get("action", "mute")).lower()
+                vk_map = {"up": 0xAF, "down": 0xAE, "mute": 0xAD}
+                if IS_WIN and act in vk_map:
+                    steps = max(1, min(15, int(body.get("steps", 2)))) if act != "mute" else 1
+                    for _ in range(steps):
+                        send_vk(vk_map[act], False); send_vk(vk_map[act], True)
+                self._send_json({"ok": True, "action": act}); return
+            if path in ("/api/fs/list", "/api/fs/read", "/api/fs/write"):
+                if STATE.is_banking_title(active_window_title()):
+                    self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+                roots = [(pathlib.Path.home() / d).resolve() for d in ("Downloads", "Desktop", "Documents")]
+                def _safe_path(raw_p: str) -> pathlib.Path:
+                    cand = pathlib.Path(raw_p).expanduser().resolve() if raw_p else roots[0]
+                    if any(part.startswith(".") for part in cand.parts if part in (".ssh", ".lumendesk", ".aurapilot", ".gnupg", ".aws")):
+                        raise ValueError("Path blocked by security sandbox")
+                    if not any(cand == r or r in cand.parents for r in roots):
+                        raise ValueError("File access is sandboxed to Downloads, Desktop, and Documents only")
+                    return cand
+                sp = _safe_path(str(body.get("path", "")))
+                if path == "/api/fs/list":
+                    entries = [{"name": e.name, "isDir": e.is_dir(), "size": e.stat().st_size if e.is_file() else 0} for e in sorted(sp.iterdir())[:80]]
+                    self._send_json({"ok": True, "path": str(sp), "entries": entries}); return
+                if path == "/api/fs/read":
+                    if not sp.is_file(): raise ValueError("Not a file")
+                    txt = sp.read_text(encoding="utf-8", errors="replace")[:16000]
+                    self._send_json({"ok": True, "path": str(sp), "content": txt}); return
+                if path == "/api/fs/write":
+                    content = str(body.get("content", ""))
+                    if len(content) > 200_000: raise ValueError("Content exceeds 200KB sandbox limit")
+                    sp.parent.mkdir(parents=True, exist_ok=True)
+                    sp.write_text(content, encoding="utf-8")
+                    self._send_json({"ok": True, "path": str(sp), "bytes": len(content)}); return
+            if path == "/api/click_element":
+                if STATE.is_banking_title(active_window_title()):
+                    self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+                target_id = int(body.get("id", -1))
+                query = str(body.get("query", "")).strip().lower()
+                if not IS_WIN:
+                    self._send_json({"ok": False, "error": "Element tree clicks run on Windows"}, 400); return
+                u32 = ctypes.windll.user32
+                hwnd = u32.GetForegroundWindow()
+                found: List[Tuple[int, str, int, int]] = []
+                EnumProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+                def _cb2(ch, _):
+                    if not u32.IsWindowVisible(ch): return True
+                    ln = u32.GetWindowTextLengthW(ch)
+                    buf_t = ctypes.create_unicode_buffer(max(2, ln + 1))
+                    if ln > 0: u32.GetWindowTextW(ch, buf_t, ln + 1)
+                    rc = wt.RECT(); u32.GetWindowRect(ch, ctypes.byref(rc))
+                    if rc.right - rc.left >= 12 and rc.bottom - rc.top >= 12:
+                        found.append((len(found) + 1, buf_t.value.strip(), (rc.left + rc.right) // 2, (rc.top + rc.bottom) // 2))
+                    return True
+                u32.EnumChildWindows(hwnd, EnumProc(_cb2), 0)
+                hit = next((x for x in found if (target_id > 0 and x[0] == target_id) or (query and query in x[1].lower())), None)
+                if hit is None:
+                    self._send_json({"ok": False, "error": "Element not found"}, 404); return
+                mouse_click(hit[2], hit[3], "left", 1)
+                self._send_json({"ok": True, "id": hit[0], "label": hit[1], "x": hit[2], "y": hit[3]}); return
             if path == "/api/token/rotate":
                 new_tok = _rotate_token()
                 STATE.log("token", "Rotated local access token", "idle")
@@ -1555,7 +1705,7 @@ def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 6.0.0 (Windows)")
+        _log("LumenDesk 6.2.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1568,10 +1718,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.2.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 6.0.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 6.2.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -1591,7 +1741,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 6.0.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 6.2.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

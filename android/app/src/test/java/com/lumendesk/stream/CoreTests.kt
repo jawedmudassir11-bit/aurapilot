@@ -7,6 +7,8 @@ import com.lumendesk.stream.audio.EchoGuard
 import com.lumendesk.stream.automation.DemoAndQaEngine
 import com.lumendesk.stream.driving.CarBluetoothMatcher
 import com.lumendesk.stream.gaming.GameProfiles
+import com.lumendesk.stream.gaming.ShizukuHelper
+import com.lumendesk.stream.privacy.SecureAccessibilityToggle
 import com.lumendesk.stream.gaming.Match3Solver
 import com.lumendesk.stream.gaming.ReflexWatcherEngine
 import com.lumendesk.stream.gaming.UniversalGameEngine
@@ -76,10 +78,24 @@ class CoreTests {
         assertFalse(PrivacyShield.isBankingAppName("Minecraft"))
         assertTrue(PrivacyShield.containsOtpOrBankSecret("Your OTP is 482910"))
         assertFalse(PrivacyShield.containsOtpOrBankSecret("Hey are you home?"))
+        assertTrue(PrivacyShield.matchesRegionalBankLabel("Gramin Cooperative Bank"))
+        assertFalse(PrivacyShield.matchesRegionalBankLabel("Minecraft"))
         assertTrue(PrivacyShield.isSensitivePackage("com.x8bit.bitwarden"))
         assertTrue(PrivacyShield.isSensitivePackage("com.custom.vault", listOf("custom.vault")))
         assertFalse(PrivacyShield.isSensitivePackage("com.mojang.minecraftpe"))
         assertFalse(PrivacyShield.isSensitivePackage("com.roblox.client"))
+    }
+
+    @Test
+    fun secureAccessibilityTogglePreservesOtherServicesAndShizukuEscapesSafely() {
+        val other = "com.other.reader/com.other.Svc"
+        val lumen = "com.lumendesk.stream/com.lumendesk.stream.accessibility.LumenAccessibilityService"
+        val both = "$other:$lumen"
+        assertEquals(other, SecureAccessibilityToggle.removeServiceEntry(both, lumen))
+        assertEquals(both, SecureAccessibilityToggle.addServiceEntry(other, lumen))
+        assertEquals(both, SecureAccessibilityToggle.addServiceEntry(both, lumen))
+        assertEquals("input tap 0 250", ShizukuHelper.buildTapCommand(-5, 250))
+        assertEquals("input text 'hello%sworld'\\''s'", ShizukuHelper.buildTextCommand("hello world's"))
     }
 
     @Test

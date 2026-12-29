@@ -49,6 +49,7 @@ import com.lumendesk.stream.live.GeminiLiveClient
 import com.lumendesk.stream.notifications.LumenNotificationService
 import com.lumendesk.stream.ocr.OfflineOcrEngine
 import com.lumendesk.stream.overlay.LumenRingOverlay
+import com.lumendesk.stream.privacy.BankSafeManager
 import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.sync.PhoneSyncServer
 import com.lumendesk.stream.ui.ConnectionPhase
@@ -150,6 +151,19 @@ class StreamForegroundService : Service() {
             context.startService(Intent(context, StreamForegroundService::class.java).apply { action = ACTION_STOP })
         }
 
+        /** Hard Zero-Trace shutdown for banking/UPI: kills MediaProjection, overlays, PhoneSync & RAM bitmaps without restarting wake mic! */
+        fun fullBankShutdown(context: Context) {
+            activeInstance?.let { svc ->
+                svc.shuttingDown = true
+                svc.teardownResources()
+                StreamState.setStatus(ConnectionPhase.IDLE, "Bank Safe — capture, overlay & mic stopped.")
+                svc.stopForeground(STOP_FOREGROUND_REMOVE)
+                svc.stopSelf()
+                return
+            }
+            try { context.stopService(Intent(context, StreamForegroundService::class.java)) } catch (_: Throwable) {}
+        }
+
         fun startDriving(context: Context) {
             val i = Intent(context, StreamForegroundService::class.java).apply { action = ACTION_START_DRIVING }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
@@ -248,6 +262,7 @@ class StreamForegroundService : Service() {
         hudReader = HudTelemetryReader(this)
         phoneSyncServer = PhoneSyncServer(this) { StreamState.state.value.latestPreviewJpeg }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        scope.launch { PrivacyShield.refreshRegionalBankPackages(this@StreamForegroundService) }
         ensureChannel()
     }
 
@@ -255,8 +270,8 @@ class StreamForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> { shutdownStream("Live stream stopped."); return START_NOT_STICKY }
             ACTION_BANK_PAUSE -> {
-                LumenAccessibilityService.disableForBanking(this)
-                return START_STICKY
+                BankSafeManager.triggerZeroTraceShutdown(this)
+                return START_NOT_STICKY
             }
             ACTION_EXIT_DRIVING -> {
                 if (drivingAudioOnly) shutdownStream("Exited Driving Mode.")
@@ -641,9 +656,13 @@ class StreamForegroundService : Service() {
         forceNextFrame = true
     }
 
-    private fun snapshotBitmap(): Bitmap? = synchronized(bitmapLock) {
-        val b = latestRawBitmap ?: return@synchronized null
-        if (b.isRecycled) null else b.copy(Bitmap.Config.ARGB_8888, false)
+    private fun snapshotBitmap(): Bitmap? {
+        val fg = LumenAccessibilityService.instance?.foregroundPackage().orEmpty()
+        if (fg.isNotEmpty() && PrivacyShield.isBankingOrPaymentPackage(fg)) return null
+        return synchronized(bitmapLock) {
+            val b = latestRawBitmap ?: return@synchronized null
+            if (b.isRecycled) null else b.copy(Bitmap.Config.ARGB_8888, false)
+        }
     }
 
     private fun downscaleForAiStream(src: Bitmap, maxEdge: Int = 1080): Bitmap {
@@ -683,7 +702,8 @@ class StreamForegroundService : Service() {
                         StreamState.update { it.copy(privacyShieldActive = true, isRingActive = false) }
                         StreamState.addMessage(MsgRole.SYS, if (isBanking) "Bank Lock active — screen capture & controls blocked ($fgPkg)." else "Privacy Shield paused screen frames for sensitive app ($fgPkg).")
                         if (isBanking && currentSettings.autoDisableA11yForBanking) {
-                            LumenAccessibilityService.disableForBanking(this@StreamForegroundService, fgPkg)
+                            BankSafeManager.triggerZeroTraceShutdown(this@StreamForegroundService, fgPkg)
+                            break
                         }
                     }
                     delay(900L)
@@ -1378,7 +1398,7 @@ class StreamForegroundService : Service() {
         val bankPi = PendingIntent.getService(this, 3, Intent(this, StreamForegroundService::class.java).apply { action = ACTION_BANK_PAUSE }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lumendesk_mark)
-            .setContentTitle(if (drivingActive) "LumenDesk 6.1 Driving Mode" else "LumenDesk Stream 6.1")
+            .setContentTitle(if (drivingActive) "LumenDesk 6.2 Driving Mode" else "LumenDesk Stream 6.2")
             .setContentText(text)
             .setContentIntent(openPi)
             .setOngoing(true)

@@ -6,6 +6,8 @@ def test_privacy_shield():
     win.STATE.privacy_enabled = True
     assert win.STATE.is_frontmost_sensitive("1Password - Vault")
     assert win.STATE.is_frontmost_sensitive("PayPal Checkout")
+    assert win.STATE.is_banking_title("YONO SBI Login")
+    assert win.STATE.is_banking_title("PhonePe UPI")
     assert not win.STATE.is_frontmost_sensitive("Minecraft 1.21")
 
 def test_safety_gate_and_audit():
@@ -34,7 +36,7 @@ def test_live_http_health_and_studio():
             # Health + CORS header check
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
                 body = json.loads(r.read().decode("utf-8"))
-                assert body["ok"] is True and body["version"] == "6.0.0"
+                assert body["ok"] is True and body["version"] == "6.2.0"
                 assert r.headers.get("Access-Control-Allow-Origin") == "*"
             # OPTIONS preflight (critical for Chrome Extension & HTTPS AI sites!)
             opt_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", method="OPTIONS", headers={"Origin": "chrome-extension://abc"})
@@ -46,13 +48,23 @@ def test_live_http_health_and_studio():
             auth_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Authorization": f"Bearer \"{win.TOKEN}\" "})
             with urllib.request.urlopen(auth_req, timeout=3) as r:
                 st = json.loads(r.read().decode("utf-8"))
-                assert st["ok"] is True and st["version"] == "6.0.0"
+                assert st["ok"] is True and st["version"] == "6.2.0"
             # Diagnostics self-test
             d_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/diagnostics", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(d_req, timeout=3) as r:
                 diag = json.loads(r.read().decode("utf-8"))
-                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560
-            # Persistent Macro save + list
+                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True
+            # System info + Persistent Macro save + list + Burst
+            si_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/system_info", headers={"Authorization": f"Bearer {win.TOKEN}"})
+            with urllib.request.urlopen(si_req, timeout=3) as r:
+                assert json.loads(r.read().decode("utf-8"))["ok"] is True
+            # Sandboxed FS blocks sensitive dirs
+            fs_bad = urllib.request.Request(f"http://127.0.0.1:{port}/api/fs/list", data=json.dumps({"path": "~/.ssh"}).encode("utf-8"), headers={"Authorization": f"Bearer {win.TOKEN}", "Content-Type": "application/json"}, method="POST")
+            try:
+                urllib.request.urlopen(fs_bad, timeout=3)
+                assert False, "FS sandbox should block ~/.ssh"
+            except urllib.error.HTTPError as e:
+                assert e.code == 400
             m_save = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/macros",
                 data=json.dumps({"name": "ci_test_macro", "steps": [{"tool": "wait", "ms": 10}]}).encode("utf-8"),
@@ -78,9 +90,14 @@ def test_live_http_health_and_studio():
             )
             with urllib.request.urlopen(b_req, timeout=3) as r:
                 assert json.loads(r.read().decode("utf-8"))["burstSteps"] == 2
+            # Bank Safe zero-trace pause MUST pause subsequent control calls
+            bs_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/bank_safe", data=b"{}", headers={"Authorization": f"Bearer {win.TOKEN}", "Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(bs_req, timeout=3) as r:
+                bs = json.loads(r.read().decode("utf-8"))
+                assert bs["ok"] is True and bs["paused"] is True and bs["bankingLock"] is True
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
                 html = r.read().decode("utf-8")
-                assert "Lumen" in html and "6.0.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html
+                assert "Lumen" in html and "6.2.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html
         finally:
             srv.shutdown()
             srv.server_close()

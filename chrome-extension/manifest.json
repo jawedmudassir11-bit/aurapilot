@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "6.0.0",
-  "description": "LumenDesk Bridge 6.0 — Zero-API macOS & Windows control, 20x20 Precision Grid, 560px Zoom-Verify, game_burst, Multi-Key Failover Pool, 1-click Connection Diagnostics, Alt+Space Push-to-Talk, Session Export, Server VAD & Barge-In.",
+  "version": "6.2.0",
+  "description": "LumenDesk Bridge 6.2 — 31 live tools (UI tree, element clicks, window snap/resize, sandboxed files, system info/volume, game_burst, Bank Safe 1-click lock), Multi-Key Failover, 20x20 Grid, Alt+Space PTT & Export.",
   "permissions": [
     "storage",
     "activeTab",

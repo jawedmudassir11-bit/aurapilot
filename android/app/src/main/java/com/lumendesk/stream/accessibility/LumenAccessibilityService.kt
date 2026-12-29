@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import com.lumendesk.stream.R
 import com.lumendesk.stream.capture.UiMark
 import com.lumendesk.stream.data.SettingsStore
+import com.lumendesk.stream.privacy.BankSafeManager
 import com.lumendesk.stream.privacy.PrivacyShield
 import com.lumendesk.stream.ui.MsgRole
 import com.lumendesk.stream.ui.StreamState
@@ -47,9 +48,9 @@ class LumenAccessibilityService : AccessibilityService() {
         fun isConnected(): Boolean = instance != null
 
         /** Programmatically turns OFF LumenDesk's OWN Accessibility Service (API 24+, zero root/ADB!) so UPI/Bank apps work! */
-        fun disableForBanking(context: Context, reasonPkg: String = ""): Boolean {
+        fun disableForBanking(context: Context, reasonPkg: String = "", postNotif: Boolean = true): Boolean {
             val svc = instance ?: return false
-            svc.postReenableNotification(context, reasonPkg)
+            if (postNotif) svc.postReenableNotification(context, reasonPkg)
             StreamState.addMessage(
                 MsgRole.SYS,
                 "Bank Safe: Accessibility turned OFF${if (reasonPkg.isNotBlank()) " for $reasonPkg" else ""}. Tap notification when done to re-enable."
@@ -71,17 +72,33 @@ class LumenAccessibilityService : AccessibilityService() {
         StreamState.update { it.copy(isAccessibilityReady = true) }
     }
 
+    /** Inspects ALL active windows (split-screen / pop-up safe!) for any banking or UPI app. */
+    private fun detectBankingAcrossWindows(eventPkg: String, customKw: List<String>): String? {
+        if (eventPkg.isNotEmpty() && eventPkg != packageName && PrivacyShield.isBankingOrPaymentPackage(eventPkg, customKw)) {
+            return eventPkg
+        }
+        try {
+            for (win in windows.orEmpty()) {
+                val wp = win.root?.packageName?.toString().orEmpty()
+                if (wp.isNotEmpty() && wp != packageName && PrivacyShield.isBankingOrPaymentPackage(wp, customKw)) {
+                    return wp
+                }
+            }
+        } catch (_: Throwable) {}
+        return null
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString().orEmpty()
-        if (pkg.isEmpty() || pkg == packageName) return
         val customKw = try {
             SettingsStore(this).load().customPrivacyKeywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         } catch (_: Throwable) { emptyList() }
-        if (PrivacyShield.isBankingOrPaymentPackage(pkg, customKw)) {
+        val bankPkg = detectBankingAcrossWindows(pkg, customKw)
+        if (bankPkg != null) {
             val autoOff = try { SettingsStore(this).load().autoDisableA11yForBanking } catch (_: Throwable) { true }
             if (autoOff) {
-                disableForBanking(this, pkg)
+                BankSafeManager.triggerZeroTraceShutdown(this, bankPkg)
             }
         }
     }
@@ -241,10 +258,10 @@ class LumenAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Captures up to 60 exact interactive UI marks (HARD-BLOCKED on banking/UPI apps!) mapped 1:1 to real pixels. */
+    /** Captures up to 60 exact interactive UI marks (HARD-BLOCKED on banking/UPI apps, multi-window safe!) mapped 1:1 to real pixels. */
     fun collectUiMarks(maxMarks: Int = 60): List<UiMark> {
         val root = rootInActiveWindow ?: return emptyList()
-        if (PrivacyShield.isBankingOrPaymentPackage(root.packageName?.toString().orEmpty())) return emptyList()
+        if (detectBankingAcrossWindows(root.packageName?.toString().orEmpty(), emptyList()) != null) return emptyList()
         val (w, h) = realScreenPx()
         val list = mutableListOf<UiMark>()
         val seenCenters = mutableSetOf<String>()
