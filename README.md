@@ -1,8 +1,8 @@
-# LumenDesk 5.1 — Universal Liquid Glass AI Control Platform
+# LumenDesk 6.3 — Universal Liquid Glass AI Control Platform
 
-<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 5.1 — Liquid Glass AI Control &amp; Fair-Play Gaming Engine" width="100%" /></p>
+<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 6.3 — Liquid Glass AI Control &amp; Fair-Play Gaming Engine" width="100%" /></p>
 
-Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS 14+ (Intel & Apple Silicon Universal)**, **Android 8–15**, **iOS 17+**, and **Chrome/Brave/Arc/Edge** — built with Apple-style **Liquid Glass** UI, **63 native Android tools**, strict fair-play gaming brains (zero cheats/aimbots), local-first security, and verifiable **SHA-256 checksums**.
+Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS 14+ (Intel & Apple Silicon Universal)**, **Android 8–15**, **iOS 17+**, and **Chrome/Brave/Arc/Edge** — built with Apple-style **Liquid Glass** UI, **standalone Windows App Window + Built-In Gemini Live Stream**, **100 Modular Tool Packs (10×10)**, strict fair-play gaming brains (zero cheats/aimbots), Hard Banking/UPI Lock, and verifiable **SHA-256 checksums**.
 
 **Website & Direct Downloads:** https://jawedmudassir11-bit.github.io/aurapilot/
 
@@ -11,12 +11,12 @@ Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS
 ## Downloads
 | Platform | File | Notes |
 |---|---|---|
-| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v6.2.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0-Portable.zip) | Unzip & run — **UI tree, window snap, sandboxed FS, Bank Safe (31 live tools)** |
-| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v6.2.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0.exe) | Crash-safe, CI smoke-tested, `SHA256SUMS-windows.txt` |
+| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v6.3.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.3.0/LumenDesk-Windows-v6.3.0-Portable.zip) | Unzip & run — **Standalone App Window (Edge/Chrome `--app`), Built-In Gemini Live Stream, 100 Tool Packs, 60 FPS local preview, Bank Safe** |
+| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v6.3.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.3.0/LumenDesk-Windows-v6.3.0.exe) | Crash-safe, CI smoke-tested, `SHA256SUMS-windows.txt` |
 | **macOS 14+ (Universal)** | [`LumenDesk-macOS-v5.4.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **exact dual-display clicks** + dynamic UI + 1-click update |
-| **Android 8–15 (APK — Install!)** | [`LumenDesk-Stream-v6.2.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.2.0/LumenDesk-Stream-v6.2.0.apk) | Signed APK — **18-Step Bank-Proof Fortress, Zero-Trace shutdown, 4-Check Diagnostics (72 tools)** |
-| **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v6.2.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.2.0/LumenDesk-Stream-v6.2.0.aab) | For Google Play Console **only** (cannot be opened directly on a phone — install the `.apk`!) |
-| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v6.2.zip`](./downloads/lumendesk-bridge-v6.2.zip) | Manifest V3 — **31 live tools, Bank Safe button, Multi-Key Failover, Diagnostics, `game_burst`** |
+| **Android 8–15 (APK — Install!)** | [`LumenDesk-Stream-v6.3.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.apk) | Signed APK — **74 schemas → 172 reachable actions (100 Tool Packs), 18-Step Bank-Proof Fortress (zero local LLMs)** |
+| **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v6.3.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.aab) | For Google Play Console **only** (cannot be opened directly on a phone — install the `.apk`!) |
+| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v6.3.zip`](./downloads/lumendesk-bridge-v6.3.zip) | Manifest V3 — **33 live schemas + 100 Tool Packs (131 actions), real `chrome.tabs` tools, Bank Safe, Multi-Key Failover** |
 | **iOS 17+ Companion** | [`ios/`](./ios/README.md) · [`ios-v5.0.0` IPA](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa) | SwiftUI source, single-engine `AVAudioEngine` AEC, `AppIntents`, AltStore feed |
 
 ---

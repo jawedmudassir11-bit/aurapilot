@@ -19,7 +19,7 @@ data class UiState(
     val phase: ConnectionPhase = ConnectionPhase.IDLE,
     val statusText: String = "Ready — paste your AI Studio key to start",
     val framesSent: Int = 0,
-    val toolCount: Int = 72,
+    val toolCount: Int = 74,
     val drivingMode: Boolean = false,
     val drivingAudioOnly: Boolean = false,
     val speakerOn: Boolean = false,

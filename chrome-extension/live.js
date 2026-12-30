@@ -319,6 +319,16 @@ const TOOL_DECLARATIONS = [
     name: "bank_safe",
     description: "Emergency Bank Safe: immediately release held keys, pause control, hide overlays, clear RAM thumbnails & timeline.",
     parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "list_tool_packs",
+    description: "List all 10 modular tool packs (100 extra tools: workspace, browser, files, text, hardware, creator, dev, productivity, driving, gaming).",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "run_pack_tool",
+    description: "Run any of the 100 modular pack tools by name and JSON args (browser tab tools execute natively via chrome.tabs; others via desktop engine).",
+    parameters: { type: "OBJECT", properties: { tool: { type: "STRING" }, args: { type: "OBJECT" } }, required: ["tool"] }
   }
 ];
 
@@ -948,6 +958,17 @@ async function executeAuraTool(name, args = {}) {
     case "diagnostics": res = await apFetch("GET", "/api/diagnostics"); break;
     case "game_burst": res = await apFetch("POST", "/api/game/burst", args); break;
     case "bank_safe": res = await apFetch("POST", "/api/bank_safe", {}); break;
+    case "list_tool_packs": res = await apFetch("GET", "/api/packs"); break;
+    case "run_pack_tool": {
+      const target = String(args.tool || "").toLowerCase();
+      const tArgs = (args.args && typeof args.args === "object") ? args.args : {};
+      if (["list_tabs", "focus_tab", "close_tab", "mute_tab", "pin_tab", "group_tabs_by_domain", "save_tab_session"].includes(target)) {
+        res = await new Promise((resolve) => chrome.runtime.sendMessage({ type: "EXECUTE", command: { tool: "run_pack_tool", toolName: target, args: tArgs } }, (r) => resolve(r?.result || r || { ok: false })));
+      } else {
+        res = await apFetch("POST", "/api/packs/run", { tool: target, args: tArgs });
+      }
+      break;
+    }
     default: throw new Error(`Unknown tool: ${name}`);
   }
   forceSendNextFrame = true;

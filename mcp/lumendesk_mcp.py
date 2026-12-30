@@ -96,6 +96,8 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "lumendesk_fs_read", "description": "Read a text file inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}}}},
     {"name": "lumendesk_fs_write", "description": "Write a text file (<=200KB) inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "required": ["path", "content"], "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}},
     {"name": "lumendesk_bank_safe", "description": "Emergency Bank Safe: pause control, release held keys, hide overlays, wipe RAM thumbnail & timeline.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_packs_list", "description": "List all 10 modular LumenDesk 6.3 tool packs (100 extra tools).", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_pack_run", "description": "Run any of the 100 modular LumenDesk 6.3 pack tools by name and args object (Bank-Safe + FS sandboxed).", "inputSchema": {"type": "object", "required": ["tool"], "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}}},
 ]
 
 
@@ -110,6 +112,8 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/system_info"), indent=2)}]}
     if name == "lumendesk_macros_list":
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/macros"), indent=2)}]}
+    if name == "lumendesk_packs_list":
+        return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/packs"), indent=2)}]}
     if name == "lumendesk_zoom_crop":
         res = _api("POST", "/api/zoom_crop", args)
         b64 = res.pop("imageBase64", None)
@@ -179,6 +183,7 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "lumendesk_fs_read": "/api/fs/read",
         "lumendesk_fs_write": "/api/fs/write",
         "lumendesk_bank_safe": "/api/bank_safe",
+        "lumendesk_pack_run": "/api/packs/run",
     }
     if name not in route_map:
         return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
@@ -212,7 +217,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "lumendesk", "version": "6.2.0"},
+                "serverInfo": {"name": "lumendesk", "version": "6.3.0"},
             })
         elif method == "notifications/initialized":
             continue

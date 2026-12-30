@@ -28,7 +28,7 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install --upgrade pip pyinstaller pillow mss
 
-      - name: Run Windows 6.2 automated unit tests
+      - name: Run Windows 6.3 automated unit tests
         run: python tests/test_win50.py
 
       - name: Build crash-safe EXE + instant-launch Portable ZIP + smoke test
@@ -39,8 +39,13 @@ jobs:
             "--clean",
             "--noconfirm",
             "--noconsole",
+            "--paths", "windows",
             "--icon", "windows/lumendesk.ico",
             "--collect-all", "mss",
+            "--hidden-import", "tool_packs",
+            "--hidden-import", "csv",
+            "--hidden-import", "difflib",
+            "--hidden-import", "zipfile",
             "--hidden-import", "PIL.Image",
             "--hidden-import", "PIL.ImageDraw",
             "--hidden-import", "PIL.ImageFont",
@@ -53,9 +58,9 @@ jobs:
             "--hidden-import", "webbrowser",
             "windows/lumendesk_win.py"
           )
-          pyinstaller --onefile --name LumenDesk-Windows-v6.2.0 --distpath dist @commonArgs
-          pyinstaller --onedir --name LumenDesk-Windows-v6.2.0-Portable --distpath dist_dir @commonArgs
-          Compress-Archive -Path dist_dir\LumenDesk-Windows-v6.2.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v6.2.0-Portable.zip -Force
+          pyinstaller --onefile --name LumenDesk-Windows-v6.3.0 --distpath dist @commonArgs
+          pyinstaller --onedir --name LumenDesk-Windows-v6.3.0-Portable --distpath dist_dir @commonArgs
+          Compress-Archive -Path dist_dir\LumenDesk-Windows-v6.3.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v6.3.0-Portable.zip -Force
 
           # REAL LIVE SMOKE TEST on BOTH Portable EXE and Single-File EXE!
           function Test-Exe($exePath, $label) {
@@ -71,7 +76,7 @@ jobs:
               }
               try {
                 $res = Invoke-RestMethod -Uri "http://127.0.0.1:47921/health" -TimeoutSec 2
-                if ($res.ok -eq $true -and $res.version -eq "6.2.0") {
+                if ($res.ok -eq $true -and $res.version -eq "6.3.0") {
                   Write-Host "$label PASSED:" ($res | ConvertTo-Json -Compress)
                   $ok = $true
                   break
@@ -88,37 +93,37 @@ jobs:
             }
             if (-not $ok) { throw "$label failed live /health smoke test!" }
           }
-          Test-Exe "dist_dir\LumenDesk-Windows-v6.2.0-Portable\LumenDesk-Windows-v6.2.0-Portable.exe" "Portable EXE"
-          Test-Exe "dist\LumenDesk-Windows-v6.2.0.exe" "Onefile EXE"
+          Test-Exe "dist_dir\LumenDesk-Windows-v6.3.0-Portable\LumenDesk-Windows-v6.3.0-Portable.exe" "Portable EXE"
+          Test-Exe "dist\LumenDesk-Windows-v6.3.0.exe" "Onefile EXE"
 
-          $h1 = (Get-FileHash dist\LumenDesk-Windows-v6.2.0.exe -Algorithm SHA256).Hash.ToLower()
-          $h2 = (Get-FileHash dist\LumenDesk-Windows-v6.2.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
-          @("$h1  LumenDesk-Windows-v6.2.0.exe", "$h2  LumenDesk-Windows-v6.2.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+          $h1 = (Get-FileHash dist\LumenDesk-Windows-v6.3.0.exe -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash dist\LumenDesk-Windows-v6.3.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
+          @("$h1  LumenDesk-Windows-v6.3.0.exe", "$h2  LumenDesk-Windows-v6.3.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
           Get-Content dist\SHA256SUMS-windows.txt
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Windows-v6.2.0
+          name: LumenDesk-Windows-v6.3.0
           path: |
-            dist/LumenDesk-Windows-v6.2.0.exe
-            dist/LumenDesk-Windows-v6.2.0-Portable.zip
+            dist/LumenDesk-Windows-v6.3.0.exe
+            dist/LumenDesk-Windows-v6.3.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           retention-days: 90
 
-      - name: Publish Windows 6.2.0 Release (smoke-tested!)
+      - name: Publish Windows 6.3.0 Release (smoke-tested!)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: desktop-v6.2.0
-          name: "LumenDesk Windows v6.2.0 (UI Tree + Window Snap + Sandboxed FS + Bank Safe)"
+          tag_name: desktop-v6.3.0
+          name: "LumenDesk Windows v6.3.0 (Standalone App Window + Built-In Live Stream + 100 Tool Packs + 60 FPS)"
           body: |
-            **LumenDesk 6.2.0 Windows OS-Level Upgrade (Bank-Safe Locked!):**
-            - **OS UI Tree & Element Clicks (`/api/ui_tree`, `/api/click_element`):** Win32 `EnumChildWindows` control IDs & exact centers.
-            - **Window Management (`/api/window_action`):** `minimize`, `maximize`, `restore`, `snap_left`, `snap_right`, `move_resize`, `close`.
-            - **Sandboxed File System (`/api/fs/list|read|write`):** Strictly confined to `Downloads`, `Desktop`, and `Documents` (blocks `.ssh`, `.lumendesk`, `.env`!).
-            - **System Telemetry & Volume (`/api/system_info`, `/api/system_volume`)** + **1-Click `Bank Safe` button** (`/api/bank_safe`) + non-disableable Indian/global Banking/UPI lock!
+            **LumenDesk 6.3.0 Windows Upgrade (Zero Extension Needed + Bank-Safe Locked!):**
+            - **Standalone Desktop App Window:** Automatically launches inside a chromeless Edge/Chrome `--app=` window (zero browser tabs or address bar!). Opt out with `--browser`.
+            - **Built-In Gemini Live Stream Console:** Paste 1 or multiple AI Studio API keys straight inside Windows Studio with auto-failover, live mic (`AudioWorkletNode`), 24 kHz voice playback & 18 compact tool schemas!
+            - **100 Modular Tool Packs (10 packs × 10 tools):** `/api/packs` & `/api/packs/run` (`workspace`, `browser`, `files`, `text`, `hardware`, `creator`, `dev`, `productivity`, `driving`, `gaming`) with sandboxed FS + Hard Banking/UPI Lock!
+            - **60 FPS Local Viewport + Honest AI Stream Rate:** 60 FPS (`16ms`) local preview slider that auto-sleeps when minimized; Gemini Live cloud WebSocket receives ~1–2 FPS smart frames!
           files: |
-            dist/LumenDesk-Windows-v6.2.0.exe
-            dist/LumenDesk-Windows-v6.2.0-Portable.zip
+            dist/LumenDesk-Windows-v6.3.0.exe
+            dist/LumenDesk-Windows-v6.3.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           make_latest: "true"

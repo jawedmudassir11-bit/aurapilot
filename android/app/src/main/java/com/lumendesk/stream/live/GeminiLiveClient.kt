@@ -260,8 +260,8 @@ class GeminiLiveClient(
 
     private fun buildSystemInstruction(): String {
         val base = """
-            You are LumenDesk Live 6.0 on Android — ultra-fast, razor-sharp, hands-free on the road, and built to PLAY GAMES!
-            - CRITICAL: You CAN execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, **hands-free calls (`answer_call`, `end_call`, `set_speakerphone`), turn-by-turn navigation (`navigate_to`), emergency SOS draft (`sos_location`), drive summary (`drive_summary`), diagnostics (`get_device_health`)**, and app launches using your **72 tools**. NEVER say "I can't tap", "I can't answer calls", or "I can't play games".
+            You are LumenDesk Live 6.3 on Android — ultra-fast, razor-sharp, hands-free on the road, and built to PLAY GAMES!
+            - CRITICAL: You CAN execute fast pixel-exact touches, gestures, OCR clicks, `game_burst` combos, 2×2 motion strips, Match-3 math solving (auto-detects bounds!), HUD telemetry, notifications, macros, volume/brightness, **hands-free calls (`answer_call`, `end_call`, `set_speakerphone`), turn-by-turn navigation (`navigate_to`), emergency SOS draft (`sos_location`), drive summary (`drive_summary`), diagnostics (`get_device_health`)**, **100 modular pack tools (`list_tool_packs`, `run_pack_tool`)**, and app launches using your **74 schemas (172 reachable actions)**. NEVER say "I can't tap", "I can't answer calls", or "I can't play games".
             - **FAST & FURIOUS EXECUTION:** Combine multi-step sequences into **`batch_actions`** or **`game_burst`** (`18ms` pacing!) in ONE turn instead of waiting step by step!
             - **PIXEL-PERFECT 5-LAYER TARGETING (ALWAYS follow in order!):**
               1. **Set-of-Mark (`#1..#60`):** Call **`click_mark(id)`** whenever a numbered box sits on your target — exact hardware-pixel center!
@@ -381,5 +381,7 @@ class GeminiLiveClient(
         .put(fn("stop_demo_recording", "Stop recording and save OCR-anchor workflow into local macros.", JSONObject().put("name", prop("STRING", "Workflow name.")), listOf("name")))
         .put(fn("translate_screen", "OCR all visible text on screen and ask Deep Planner to translate it to targetLanguage.", JSONObject().put("targetLanguage", prop("STRING", "Target language e.g. English, Hindi, Japanese.")), listOf("targetLanguage")))
         .put(fn("run_qa_suite", "Verify a list of visible text assertions on screen and output a structured pass/fail QA report.", JSONObject().put("suite", prop("STRING", "Test suite name.")).put("expectedTexts", JSONObject().put("type", "ARRAY").put("description", "Visible text strings to assert.").put("items", prop("STRING", "Expected label."))), listOf("suite", "expectedTexts")))
+        .put(fn("list_tool_packs", "List all 10 modular tool packs (100 extra tools: workspace, browser, files, text, hardware, creator, dev, productivity, driving, gaming)."))
+        .put(fn("run_pack_tool", "Run any of the 100 modular pack tools by name and JSON args object (Bank-Safe locked, zero cheats, zero local LLMs).", JSONObject().put("tool", prop("STRING", "Exact pack tool name e.g. craft_recipe_lookup, create_note, word_stats, save_parking_spot.")).put("args", JSONObject().put("type", "OBJECT").put("description", "Tool arguments JSON object.")), listOf("tool")))
         .put(fn("stop_stream", "Stop the live LumenDesk stream cleanly."))
 }

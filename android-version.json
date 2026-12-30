@@ -1,7 +1,7 @@
 {
-  "versionCode": 620,
-  "versionName": "6.2.0",
-  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.2.0/LumenDesk-Stream-v6.2.0.apk",
-  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.2.0/LumenDesk-Stream-v6.2.0.aab",
-  "notes": "18-Step Bank-Proof Fortress 6.2.0 (72 tools, zero local AI): True Zero-Trace Bank Safe Shutdown (kills MediaProjection, overlays, mic/WakeLock, PhoneSync, RAM bitmaps & Accessibility in 1 tap!), multi-window/split-screen + regional bank auto-detection, WRITE_SECURE_SETTINGS auto-restore helper (preserves unrelated A11y services!), Shizuku safe shell builders, 4-Check Bank Diagnostics inspector, and 3-min Resume reminder!"
+  "versionCode": 630,
+  "versionName": "6.3.0",
+  "apkUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.apk",
+  "aabUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.aab",
+  "notes": "LumenDesk Stream 6.3.0 (74 tool schemas -> 172 reachable actions, zero local LLMs): Added 100 Modular Tool Packs (10x10 via list_tool_packs + run_pack_tool), keeping full 18-Step Bank-Proof Fortress, Zero-Trace Bank Safe shutdown, regional bank detection, WRITE_SECURE_SETTINGS auto-restore & 4-Check Bank Diagnostics!"
 }

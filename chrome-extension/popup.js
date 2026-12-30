@@ -250,7 +250,7 @@ document.getElementById("copyMcpBtn").onclick = async (e) => {
 (() => {
   const verEl = document.getElementById("extVer");
   if (verEl && chrome.runtime?.getManifest) {
-    verEl.textContent = chrome.runtime.getManifest().version || "6.2.0";
+    verEl.textContent = chrome.runtime.getManifest().version || "6.3.0";
   }
   const cmds = {
     copyMacTokBtn: {

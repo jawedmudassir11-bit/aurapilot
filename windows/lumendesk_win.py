@@ -37,6 +37,14 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
+_WIN_DIR = str(pathlib.Path(__file__).resolve().parent)
+if _WIN_DIR not in sys.path:
+    sys.path.insert(0, _WIN_DIR)
+try:
+    import tool_packs  # type: ignore
+except Exception:
+    tool_packs = None
+
 IS_WIN = sys.platform == "win32"
 
 try:
@@ -917,7 +925,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.2.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.3.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -925,49 +933,87 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.2.0 Studio</title>
+            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.3.0 Studio</title>
 <style>
-:root{{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}}
-*{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}}
-body{{background:radial-gradient(circle at 12% 0%,rgba(56,97,232,.30),transparent 42%),radial-gradient(circle at 88% 18%,rgba(33,216,247,.18),transparent 42%),var(--bg);color:#fff;min-height:100vh;padding:18px}}
-.wrap{{max-width:1180px;margin:0 auto;display:grid;gap:14px}}
-.glass{{background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid var(--border);border-radius:22px;padding:16px;backdrop-filter:blur(26px) saturate(160%);box-shadow:0 18px 46px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.20)}}
-.row{{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}}
-.brand{{font-size:20px;font-weight:700}}.brand span{{color:var(--sky)}}
-.pill{{padding:7px 14px;border-radius:999px;background:linear-gradient(135deg,#3861e8,#1894f5,#21d8f7);color:#fff;text-decoration:none;font-size:12px;font-weight:600;border:none;cursor:pointer}}
-.pill.ghost{{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}}
-.pill.danger{{background:var(--red)}}
-.main{{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}}
-@media(max-width:900px){{.main{{grid-template-columns:1fr}}}}
-img{{width:100%;border-radius:14px;border:1px solid var(--border);margin-top:8px;background:#070a10;cursor:crosshair}}
-input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--border);border-radius:12px;padding:8px 11px;font-size:12px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-top:8px}}
-.chip{{padding:9px 11px;border-radius:12px;background:rgba(10,14,22,.65);border:1px solid rgba(255,255,255,.10);font-size:11.5px;color:rgba(235,244,255,.88)}}
-.log{{max-height:170px;overflow:auto;font-family:Consolas,monospace;font-size:11px;color:#bde3ff;background:rgba(7,10,16,.65);border-radius:12px;padding:8px;margin-top:8px}}
-.badge{{font-size:11px;color:var(--sky);padding:4px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}}
+:root{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--green:#39d98a;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}
+body{background:radial-gradient(circle at 12% 0%,rgba(56,97,232,.30),transparent 42%),radial-gradient(circle at 88% 18%,rgba(33,216,247,.18),transparent 42%),var(--bg);color:#fff;min-height:100vh;padding:14px}
+.wrap{max-width:1240px;margin:0 auto;display:grid;gap:12px}
+.glass{background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid var(--border);border-radius:20px;padding:14px;backdrop-filter:blur(26px) saturate(160%);box-shadow:0 18px 46px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.20)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.brand{font-size:19px;font-weight:700}.brand span{color:var(--sky)}
+.pill{padding:6px 13px;border-radius:999px;background:linear-gradient(135deg,#3861e8,#1894f5,#21d8f7);color:#fff;text-decoration:none;font-size:12px;font-weight:600;border:none;cursor:pointer}
+.pill.ghost{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}
+.pill.danger{background:var(--red)}.pill.live{background:linear-gradient(135deg,#1f9d63,#39d98a);color:#061a10}
+.main{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}
+@media(max-width:920px){.main{grid-template-columns:1fr}}
+img{width:100%;border-radius:14px;border:1px solid var(--border);margin-top:8px;background:#070a10;cursor:crosshair;display:block}
+input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--border);border-radius:11px;padding:7px 10px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:8px}
+.chip{padding:9px 11px;border-radius:12px;background:rgba(10,14,22,.65);border:1px solid rgba(255,255,255,.10);font-size:11.5px;color:rgba(235,244,255,.88)}
+.log{max-height:150px;overflow:auto;font-family:Consolas,monospace;font-size:11px;color:#bde3ff;background:rgba(7,10,16,.65);border-radius:12px;padding:8px;margin-top:8px}
+.badge{font-size:11px;color:var(--sky);padding:3px 9px;border-radius:999px;background:rgba(24,148,245,.16);border:1px solid var(--border)}
+.muted{font-size:11px;color:rgba(220,235,255,.68)}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 6.2.0 · Windows Studio <span class='badge' id='st'>Ready</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 6.3.0 · Desktop Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
   <div class='row'>
+    <select id='previewFpsSel' title='Local Viewport Preview Rate (auto-sleeps when minimized)'>
+      <option value='16' selected>60 FPS Local</option>
+      <option value='33'>30 FPS Local</option>
+      <option value='66'>15 FPS Eco</option>
+      <option value='950'>1 FPS Idle</option>
+    </select>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
     <button class='pill ghost' onclick='checkUpd()'>Check Updates</button>
-    <button class='pill danger' onclick="post('/api/pause',{{}})">Emergency Stop</button>
+    <button class='pill danger' onclick="post('/api/pause',{})">Stop</button>
   </div>
 </div>
 <div class='main'>
   <div class='glass'>
-    <div class='row'><strong>Interactive Live Viewport</strong><span style='font-size:11px;color:var(--sky)'>Click anywhere to control · Kill: Ctrl+Alt+Shift+Esc</span></div>
-    <img id='view' src='/frame.jpg?grid=1&maxWidth=1280&token={tq}' alt='Live Screen' onclick='clickView(event)'/>
+    <div class='row'><strong>Interactive Live Viewport (20×20 Graph)</strong><span class='muted'>Click anywhere to control · Kill: Ctrl+Alt+Shift+Esc</span></div>
+    <img id='view' alt='Live Screen' onclick='clickView(event)'/>
     <div class='row' style='margin-top:10px'>
       <input id='reflexIn' placeholder='Instant <10ms reflex (copy, paste, new tab, scroll down, open notepad)...' style='flex:1' onkeydown="if(event.key==='Enter')runReflex()"/>
       <button class='pill' onclick='runReflex()'>Run Reflex</button>
     </div>
     <div id='rMsg' style='font-size:11px;color:var(--cyan);margin-top:6px'></div>
   </div>
-  <div style='display:grid;gap:14px'>
+  <div style='display:grid;gap:12px'>
     <div class='glass'>
-      <strong>5.1 Security &amp; Smart Controls</strong>
+      <div class='row'><strong>Built-In Gemini Live Stream (Zero Extension!)</strong><span class='badge' id='streamSt'>Idle</span></div>
+      <div class='muted' style='margin-top:4px'>60 FPS local preview · smart motion-gated 1–2 FPS frames to Gemini Live (cloud limit). Multi-key failover supported.</div>
+      <div class='row' style='margin-top:8px'>
+        <input id='liveKeys' type='password' placeholder='AI Studio API key(s), comma/newline separated' style='flex:1'/>
+        <select id='liveModel'><option value='models/gemini-live-1' selected>gemini-live-1</option><option value='models/gemini-4-live'>gemini-4-live</option></select>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <select id='liveFps'><option value='1'>1 FPS AI</option><option value='2' selected>2 FPS AI</option></select>
+        <label class='muted'><input type='checkbox' id='liveMicChk' checked/> Mic</label>
+        <label class='muted'><input type='checkbox' id='liveModChk'/> Text only</label>
+        <button class='pill' id='streamBtn' onclick='toggleStream()'>Start Stream</button>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <input id='liveTxt' placeholder='Send text to live stream…' style='flex:1' onkeydown="if(event.key==='Enter')sendLiveText()"/>
+        <button class='pill ghost' onclick='sendLiveText()'>Send</button>
+      </div>
+      <div class='log' id='liveLog' style='max-height:110px'>Ready — paste an AI Studio key and click Start Stream.</div>
+    </div>
+    <div class='glass'>
+      <div class='row'><strong>100 Modular Tool Packs (10×10 · Bank-Safe)</strong><span class='badge' id='packBadge'>Loading…</span></div>
+      <div class='row' style='margin-top:8px'>
+        <select id='packSel' onchange='renderPackTools()' style='flex:1'></select>
+        <select id='packToolSel' style='flex:1'></select>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <input id='packArgs' value='{}' placeholder='JSON args e.g. {"item":"iron pickaxe"}' style='flex:1;font-family:Consolas,monospace'/>
+        <button class='pill' onclick='runPackTool()'>Run Tool</button>
+      </div>
+      <div id='packOut' class='muted' style='margin-top:6px;word-break:break-word'></div>
+    </div>
+    <div class='glass'>
+      <strong>Security &amp; Smart Controls</strong>
       <div class='row' style='margin-top:8px'>
         <label style='font-size:12px'><input type='checkbox' id='privChk' checked onchange='saveScopes()'/> Privacy Shield</label>
         <label style='font-size:12px'><input type='checkbox' id='safeChk' checked onchange='saveScopes()'/> Safety Gate</label>
@@ -977,7 +1023,7 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
         <select id='voiceSel' onchange='saveScopes()' style='flex:1'><option value='balanced'>Voice: Balanced</option><option value='gaming'>Voice: Gaming Callouts</option><option value='study'>Voice: Study Detail</option></select>
       </div>
       <div class='row' style='margin-top:8px'>
-        <button class='pill primary' onclick='copyTok()'>Copy Extension Token</button>
+        <button class='pill' onclick='copyTok()'>Copy Extension Token</button>
         <button class='pill danger' onclick='bankSafe()'>Bank Safe (OFF ALL)</button>
         <button class='pill ghost' onclick='rotateTok()'>Rotate Token</button>
         <button class='pill ghost' onclick='runDiag()'>Diagnostics</button>
@@ -985,51 +1031,206 @@ input,select{{background:rgba(8,12,20,.72);color:#fff;border:1px solid var(--bor
         <button class='pill ghost' id='updBtn' onclick='installUpd()' style='display:none'>Download Update</button>
       </div>
       <div class='row' style='margin-top:8px'>
-        <input id='macroName' placeholder='Quick Macro name (saves last click)...' style='flex:1'/>
+        <input id='macroName' placeholder='Quick Macro name...' style='flex:1'/>
         <button class='pill ghost' onclick='saveMacro()'>Save</button>
         <button class='pill ghost' onclick='listMacros()'>List</button>
       </div>
       <div id='hubOut' style='font-size:11px;color:var(--sky);margin-top:6px'></div>
     </div>
-    <div class='glass'>
-      <div class='row'><strong>Live Timeline &amp; Audit Log</strong><button class='pill ghost' style='padding:4px 10px' onclick='refreshLog()'>Refresh</button></div>
-      <div class='log' id='logBox'>Waiting for actions…</div>
-    </div>
   </div>
 </div>
-<div class='glass'><strong>8 Universal Genre Brains (Zero Cheats / Zero Aimbots)</strong><div class='grid'>
-<div class='chip'><b>Sandbox &amp; Survival</b><br/>Minecraft, Terraria, Stardew</div>
-<div class='chip'><b>Match-3 &amp; Puzzle</b><br/>Candy Crush, Royal Match, 2048</div>
-<div class='chip'><b>Turn-Based &amp; Strategy</b><br/>Chess, Civ, Slay the Spire</div>
-<div class='chip'><b>Obby &amp; Platformer</b><br/>Roblox obbies, runners</div>
-<div class='chip'><b>Tycoon &amp; Sim</b><br/>ROI upgrade loops &amp; idle</div>
-<div class='chip'><b>Single-Player Action</b><br/>Stamina/HP watch &amp; dodge</div>
-<div class='chip'><b>Racing Coach</b><br/>Apex, braking &amp; tuning</div>
-<div class='chip'><b>Rhythm Coach</b><br/>Geometry Dash practice mode</div>
-</div></div></div>
+<div class='glass'>
+  <div class='row'><strong>Live Timeline &amp; Audit Log</strong><button class='pill ghost' style='padding:4px 10px' onclick='refreshLog()'>Refresh</button></div>
+  <div class='log' id='logBox'>Waiting for actions…</div>
+</div>
+</div>
 <script>
-let T='{tq}';let autoOn=true;
-async function api(m,p,b){{const o={{method:m,headers:{{Authorization:'Bearer '+T}}}};if(b){{o.headers['Content-Type']='application/json';o.body=JSON.stringify(b);}}const r=await fetch(p,o);return r.json();}}
-function post(p,b){{return api('POST',p,b).then(d=>{{document.getElementById('rMsg').textContent=JSON.stringify(d);refreshLog();}});}}
-function runReflex(){{const el=document.getElementById('reflexIn');const c=el.value.trim();if(!c)return;el.value='';post('/api/reflex',{{command:c}});}}
-function clickView(e){{const r=e.target.getBoundingClientRect();const nx=(e.clientX-r.left)/r.width;const ny=(e.clientY-r.top)/r.height;post('/api/click',{{nx,ny,button:'left',clicks:1}});}}
-function toggleAuto(){{autoOn=!autoOn;document.getElementById('autoBtn').textContent='Live Auto: '+(autoOn?'ON':'OFF');}}
-async function motionStrip(){{autoOn=false;document.getElementById('autoBtn').textContent='Live Auto: OFF';const d=await api('GET','/api/motion_strip');if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64;}}
-async function saveScopes(){{await api('POST','/api/scopes',{{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value}});document.getElementById('hubOut').textContent='Saved security & voice profile.';}}
-async function bankSafe(){{const d=await api('POST','/api/bank_safe',{{}});document.getElementById('hubOut').textContent=d.ok?'Bank Safe ON — control paused, held keys released, overlay & RAM cleared!':(d.error||'Failed');}}
-async function copyTok(){{try{{await navigator.clipboard.writeText(T);document.getElementById('hubOut').textContent='Token copied! Paste into Chrome Extension -> Save.';}}catch(e){{prompt('Copy this token:',T);}}}}
-async function rotateTok(){{if(!confirm('Generate a brand-new token and invalidate the old one?'))return;const d=await api('POST','/api/token/rotate',{{}});if(d.ok&&d.token){{T=d.token;try{{await navigator.clipboard.writeText(T);}}catch(_){{}}document.getElementById('hubOut').textContent='Token rotated & copied! Re-paste into Chrome Extension -> Save.';}}}}
-async function runDiag(){{const d=await api('GET','/api/diagnostics');document.getElementById('hubOut').textContent='OK v'+d.version+' · port '+d.port+' · '+d.displayCount+' display(s) · capture='+d.captureBackend+' · CORS/PNA=ON · uptime='+d.uptimeSec+'s';}}
-async function saveMacro(){{const n=(document.getElementById('macroName').value||'').trim()||'QuickMacro';const d=await api('POST','/api/macros',{{name:n,steps:[{{tool:'reflex',command:'copy'}}]}});document.getElementById('hubOut').textContent=d.ok?('Saved macro '+n+' ('+d.count+' total)'):(d.error||'Failed');}}
-async function listMacros(){{const d=await api('GET','/api/macros');document.getElementById('hubOut').textContent='Macros: '+((d.macros||[]).map(m=>m.name).join(', ')||'none yet');}}
-async function probeOllama(){{const d=await api('GET','/api/ollama');document.getElementById('hubOut').textContent=d.ok?('Ollama Online: '+(d.models||[]).join(', ')):'Ollama offline';}}
-async function showPair(){{const d=await api('GET','/api/pair_info');document.getElementById('hubOut').textContent='Pair URI: '+d.scheme+' (use ~/.lumendesk/token)';}}
-async function checkUpd(){{const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.ok?(d.updateAvailable?('Update v'+d.latest+' ready!'):('Up to date (v'+d.current+')')):(d.error||'Update check failed');document.getElementById('updBtn').style.display=d.updateAvailable?'inline-flex':'none';}}
-async function installUpd(){{document.getElementById('hubOut').textContent='Downloading update to Downloads…';const d=await api('POST','/api/update_install',{{}});document.getElementById('hubOut').textContent=d.ok?('Saved '+d.path+' — opened in Explorer!'):('Update error: '+(d.error||'failed'));}}
-async function refreshLog(){{const d=await api('GET','/api/timeline');document.getElementById('logBox').innerHTML=(d.steps||[]).map(s=>s.ts+' · '+s.action+' — '+s.detail).join('<br/>')||'No actions yet';}}
-setInterval(()=>{{if(autoOn)document.getElementById('view').src='/frame.jpg?grid=1&maxWidth=1280&silent=1&token='+T+'&_='+Date.now();}},950);
-refreshLog();
-</script></body></html>""".encode("utf-8")
+let T='__TOKEN__';let autoOn=true;let prevTimer=null;let prevUrl=null;let latestBlob=null;let fpsArr=[];let packCatalog={};
+let ws=null,liveReady=false,videoTmr=null,keyIdx=0,failovers=0,micStream=null,micCtx=null,micNode=null,playCtx=null,nextPlay=0;
+try{const k=localStorage.getItem('ld_live_keys');if(k)document.getElementById('liveKeys').value=k;}catch(_){}
+async function api(m,p,b){const o={method:m,headers:{Authorization:'Bearer '+T}};if(b!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(b);}const r=await fetch(p,o);return r.json();}
+function post(p,b){return api('POST',p,b).then(d=>{document.getElementById('rMsg').textContent=JSON.stringify(d).slice(0,220);refreshLog();});}
+function logLive(m){const el=document.getElementById('liveLog');el.innerHTML+=('<br/>'+String(m).replace(/</g,'&lt;'));el.scrollTop=el.scrollHeight;}
+function runReflex(){const el=document.getElementById('reflexIn');const c=el.value.trim();if(!c)return;el.value='';post('/api/reflex',{command:c});}
+function clickView(e){const r=e.target.getBoundingClientRect();const nx=(e.clientX-r.left)/r.width;const ny=(e.clientY-r.top)/r.height;post('/api/click',{nx,ny,button:'left',clicks:1});}
+function toggleAuto(){autoOn=!autoOn;document.getElementById('autoBtn').textContent='Live Auto: '+(autoOn?'ON':'OFF');if(autoOn)pumpPreview();}
+async function pumpPreview(){
+  clearTimeout(prevTimer);
+  if(!autoOn)return;
+  const delay=document.hidden?800:Math.max(16,Number(document.getElementById('previewFpsSel').value||16));
+  try{
+    const res=await fetch('/frame.jpg?grid=1&maxWidth=1280&quality=0.68&silent=1&token='+T+'&_='+Date.now(),{cache:'no-store'});
+    if(res.ok){
+      const blob=await res.blob();latestBlob=blob;
+      const u=URL.createObjectURL(blob);
+      const im=new Image();
+      im.onload=()=>{
+        if(prevUrl)URL.revokeObjectURL(prevUrl);
+        prevUrl=u;document.getElementById('view').src=u;
+        const now=performance.now();fpsArr.push(now);fpsArr=fpsArr.filter(t=>now-t<1500);
+        const fps=(fpsArr.length/1.5).toFixed(0);
+        document.getElementById('fpsBadge').textContent=fps+' FPS local · 1–2 FPS AI';
+      };
+      im.onerror=()=>URL.revokeObjectURL(u);
+      im.src=u;
+    }
+  }catch(_){}
+  if(autoOn)prevTimer=setTimeout(pumpPreview,delay);
+}
+async function motionStrip(){autoOn=false;document.getElementById('autoBtn').textContent='Live Auto: OFF';const d=await api('GET','/api/motion_strip');if(d.imageBase64)document.getElementById('view').src='data:image/jpeg;base64,'+d.imageBase64;}
+async function saveScopes(){await api('POST','/api/scopes',{privacyEnabled:privChk.checked,safetyGate:safeChk.checked,scope:scopeSel.value,voiceStyle:voiceSel.value});document.getElementById('hubOut').textContent='Saved security & voice profile.';}
+async function bankSafe(){stopStream();const d=await api('POST','/api/bank_safe',{});document.getElementById('hubOut').textContent=d.ok?'Bank Safe ON — control paused, held keys released, stream stopped & RAM cleared!':(d.error||'Failed');}
+async function copyTok(){try{await navigator.clipboard.writeText(T);document.getElementById('hubOut').textContent='Token copied! Paste into Chrome Extension -> Save.';}catch(e){prompt('Copy this token:',T);}}
+async function rotateTok(){if(!confirm('Generate a brand-new token and invalidate the old one?'))return;const d=await api('POST','/api/token/rotate',{});if(d.ok&&d.token){T=d.token;try{await navigator.clipboard.writeText(T);}catch(_){}document.getElementById('hubOut').textContent='Token rotated & copied! Re-paste into Chrome Extension -> Save.';}}
+async function runDiag(){const d=await api('GET','/api/diagnostics');document.getElementById('hubOut').textContent='OK v'+d.version+' · port '+d.port+' · '+d.displayCount+' display(s) · packs='+d.packToolCount+' · capture='+d.captureBackend+' · CORS/PNA=ON · uptime='+d.uptimeSec+'s';}
+async function saveMacro(){const n=(document.getElementById('macroName').value||'').trim()||'QuickMacro';const d=await api('POST','/api/macros',{name:n,steps:[{tool:'reflex',command:'copy'}]});document.getElementById('hubOut').textContent=d.ok?('Saved macro '+n+' ('+d.count+' total)'):(d.error||'Failed');}
+async function listMacros(){const d=await api('GET','/api/macros');document.getElementById('hubOut').textContent='Macros: '+((d.macros||[]).map(m=>m.name).join(', ')||'none yet');}
+async function showPair(){const d=await api('GET','/api/pair_info');document.getElementById('hubOut').textContent='Pair URI: '+d.scheme+' (use ~/.lumendesk/token)';}
+async function checkUpd(){const d=await api('GET','/api/update_check');document.getElementById('hubOut').textContent=d.ok?(d.updateAvailable?('Update v'+d.latest+' ready!'):('Up to date (v'+d.current+')')):(d.error||'Update check failed');document.getElementById('updBtn').style.display=d.updateAvailable?'inline-flex':'none';}
+async function installUpd(){document.getElementById('hubOut').textContent='Downloading update to Downloads…';const d=await api('POST','/api/update_install',{});document.getElementById('hubOut').textContent=d.ok?('Saved '+d.path+' — opened in Explorer!'):('Update error: '+(d.error||'failed'));}
+async function refreshLog(){const d=await api('GET','/api/timeline');document.getElementById('logBox').innerHTML=(d.steps||[]).map(s=>s.ts+' · '+s.action+' — '+s.detail).join('<br/>')||'No actions yet';}
+async function loadPacks(){
+  try{
+    const d=await api('GET','/api/packs');
+    if(!d.ok){document.getElementById('packBadge').textContent='Unavailable';return;}
+    packCatalog=d.packs||{};
+    document.getElementById('packBadge').textContent=(d.packCount||0)+' packs · '+(d.toolCount||0)+' tools';
+    const sel=document.getElementById('packSel');
+    sel.innerHTML=Object.keys(packCatalog).map(k=>'<option value="'+k+'">'+k+' ('+(packCatalog[k].count||0)+')</option>').join('');
+    renderPackTools();
+  }catch(_){document.getElementById('packBadge').textContent='Error';}
+}
+function renderPackTools(){
+  const pk=document.getElementById('packSel').value;
+  const tools=(packCatalog[pk]&&packCatalog[pk].tools)||[];
+  document.getElementById('packToolSel').innerHTML=tools.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
+}
+async function runPackTool(){
+  const tool=document.getElementById('packToolSel').value;
+  let args={};try{args=JSON.parse(document.getElementById('packArgs').value||'{}');}catch(e){document.getElementById('packOut').textContent='Invalid JSON args';return;}
+  const d=await api('POST','/api/packs/run',{tool,args});
+  document.getElementById('packOut').textContent=JSON.stringify(d).slice(0,320);
+}
+const LIVE_TOOLS=[
+  {name:'click',description:'Click screen at normalized nx,ny (0..1) or gridCell A1..J10.',parameters:{type:'OBJECT',properties:{nx:{type:'NUMBER'},ny:{type:'NUMBER'},gridCell:{type:'STRING'},button:{type:'STRING'},clicks:{type:'INTEGER'}}}},
+  {name:'move',description:'Move mouse to nx,ny (0..1).',parameters:{type:'OBJECT',properties:{nx:{type:'NUMBER'},ny:{type:'NUMBER'}},required:['nx','ny']}},
+  {name:'drag',description:'Drag from (from_nx,from_ny) to (to_nx,to_ny).',parameters:{type:'OBJECT',properties:{from_nx:{type:'NUMBER'},from_ny:{type:'NUMBER'},to_nx:{type:'NUMBER'},to_ny:{type:'NUMBER'}},required:['from_nx','from_ny','to_nx','to_ny']}},
+  {name:'scroll',description:'Scroll wheel delta (negative dy = down).',parameters:{type:'OBJECT',properties:{dx:{type:'INTEGER'},dy:{type:'INTEGER'}},required:['dy']}},
+  {name:'type_text',description:'Type text into focused window.',parameters:{type:'OBJECT',properties:{text:{type:'STRING'}},required:['text']}},
+  {name:'press_key',description:'Press key with optional modifiers.',parameters:{type:'OBJECT',properties:{key:{type:'STRING'},modifiers:{type:'ARRAY',items:{type:'STRING'}}},required:['key']}},
+  {name:'open_app',description:'Launch or focus a Windows app.',parameters:{type:'OBJECT',properties:{name:{type:'STRING'}},required:['name']}},
+  {name:'reflex',description:'Instant local <10ms command router.',parameters:{type:'OBJECT',properties:{command:{type:'STRING'}},required:['command']}},
+  {name:'zoom_crop',description:'560x560 3x ruler zoom crop sent back into stream.',parameters:{type:'OBJECT',properties:{nx:{type:'NUMBER'},ny:{type:'NUMBER'}},required:['nx','ny']}},
+  {name:'ui_tree',description:'Read foreground OS UI control tree.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'click_element',description:'Click element from ui_tree by id or query.',parameters:{type:'OBJECT',properties:{id:{type:'INTEGER'},query:{type:'STRING'}}}},
+  {name:'window_action',description:'minimize, maximize, restore, snap_left, snap_right, move_resize, close.',parameters:{type:'OBJECT',properties:{action:{type:'STRING'}},required:['action']}},
+  {name:'system_info',description:'Get OS, RAM, disk & active window.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'system_volume',description:'Adjust volume: up, down, mute.',parameters:{type:'OBJECT',properties:{action:{type:'STRING'}},required:['action']}},
+  {name:'game_burst',description:'Fast 18ms-paced game action burst.',parameters:{type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT'}}},required:['steps']}},
+  {name:'bank_safe',description:'Emergency zero-trace pause.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'list_tool_packs',description:'List all 10 modular tool packs (100 extra tools).',parameters:{type:'OBJECT',properties:{}}},
+  {name:'run_pack_tool',description:'Run any of the 100 modular pack tools by name and JSON args.',parameters:{type:'OBJECT',properties:{tool:{type:'STRING'},args:{type:'OBJECT'}},required:['tool']}}
+];
+function b64Bytes(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s);}
+function stopStream(){
+  liveReady=false;clearTimeout(videoTmr);
+  if(micNode){try{micNode.disconnect();}catch(_){}micNode=null;}
+  if(micCtx){try{micCtx.close();}catch(_){}micCtx=null;}
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
+  if(ws){const o=ws;ws=null;try{o.close(1000,'stop');}catch(_){}}
+  document.getElementById('streamSt').textContent='Idle';
+  document.getElementById('streamSt').className='badge';
+  document.getElementById('streamBtn').textContent='Start Stream';
+}
+function playPcm24(b64){
+  if(!playCtx)playCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
+  const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const dv=new DataView(u.buffer),n=u.length>>1,buf=playCtx.createBuffer(1,n,24000),ch=buf.getChannelData(0);
+  for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;
+  const s=playCtx.createBufferSource();s.buffer=buf;s.connect(playCtx.destination);
+  const t=Math.max(playCtx.currentTime+0.02,nextPlay);s.start(t);nextPlay=t+buf.duration;
+}
+async function startLiveMic(){
+  if(!document.getElementById('liveMicChk').checked||micStream)return;
+  try{
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    micCtx=new (window.AudioContext||window.webkitAudioContext)();
+    const src=micCtx.createMediaStreamSource(micStream);
+    const workCode="class P extends AudioWorkletProcessor{constructor(){super();this.b=[];}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++)this.b.push(c[k]);if(this.b.length>=1600){this.port.postMessage(new Float32Array(this.b.splice(0,1600)));}}return true;}}registerProcessor('ld-p',P);";
+    try{
+      const burl=URL.createObjectURL(new Blob([workCode],{type:'application/javascript'}));
+      await micCtx.audioWorklet.addModule(burl);URL.revokeObjectURL(burl);
+      micNode=new AudioWorkletNode(micCtx,'ld-p');
+      micNode.port.onmessage=ev=>sendMicFloat(ev.data,micCtx.sampleRate);
+    }catch(_){
+      micNode=micCtx.createScriptProcessor(4096,1,1);
+      micNode.onaudioprocess=ev=>sendMicFloat(ev.inputBuffer.getChannelData(0),micCtx.sampleRate);
+    }
+    src.connect(micNode);micNode.connect(micCtx.destination);
+  }catch(e){logLive('Mic unavailable: '+e.message);}
+}
+function sendMicFloat(f32,sr){
+  if(!liveReady||!ws||ws.readyState!==1)return;
+  const ratio=sr/16000,n=Math.round(f32.length/ratio),out=new Int16Array(n);
+  for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,f32[Math.min(f32.length-1,Math.floor(i*ratio))]||0));out[i]=s<0?s*0x8000:s*0x7fff;}
+  ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:b64Bytes(new Uint8Array(out.buffer))}}}));
+}
+function pushVideo(){
+  clearTimeout(videoTmr);
+  if(!liveReady||!ws||ws.readyState!==1)return;
+  if(latestBlob){latestBlob.arrayBuffer().then(ab=>{if(liveReady&&ws&&ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:b64Bytes(new Uint8Array(ab))}}}));}).catch(()=>{});}
+  videoTmr=setTimeout(pushVideo,Math.round(1000/Math.max(0.5,Number(document.getElementById('liveFps').value||2))));
+}
+async function execLiveTool(name,args){
+  if(name==='list_tool_packs')return api('GET','/api/packs');
+  if(name==='run_pack_tool')return api('POST','/api/packs/run',{tool:args.tool,args:args.args||{}});
+  if(name==='zoom_crop'){const z=await api('POST','/api/zoom_crop',args);if(z.imageBase64&&ws&&ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:z.imageBase64}}}));return {ok:true,x:z.x,y:z.y};}
+  const map={click:'/api/click',move:'/api/move',scroll:'/api/scroll',type_text:'/api/type',press_key:'/api/key',open_app:'/api/open_app',reflex:'/api/reflex',click_element:'/api/click_element',window_action:'/api/window_action',system_volume:'/api/system_volume',game_burst:'/api/game/burst',bank_safe:'/api/bank_safe'};
+  if(name==='drag')return api('POST','/api/drag',{from:{nx:args.from_nx,ny:args.from_ny},to:{nx:args.to_nx,ny:args.to_ny},duration:0.35});
+  if(name==='ui_tree')return api('GET','/api/ui_tree');
+  if(name==='system_info')return api('GET','/api/system_info');
+  if(map[name])return api('POST',map[name],args||{});
+  return {ok:false,error:'Unknown tool '+name};
+}
+function toggleStream(){
+  if(ws){stopStream();return;}
+  const raw=(document.getElementById('liveKeys').value||'').trim();
+  const keys=raw.split(/[\s,;]+/).map(k=>k.trim()).filter(k=>k.length>=16);
+  if(!keys.length){logLive('Paste an AI Studio API key first.');return;}
+  try{localStorage.setItem('ld_live_keys',raw);}catch(_){}
+  const key=keys[keyIdx%keys.length];
+  const mod=document.getElementById('liveModChk').checked?'TEXT':'AUDIO';
+  document.getElementById('streamSt').textContent='Connecting…';
+  document.getElementById('streamBtn').textContent='Stop Stream';
+  ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 6.3.0 on Windows with direct desktop control and 100 modular pack tools via list_tool_packs + run_pack_tool. Never touch banking/UPI windows. Be concise.'}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
+  ws.onmessage=async ev=>{
+    const txt=typeof ev.data==='string'?ev.data:(ev.data instanceof Blob?await ev.data.text():'');
+    let m;try{m=JSON.parse(txt);}catch(_){return;}
+    if(m.setupComplete){liveReady=true;failovers=0;document.getElementById('streamSt').textContent='LIVE';document.getElementById('streamBtn').textContent='Stop Stream';logLive('Connected ('+LIVE_TOOLS.length+' schemas + 100 pack tools!).');pushVideo();if(mod==='AUDIO')startLiveMic();return;}
+    if(m.toolCall&&m.toolCall.functionCalls){
+      const res=[];
+      for(const fc of m.toolCall.functionCalls){
+        try{const r=await execLiveTool(fc.name,fc.args||{});logLive('⚡ '+fc.name+' OK');res.push({id:fc.id,name:fc.name,response:{result:r}});}
+        catch(e){logLive('✗ '+fc.name+': '+e.message);res.push({id:fc.id,name:fc.name,response:{error:String(e.message)}});}
+      }
+      if(ws&&ws.readyState===1)ws.send(JSON.stringify({toolResponse:{functionResponses:res}}));
+    }
+    const sc=m.serverContent;if(!sc)return;
+    for(const p of (sc.modelTurn&&sc.modelTurn.parts)||[]){
+      if(p.text)logLive('AI: '+p.text);
+      if(p.inlineData&&p.inlineData.data&&String(p.inlineData.mimeType||'').startsWith('audio/pcm'))playPcm24(p.inlineData.data);
+    }
+  };
+  ws.onclose=ev=>{
+    const was=liveReady;stopStream();
+    if(!was&&keys.length>1&&failovers<keys.length){failovers++;keyIdx=(keyIdx+1)%keys.length;logLive('Switching to backup key '+(keyIdx%keys.length+1)+'…');setTimeout(toggleStream,600);}
+    else if(ev.code!==1000){logLive('Stream closed ('+ev.code+(ev.reason?': '+ev.reason:'')+')');}
+  };
+}
+function sendLiveText(){const el=document.getElementById('liveTxt');const t=el.value.trim();if(!t||!liveReady||!ws)return;el.value='';logLive('You: '+t);ws.send(JSON.stringify({realtimeInput:{text:t}}));}
+pumpPreview();loadPacks();refreshLog();
+</script></body></html>""".replace("__TOKEN__", tq).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(html)))
@@ -1081,7 +1282,7 @@ refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "6.2.0", "updateAvailable": rem_code > 620 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "6.3.0", "updateAvailable": rem_code > 630 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1164,10 +1365,11 @@ refreshLog();
 
         if path == "/api/diagnostics":
             dlist = list_displays()
+            pinfo = tool_packs.catalog_summary() if tool_packs is not None else {"packCount": 0, "toolCount": 0}
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.2.0",
+                "version": "6.3.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1175,6 +1377,10 @@ refreshLog();
                 "captureBackend": "mss" if mss is not None else ("pillow_grab" if ImageGrab is not None else "unavailable"),
                 "gridMode": "20x20",
                 "zoomCropSize": 560,
+                "localPreviewFps": 60,
+                "aiStreamFpsNote": "Gemini Live cloud WebSocket accepts ~1-2 FPS; local viewport runs up to 60 FPS.",
+                "packCount": pinfo.get("packCount", 0),
+                "packToolCount": pinfo.get("toolCount", 0),
                 "corsPnaEnabled": True,
                 "bankingLock": True,
                 "tokenLength": len(TOKEN),
@@ -1182,6 +1388,10 @@ refreshLog();
                 "macroCount": len(_load_macros()),
                 "uptimeSec": round(time.time() - STARTED_AT, 1),
             }); return
+        if path == "/api/packs":
+            if tool_packs is None:
+                self._send_json({"ok": False, "error": "tool_packs module unavailable"}, 500); return
+            self._send_json(tool_packs.catalog_summary()); return
         if path == "/api/system_info":
             import platform, shutil
             home = pathlib.Path.home()
@@ -1234,7 +1444,7 @@ refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.2.0",
+                "version": "6.3.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1444,13 +1654,13 @@ refreshLog();
                 self._send_json({"ok": True}); return
             if path == "/api/studio":
                 if IS_WIN:
-                    webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+                    _open_studio_window(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
                 self._send_json({"ok": True, "url": f"http://127.0.0.1:{PORT}/studio"}); return
             if path == "/api/config":
                 if "manualGlow" in body:
                     STATE.manual_glow = bool(body["manualGlow"])
                 if body.get("openStudio") and IS_WIN:
-                    webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+                    _open_studio_window(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
                 self._send_json({"ok": True, "port": PORT, "platform": "windows"}); return
             if path == "/api/app_action":
                 act = str(body.get("action", "")).lower()
@@ -1616,6 +1826,24 @@ refreshLog();
                 new_tok = _rotate_token()
                 STATE.log("token", "Rotated local access token", "idle")
                 self._send_json({"ok": True, "token": new_tok, "tokenFingerprint": hashlib.sha256(new_tok.encode("utf-8")).hexdigest()[:12]}); return
+            if path == "/api/packs/run":
+                if tool_packs is None:
+                    self._send_json({"ok": False, "error": "tool_packs module unavailable"}, 500); return
+                tname = str(body.get("tool", "")).strip()
+                targs = body.get("args") if isinstance(body.get("args"), dict) else {}
+                bank_blocked = STATE.is_banking_title(active_window_title()) or STATE.paused
+                def _cap_png() -> bytes:
+                    data, _ = capture_frame("png", 1280, 0.9, None, grid=False, silent=True)
+                    return data
+                res = tool_packs.execute_pack_tool(
+                    tname,
+                    targs,
+                    capture_png=_cap_png,
+                    list_windows_fn=lambda: [{"ownerName": active_window_title(), "title": active_window_title()}],
+                    bank_blocked=bank_blocked,
+                )
+                code = 403 if res.get("blockedBy") == "BANKING_LOCK" else (200 if res.get("ok") else 400)
+                self._send_json(res, code); return
             if path == "/api/macros":
                 name = str(body.get("name", "")).strip()[:40]
                 steps = body.get("steps") or []
@@ -1702,10 +1930,37 @@ def _bind_server_safe(preferred: int) -> Tuple[ThreadingHTTPServer, int]:
     raise RuntimeError(f"Could not bind localhost port (47921-47926): {last_err}")
 
 
+def _open_studio_window(url: str) -> str:
+    """Open Windows Studio as a standalone chromeless app window (Edge/Chrome --app mode).
+    Falls back to the default browser if neither browser is found or --browser is requested.
+    """
+    if IS_WIN and "--browser" not in sys.argv:
+        candidates = [
+            pathlib.Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            pathlib.Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            pathlib.Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+            pathlib.Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+            pathlib.Path(os.environ.get("LocalAppData", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        ]
+        for exe in candidates:
+            if exe.is_file():
+                try:
+                    subprocess.Popen(
+                        [str(exe), f"--app={url}", "--window-size=1280,840", "--new-window", "--no-first-run"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    return exe.name
+                except Exception:
+                    pass
+    webbrowser.open(url)
+    return "browser"
+
+
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 6.2.0 (Windows)")
+        _log("LumenDesk 6.3.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1713,27 +1968,28 @@ def main() -> None:
         if _is_already_running(PORT):
             _log(f"LumenDesk already running on port {PORT} — opening Studio.")
             if "--no-browser" not in sys.argv and IS_WIN:
-                webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+                _open_studio_window(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
             return
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.2.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.3.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 6.2.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 6.3.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
 
-        # Wait until /health responds BEFORE opening browser (eliminates 'Error loading page' on first launch!)
+        # Wait until /health responds BEFORE opening app window (eliminates 'Error loading page' on first launch!)
         for _ in range(20):
             if _is_already_running(PORT):
                 break
             time.sleep(0.1)
 
         if "--no-browser" not in sys.argv and IS_WIN:
-            webbrowser.open(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+            mode = _open_studio_window(f"http://127.0.0.1:{PORT}/studio?token={urllib.parse.quote(TOKEN)}")
+            _log(f"Studio launched in {mode} mode.")
 
         while srv_thread.is_alive():
             time.sleep(0.6)
@@ -1741,7 +1997,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 6.2.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 6.3.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

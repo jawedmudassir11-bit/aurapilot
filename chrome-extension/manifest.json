@@ -2,11 +2,12 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "6.2.0",
-  "description": "LumenDesk Bridge 6.2 — 31 live tools (UI tree, element clicks, window snap/resize, sandboxed files, system info/volume, game_burst, Bank Safe 1-click lock), Multi-Key Failover, 20x20 Grid, Alt+Space PTT & Export.",
+  "version": "6.3.0",
+  "description": "LumenDesk Bridge 6.3 — 33 live schemas + 100 modular tool packs (131 reachable actions), real chrome.tabs pack tools, 60 FPS local preview, Bank Safe & Multi-Key Failover.",
   "permissions": [
     "storage",
     "activeTab",
+    "tabs",
     "clipboardWrite"
   ],
   "host_permissions": [

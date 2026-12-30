@@ -3,10 +3,10 @@
   "versionName": "5.4.0",
   "macVersionCode": 540,
   "macVersionName": "5.4.0",
-  "winVersionCode": 620,
-  "winVersionName": "6.2.0",
+  "winVersionCode": 630,
+  "winVersionName": "6.3.0",
   "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v5.4.0/LumenDesk-macOS-v5.4.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0-Portable.zip",
-  "notes": "Windows 6.2.0: 31 live tools (UI tree + element clicks, window snap/resize/minimize, sandboxed Downloads/Desktop/Documents FS, system_info, system_volume, game_burst), Hard Banking/UPI Lock, 1-click Bank Safe shutdown, plus 20x20 graph & 560px zoom! (macOS stays cleanly on 5.4.0.)"
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.3.0/LumenDesk-Windows-v6.3.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.3.0/LumenDesk-Windows-v6.3.0-Portable.zip",
+  "notes": "LumenDesk 6.3.0 Windows: Standalone chromeless Desktop App Window (Edge/Chrome --app), Built-In Gemini Live Stream Console (zero extension needed, multi-key failover!), 100 modular Tool Packs (10x10 via /api/packs), and 60 FPS local viewport preview with honest 1-2 FPS AI stream note! (macOS stays cleanly on 5.4.0.)"
 }

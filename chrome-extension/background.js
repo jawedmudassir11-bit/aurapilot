@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.0** (works on macOS & Windows — zero API keys needed!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.3** (works on macOS & Windows — zero API keys needed!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
@@ -71,6 +71,9 @@ Available tools:
 - {"tool":"game_mouse_rel","dx":200,"dy":0,"steps":8,"durationMs":120}
 - {"tool":"game_rapid_click","count":5,"intervalMs":55}
 - {"tool":"game_release_all"}
+- {"tool":"list_tool_packs"} // 10 modular packs x 10 tools = 100 extra tools!
+- {"tool":"run_pack_tool","toolName":"craft_recipe_lookup","args":{"item":"iron pickaxe"}} // also real chrome.tabs tools: list_tabs, focus_tab, close_tab, mute_tab, pin_tab, group_tabs_by_domain, save_tab_session
+- {"tool":"bank_safe"} // zero-trace emergency pause
 - {"tool":"glow","on":true,"themeID":"liquid_blue"}
 - {"tool":"session","active":true,"durationSeconds":60,"label":"AI Active"}
 - {"tool":"pause"} / {"tool":"resume"}
@@ -172,6 +175,76 @@ function withDisplayId(args, cfg) {
   return out;
 }
 
+async function tryRunBrowserPackTool(toolName, args = {}) {
+  if (!chrome.tabs) return null;
+  switch (toolName) {
+    case "list_tabs": {
+      const tabs = await chrome.tabs.query({});
+      return { ok: true, count: tabs.length, tabs: tabs.slice(0, 60).map((t) => ({ id: t.id, title: t.title, url: t.url, active: t.active, pinned: t.pinned, muted: !!(t.mutedInfo && t.mutedInfo.muted) })) };
+    }
+    case "focus_tab": {
+      const tabId = Number(args.tabId || args.id || 0);
+      if (tabId > 0) {
+        const t = await chrome.tabs.update(tabId, { active: true });
+        if (t && t.windowId) await chrome.windows?.update?.(t.windowId, { focused: true }).catch?.(() => {});
+        return { ok: true, focused: tabId };
+      }
+      const q = String(args.query || "").toLowerCase();
+      const tabs = await chrome.tabs.query({});
+      const hit = tabs.find((t) => (t.title || "").toLowerCase().includes(q) || (t.url || "").toLowerCase().includes(q));
+      if (!hit) return { ok: false, error: "Tab not found" };
+      await chrome.tabs.update(hit.id, { active: true });
+      return { ok: true, focused: hit.id, title: hit.title };
+    }
+    case "close_tab": {
+      const tabId = Number(args.tabId || args.id || 0);
+      if (tabId > 0) { await chrome.tabs.remove(tabId); return { ok: true, closed: tabId }; }
+      const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!active) return { ok: false, error: "No active tab" };
+      await chrome.tabs.remove(active.id);
+      return { ok: true, closed: active.id };
+    }
+    case "mute_tab": {
+      const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tabId = Number(args.tabId || active?.id || 0);
+      if (!tabId) return { ok: false, error: "No tab" };
+      const muted = args.muted !== undefined ? !!args.muted : !(active?.mutedInfo?.muted);
+      await chrome.tabs.update(tabId, { muted });
+      return { ok: true, tabId, muted };
+    }
+    case "pin_tab": {
+      const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tabId = Number(args.tabId || active?.id || 0);
+      if (!tabId) return { ok: false, error: "No tab" };
+      const pinned = args.pinned !== undefined ? !!args.pinned : !active?.pinned;
+      await chrome.tabs.update(tabId, { pinned });
+      return { ok: true, tabId, pinned };
+    }
+    case "group_tabs_by_domain": {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const groups = {};
+      for (const t of tabs) {
+        try {
+          const host = new URL(t.url || "").hostname || "other";
+          (groups[host] ||= []).push(t.title || t.url);
+        } catch (_) {}
+      }
+      return { ok: true, domains: Object.keys(groups).length, groups };
+    }
+    case "save_tab_session": {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const session = { name: String(args.name || "Session"), savedAt: new Date().toISOString(), urls: tabs.map((t) => ({ title: t.title, url: t.url })).slice(0, 60) };
+      const cur = await chrome.storage.local.get(["ldTabSessions"]);
+      const list = Array.isArray(cur.ldTabSessions) ? cur.ldTabSessions : [];
+      list.unshift(session);
+      await chrome.storage.local.set({ ldTabSessions: list.slice(0, 12) });
+      return { ok: true, savedTabs: session.urls.length, totalSessions: Math.min(12, list.length) };
+    }
+    default:
+      return null;
+  }
+}
+
 async function dispatchTool(cmdObj, skipLog = false) {
   const t0 = performance.now();
   const cfg = await getConfig();
@@ -198,6 +271,14 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "fs_read": result = await callAuraPilot("POST", "/api/fs/read", args); break;
     case "fs_write": result = await callAuraPilot("POST", "/api/fs/write", args); break;
     case "bank_safe": result = await callAuraPilot("POST", "/api/bank_safe", {}, 8000, 0); break;
+    case "list_tool_packs": result = await callAuraPilot("GET", "/api/packs"); break;
+    case "run_pack_tool": {
+      const targetTool = String(args.toolName || args.name || args.packTool || "").toLowerCase();
+      const tArgs = (args.args && typeof args.args === "object") ? args.args : args;
+      const tabRes = await tryRunBrowserPackTool(targetTool, tArgs);
+      result = tabRes !== null ? tabRes : await callAuraPilot("POST", "/api/packs/run", { tool: targetTool, args: tArgs });
+      break;
+    }
     case "active_app": result = await callAuraPilot("GET", "/api/active_app"); break;
     case "apps": result = await callAuraPilot("GET", "/api/apps"); break;
     case "windows": result = await callAuraPilot("GET", "/api/windows"); break;

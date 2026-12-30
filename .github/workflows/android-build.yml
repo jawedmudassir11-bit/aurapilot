@@ -59,38 +59,36 @@ jobs:
 
       - name: Rename, Checksum & Verify APK + AAB Signatures
         run: |
-          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v6.2.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v6.2.0.aab
+          cp app/build/outputs/apk/release/app-release.apk LumenDesk-Stream-v6.3.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab LumenDesk-Stream-v6.3.0.aab
           APKSIGNER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v6.2.0.apk
-          jarsigner -verify -certs LumenDesk-Stream-v6.2.0.aab | tail -n 10
-          sha256sum LumenDesk-Stream-v6.2.0.apk LumenDesk-Stream-v6.2.0.aab > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs LumenDesk-Stream-v6.3.0.apk
+          jarsigner -verify -certs LumenDesk-Stream-v6.3.0.aab | tail -n 10
+          sha256sum LumenDesk-Stream-v6.3.0.apk LumenDesk-Stream-v6.3.0.aab > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
           rm -f "$RUNNER_TEMP/lumendesk.p12"
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Stream-Android-v6.2.0
+          name: LumenDesk-Stream-Android-v6.3.0
           path: |
-            android/LumenDesk-Stream-v6.2.0.apk
-            android/LumenDesk-Stream-v6.2.0.aab
+            android/LumenDesk-Stream-v6.3.0.apk
+            android/LumenDesk-Stream-v6.3.0.aab
             android/SHA256SUMS-android.txt
           retention-days: 90
 
       - name: Publish Signed APK + Signed AAB Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v6.2.0
-          name: "LumenDesk Stream Android v6.2.0 (18-Step Bank-Proof Fortress + Auto-Restore + 4-Check Diagnostics)"
+          tag_name: android-v6.3.0
+          name: "LumenDesk Stream Android v6.3.0 (100 Tool Packs = 172 Actions + Bank-Safe Fortress)"
           body: |
-            In-place update over `4.3.0–6.1.0` — **both `.apk` and `.aab` signed with the same persistent cert!** (Install the **`.apk`** on your phone — `.aab` is only for Google Play Console!)
-            - **True Zero-Trace `Bank Safe` Shutdown (1 tap or automatic!):** Kills `MediaProjection` screen sharing, removes ALL floating overlays, stops `WakeWordService` mic + wake lock, closes `PhoneSyncServer` (`47922`), wipes RAM thumbnails, and turns Accessibility **OFF** via official `disableSelf()`.
-            - **Multi-Window & Regional Bank Detection:** Scans ALL active split-screen/pop-up windows + cached launcher labels (`PackageManager`) + custom package keywords. Hard Banking Lock refuses capture, taps, reads, `open_app`, and OTP/PIN/CVV alerts!
-            - **Auto-Restore Helper (`WRITE_SECURE_SETTINGS`) + Shizuku Safe Builders:** Optional 1-time ADB/Shizuku grant restores **only** LumenDesk's Accessibility entry on **Resume** (preserving every other service!).
-            - **4-Check Bank Diagnostics Screen:** Checks live capture, overlay, **any** enabled Accessibility service (including other apps!), and Developer Options / USB Debugging — with 1-tap Settings buttons!
+            In-place update over `4.3.0–6.2.0` — **both `.apk` and `.aab` signed with the same persistent cert!** (Install the **`.apk`** on your phone — `.aab` is only for Google Play Console!)
+            - **100 Modular Tool Packs (10×10):** `workspace`, `browser`, `files`, `text`, `hardware`, `creator`, `dev`, `productivity`, `driving`, `gaming` exposed through compact `list_tool_packs` + `run_pack_tool` schemas (**74 schemas → 172 reachable actions**, zero local LLMs!).
+            - **18-Step Bank-Proof Fortress preserved:** Zero-Trace `Bank Safe` shutdown (`disableSelf()`), multi-window/regional bank detection, `WRITE_SECURE_SETTINGS` auto-restore, 4-Check Bank Diagnostics & safe Shizuku shell builders.
           files: |
-            android/LumenDesk-Stream-v6.2.0.apk
-            android/LumenDesk-Stream-v6.2.0.aab
+            android/LumenDesk-Stream-v6.3.0.apk
+            android/LumenDesk-Stream-v6.3.0.aab
             android/SHA256SUMS-android.txt
           make_latest: "false"

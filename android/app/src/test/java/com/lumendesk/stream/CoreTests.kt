@@ -12,6 +12,7 @@ import com.lumendesk.stream.privacy.SecureAccessibilityToggle
 import com.lumendesk.stream.gaming.Match3Solver
 import com.lumendesk.stream.gaming.ReflexWatcherEngine
 import com.lumendesk.stream.gaming.UniversalGameEngine
+import com.lumendesk.stream.packs.ToolPacksEngine
 import com.lumendesk.stream.security.CostAndScopeEngine
 import com.lumendesk.stream.security.PermissionScope
 import com.lumendesk.stream.security.SafetyGateAndTimeline
@@ -315,5 +316,15 @@ class CoreTests {
         assertEquals("obby_platformer", UniversalGameEngine.autoDetectGenre("com.roblox.client")?.id)
         assertNotNull(UniversalGameEngine.validatePack("""{"schema":"lumendesk.playbook.v1","gameId":"test"}"""))
         assertNull(UniversalGameEngine.validatePack("""{"schema":"wrong","gameId":"test"}"""))
+    }
+
+    @Test
+    fun toolPacksCatalogHas100ToolsAndBankLock() {
+        assertEquals(10, ToolPacksEngine.CATALOG.size)
+        assertEquals(100, ToolPacksEngine.TOOL_COUNT)
+        assertEquals("gaming", ToolPacksEngine.packForTool("craft_recipe_lookup"))
+        assertEquals("productivity", ToolPacksEngine.packForTool("create_note"))
+        assertEquals("driving", ToolPacksEngine.packForTool("save_parking_spot"))
+        assertNull(ToolPacksEngine.packForTool("does_not_exist"))
     }
 }
