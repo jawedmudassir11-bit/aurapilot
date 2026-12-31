@@ -1,15 +1,15 @@
 PackageIdentifier: LumenDesk.LumenDesk
-PackageVersion: 6.3.0
+PackageVersion: 6.5.0
 PackageLocale: en-US
 Publisher: LumenDesk
 PackageName: LumenDesk
 PackageUrl: https://jawedmudassir11-bit.github.io/aurapilot/
 License: MIT
-ShortDescription: Standalone Windows App Window, built-in Gemini Live Stream, 100 modular Tool Packs (10x10), 60 FPS preview & Bank-Safe lock
+ShortDescription: 1,350 real tools (+1,000 system-level OS tools), Clickable All-Tools Explorer, 50 Excel, Word/PPT, Minecraft, App Window & Live Stream
 Installers:
   - Architecture: x64
     InstallerType: portable
-    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.3.0/LumenDesk-Windows-v6.3.0.exe
-    InstallerSha256: 79A57D856D533F39DC4CC9013C8DA9F6B2AA891CE7E174F68522CA285BD9AB59
+    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0.exe
+    InstallerSha256: 70AB1A39F4702A09856DA3C9F814410F2EFB5C3D6279034061A64BDAD1352830
 ManifestType: singleton
 ManifestVersion: 1.6.0
