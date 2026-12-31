@@ -98,7 +98,10 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "lumendesk_bank_safe", "description": "Emergency Bank Safe: pause control, release held keys, hide overlays, wipe RAM thumbnail & timeline.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "lumendesk_packs_list", "description": "List all 25 modular LumenDesk 6.4 tool packs (350 real tools: 100 base, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "lumendesk_pack_run", "description": "Run any of the 350 modular LumenDesk 6.4 pack tools by name and args object (Bank-Safe + FS sandboxed).", "inputSchema": {"type": "object", "required": ["tool"], "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}}},
-    {"name": "lumendesk_workflow_run", "description": "Chain unlimited sequences of any of the 350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).", "inputSchema": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "dryRun": {"type": "boolean"}}}},
+    {"name": "lumendesk_workflow_run", "description": "Chain unlimited sequences of any of the 1,350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).", "inputSchema": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "dryRun": {"type": "boolean"}}}},
+    {"name": "lumendesk_som", "description": "Collect OS Set-of-Mark #1..#48 interactive elements (AXUIElement on macOS, EnumChildWindows on Windows) with exact pixel centers.", "inputSchema": {"type": "object", "properties": {"image": {"type": "boolean"}}}},
+    {"name": "lumendesk_click_mark", "description": "0-pixel-error exact click on numbered Set-of-Mark element #id from lumendesk_som with pixel changedPct verification.", "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+    {"name": "lumendesk_smart_click", "description": "Closed-loop 5-layer click: resolves markId/query/coords, measures changedPct, and auto-returns 3x 560x560 zoom crop if uiChanged is false.", "inputSchema": {"type": "object", "properties": {"markId": {"type": "integer"}, "query": {"type": "string"}, "nx": {"type": "number"}, "ny": {"type": "number"}, "gridCell": {"type": "string"}, "button": {"type": "string"}, "clicks": {"type": "integer"}}}},
 ]
 
 
@@ -115,6 +118,14 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/macros"), indent=2)}]}
     if name == "lumendesk_packs_list":
         return {"content": [{"type": "text", "text": json.dumps(_api("GET", "/api/packs"), indent=2)}]}
+    if name == "lumendesk_som":
+        img_q = "?image=1" if args.get("image") else ""
+        res = _api("GET", f"/api/som{img_q}")
+        b64 = res.pop("imageBase64", None)
+        content: List[Dict[str, Any]] = []
+        if b64: content.append({"type": "image", "data": b64, "mimeType": "image/jpeg"})
+        content.append({"type": "text", "text": json.dumps(res)})
+        return {"content": content}
     if name == "lumendesk_zoom_crop":
         res = _api("POST", "/api/zoom_crop", args)
         b64 = res.pop("imageBase64", None)
@@ -186,6 +197,8 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "lumendesk_bank_safe": "/api/bank_safe",
         "lumendesk_pack_run": "/api/packs/run",
         "lumendesk_workflow_run": "/api/packs/workflow",
+        "lumendesk_click_mark": "/api/click_mark",
+        "lumendesk_smart_click": "/api/smart_click",
     }
     if name not in route_map:
         return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
@@ -219,7 +232,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "lumendesk", "version": "6.5.0"},
+                "serverInfo": {"name": "lumendesk", "version": "7.0.0"},
             })
         elif method == "notifications/initialized":
             continue

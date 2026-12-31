@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.5** (works on macOS & Windows — 1,350 real tools across 45 packs + Pipeline Engine!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 7.0 Dual-Brain** (OS Set-of-Mark #IDs + Closed-Loop smart_click + 1,350 real tools across 45 packs!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
@@ -272,6 +272,9 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "fs_read": result = await callAuraPilot("POST", "/api/fs/read", args); break;
     case "fs_write": result = await callAuraPilot("POST", "/api/fs/write", args); break;
     case "bank_safe": result = await callAuraPilot("POST", "/api/bank_safe", {}, 8000, 0); break;
+    case "get_som_marks": result = await callAuraPilot("GET", "/api/som?image=1"); break;
+    case "click_mark": result = await callAuraPilot("POST", "/api/click_mark", args); break;
+    case "smart_click": result = await callAuraPilot("POST", "/api/smart_click", args); break;
     case "list_tool_packs": result = await callAuraPilot("GET", "/api/packs"); break;
     case "run_workflow": result = await callAuraPilot("POST", "/api/packs/workflow", args); break;
     case "run_pack_tool": {

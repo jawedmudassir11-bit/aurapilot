@@ -212,6 +212,20 @@ final class HTTPServer {
             case "/api/genres":
                 sendJSON(conn: conn, obj: ["ok": true, "genres": UniversalDesktopGames.jsonArray()])
                 return
+            case "/api/som":
+                let res = SmartPrecision70.shared.collectAXMarks()
+                if res.blocked {
+                    sendJSON(conn: conn, status: "403 Forbidden", obj: ["ok": false, "blockedBy": "BANKING_LOCK", "error": "Blocked on sensitive/banking app."])
+                    return
+                }
+                var out: [String: Any] = ["ok": true, "app": res.app, "count": res.marks.count, "marks": res.marks]
+                if query["image"] == "1" || query["image"] == "true", let cg = ScreenCapturer.shared.latestRawCGImage(),
+                   let jpg = SmartPrecision70.shared.drawMarksOverlay(on: cg, marks: res.marks) {
+                    out["imageBase64"] = jpg.base64EncodedString()
+                    out["format"] = "jpeg"
+                }
+                sendJSON(conn: conn, obj: out)
+                return
             case "/api/packs":
                 runPackBridge(conn: conn, mode: "catalog", payload: nil)
                 return
@@ -477,6 +491,76 @@ final class HTTPServer {
                         self?.sendJSON(conn: conn, obj: out)
                     case .failure(let err):
                         self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": err.localizedDescription])
+                    }
+                }
+                return
+
+            case "/api/click_mark", "/api/smart_click":
+                let priv = DesktopPrivacyShield.isFrontmostSensitive()
+                if priv.blocked {
+                    sendJSON(conn: conn, status: "403 Forbidden", obj: ["ok": false, "blockedBy": "BANKING_LOCK", "error": "Blocked on sensitive/banking app."])
+                    return
+                }
+                var targetPt: CGPoint?
+                var chosenMark: SmartPrecision70.Mark?
+                var resolvedBy = "coords"
+                if let mid = (json["id"] as? Int) ?? (json["markId"] as? Int) {
+                    if SmartPrecision70.shared.markByID(mid) == nil { _ = SmartPrecision70.shared.collectAXMarks() }
+                    if let m = SmartPrecision70.shared.markByID(mid) {
+                        chosenMark = m; targetPt = CGPoint(x: m.rect.midX, y: m.rect.midY); resolvedBy = "som_mark"
+                    }
+                } else if let q = json["query"] as? String, !q.isEmpty {
+                    _ = SmartPrecision70.shared.collectAXMarks()
+                    if let m = SmartPrecision70.shared.findMark(query: q) {
+                        chosenMark = m; targetPt = CGPoint(x: m.rect.midX, y: m.rect.midY); resolvedBy = "ax_query"
+                    }
+                }
+                if targetPt == nil, path == "/api/smart_click" {
+                    targetPt = try InputController.shared.resolvePoint(from: json)
+                    resolvedBy = "coords"
+                }
+                guard let pt = targetPt else {
+                    sendJSON(conn: conn, status: "404 Not Found", obj: ["ok": false, "error": "Mark/element not found. Call GET /api/som first."])
+                    return
+                }
+                let beforeCG = ScreenCapturer.shared.latestRawCGImage()
+                let btn = (json["button"] as? String) ?? "left"
+                let clicks = max(1, min(3, (json["clicks"] as? Int) ?? 1))
+                try InputController.shared.click(at: pt, button: btn, clicks: clicks, moveDuration: num(json["moveDuration"]) ?? 0.14)
+                let mainB = CGDisplayBounds(CGMainDisplayID())
+                let nx = max(0.0, min(1.0, Double(pt.x - mainB.minX) / max(1.0, Double(mainB.width))))
+                let ny = max(0.0, min(1.0, Double(pt.y - mainB.minY) / max(1.0, Double(mainB.height))))
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.16) { [weak self] in
+                    ScreenCapturer.shared.captureFrame(format: "jpeg", maxWidth: 1120, quality: 0.72, includeOverlay: false, displayID: nil, drawGrid: true) { vres in
+                        var out: [String: Any] = [
+                            "ok": true, "resolvedBy": resolvedBy,
+                            "x": Int(pt.x), "y": Int(pt.y),
+                            "nx": Double(Int(nx * 1000)) / 1000.0,
+                            "ny": Double(Int(ny * 1000)) / 1000.0,
+                            "button": btn, "clicks": clicks
+                        ]
+                        if let m = chosenMark { out["id"] = m.id; out["label"] = m.label; out["role"] = m.role }
+                        var changedPct = 0.0
+                        if case .success(let (vjpg, _)) = vres {
+                            out["verifyImageBase64"] = vjpg.base64EncodedString()
+                            if let bCG = beforeCG, let aCG = NSImage(data: vjpg)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                                changedPct = SmartPrecision70.frameDiffPct(bCG, aCG)
+                            }
+                        }
+                        let uiChanged = changedPct >= 0.8
+                        out["changedPct"] = changedPct
+                        out["uiChanged"] = uiChanged
+                        out["needsRetry"] = !uiChanged
+                        if !uiChanged {
+                            ScreenCapturer.shared.captureZoomCrop(nx: nx, ny: ny, displayID: nil, cropFraction: 0.20) { zres in
+                                if case .success(let (zjpg, _)) = zres {
+                                    out["zoomImageBase64"] = zjpg.base64EncodedString()
+                                }
+                                self?.sendJSON(conn: conn, obj: out)
+                            }
+                        } else {
+                            self?.sendJSON(conn: conn, obj: out)
+                        }
                     }
                 }
                 return

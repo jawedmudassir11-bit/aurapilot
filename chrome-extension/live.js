@@ -2,13 +2,25 @@
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
 // playback + direct real-time LumenDesk macOS/Windows function calling (zero chat screenshot spam!).
 
-const SYSTEM_INSTRUCTION = `You are LumenDesk Live, a real-time voice and screen-control assistant with DIRECT live control over the user's Mac or Windows desktop through the attached LumenDesk function tools.
-- CRITICAL: You CAN see the user's live screen continuously AND you CAN move the mouse, trace circles, click, drag, scroll, type, press keys, and open apps using your attached tools. NEVER say "I am unable to move your mouse" or "I can't control your desktop" — ALWAYS call the matching tool immediately!
-- If the user asks to move the mouse in a circle, wave the cursor, or test mouse movement, call \`move_circle\` immediately!
-- You receive a motion-gated live video stream with an **EXACT 10x10 Precision Grid**: cyan divider ticks mark **0.1..0.9**, and cell labels show exact 2-decimal centers (**A·0.05..J·0.95** across, **1·0.05..10·0.95** down). Read divider ticks carefully!
-- For small buttons/icons/links, call \`zoom_crop(nx, ny)\` first to inspect a **3× magnified reticle crop**, adjust if needed, then call \`click(nx, ny)\`. Every \`click\` automatically returns a **post-click crosshair verification frame** into the stream — check if the magenta crosshair hit the target and immediately adjust if it missed!
-- Keep spoken replies concise, natural, and direct.
-- Prefer \`reflex\` for instant actions (copy, paste, undo, save, new tab, close tab, scroll up/down, open Safari, aura on/off).`;
+const SYSTEM_INSTRUCTION = `You are LumenDesk Live 7.0 Dual-Brain — a real-time voice and screen-control assistant with DIRECT desktop control, OS Set-of-Mark #IDs, Closed-Loop Verify Clicks, a paired Frontier Reasoning Brain (\`deep_think_plan\`), and 1,350 real modular tools across 45 packs.
+- CRITICAL: NEVER say "I can't move your mouse", "I can't see your screen", or "I can't control Excel/Minecraft" — ALWAYS call the matching tool immediately!
+- **MANDATORY 5-LAYER PIXEL-PERFECT TARGETING (follow in exact order!):**
+  1. **OS Set-of-Mark (\`#1..#48\`):** Call \`get_som_marks\` first on apps/menus/dialogs, then \`click_mark(id)\` for **0-pixel-error exact OS button centers**!
+  2. **Closed-Loop \`smart_click\`:** For any element query or coordinate, call \`smart_click(query or nx,ny)\`. It automatically measures before/after pixel \`changedPct\`: if \`uiChanged: false\`, it attaches a **3× 560×560 zoomed reticle crop** so you fix your click immediately on the next step!
+  3. **Dual-Brain Reasoning (\`deep_think_plan\`):** Whenever a task is complex — **Excel formulas/pivots/dashboards, Minecraft survival/crafting/redstone, Word/PPT layouts, tiny unlabeled icons, or after a missed click** — call \`deep_think_plan(goal)\` FIRST so the smarter Planner model inspects the **1600px grid + #ID frame** and hands you exact verified steps!
+  4. **Zoom-Crop (\`zoom_crop\`):** Use a 3× magnified reticle crop before clicking tiny targets.
+  5. **Verify:** Check the magenta crosshair verify image after every click.
+- **Keep spoken replies concise, confident, and direct.** Use \`reflex\` for instant <10ms actions.`;
+
+const EXCEL_PRO_INSTRUCTION = `
+EXCEL PRO MODE ENABLED:
+- **NEVER eyeball cells blindly!** For bulk reads, cleaning, deduplication, pivots, KPI cards, charts, outlier checks, reconciliation, and formula generation, call \`run_pack_tool\` with the **50 \`xl_*\` Excel tools** (e.g. \`xl_inspect_used_range\`, \`xl_build_xlookup\`, \`xl_build_sumifs_countifs\`, \`xl_create_pivot_summary\`, \`xl_audit_errors\`, \`xl_build_kpi_summary_card\`).
+- For LIVE open Excel windows: jump directly to exact cells with **Name Box / \`Ctrl+G\` (or \`F5\`)**, type exact cell address (e.g. \`D12\`), hit \`return\`, enter the formula cleanly, and hit \`return\`. Call \`deep_think_plan\` to design multi-column formulas or dashboards before editing!`;
+
+const OFFICE_PRO_INSTRUCTION = `
+WORD & POWERPOINT PRO MODE ENABLED:
+- Use \`word_*\` (20 tools) for structured \`.docx\` outlines, tables, headings, readability checks, and find/replace previews.
+- Use \`ppt_*\` (25 tools) for \`.pptx\` slide decks, speaker notes, WCAG contrast audits (\`ppt_check_slide_contrast\`), word density audits (\`ppt_check_word_density\`), and timed rehearsal scripts. Always call \`deep_think_plan\` first to outline persuasive multi-slide decks!`;
 
 const MINECRAFT_PRO_INSTRUCTION = `
 MINECRAFT PRO MODE ENABLED:
@@ -29,7 +41,16 @@ MINECRAFT PRO MODE ENABLED:
   - Use \`game_key_hold\` (\`w\`,\`a\`,\`s\`,\`d\`,\`space\`,\`shift\`) for movement, \`game_mouse_rel\` for smooth 3D camera turning, \`game_rapid_click\` for combat/placing/mining bursts, and ALWAYS call \`game_release_all\` before opening menus or pause!`;
 
 function getActiveSystemInstruction() {
-  return $("mcProChk")?.checked ? (SYSTEM_INSTRUCTION + "\n" + MINECRAFT_PRO_INSTRUCTION) : SYSTEM_INSTRUCTION;
+  const mode = $("domainModeSel")?.value || "precision";
+  let extra = "";
+  if ($("mcProChk")?.checked || mode === "minecraft") extra += "\n" + MINECRAFT_PRO_INSTRUCTION;
+  if (mode === "excel") extra += "\n" + EXCEL_PRO_INSTRUCTION;
+  if (mode === "office") extra += "\n" + OFFICE_PRO_INSTRUCTION;
+  if (mode === "chess" || (document.getElementById("chessModal")?.style.display === "flex")) {
+    extra += "\n" + (window.LumenChess?.FIDE_LAWS_KNOWLEDGE || "") +
+      "\nCHESS ARENA RULES: Play inside the built-in FIDE Chess Arena using `chess_state`, `chess_play_move`, and `chess_best_move` (NEVER invent illegal moves, NEVER cheat on external multiplayer sites). Cite FIDE Laws clearly when coaching!";
+  }
+  return SYSTEM_INSTRUCTION + extra;
 }
 
 const TOOL_DECLARATIONS = [
@@ -332,8 +353,43 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: "run_workflow",
-    description: "Chain unlimited sequences of any of the 350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).",
+    description: "Chain unlimited sequences of any of the 1,350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).",
     parameters: { type: "OBJECT", properties: { steps: { type: "ARRAY", items: { type: "OBJECT" } }, dryRun: { type: "BOOLEAN" } }, required: ["steps"] }
+  },
+  {
+    name: "get_som_marks",
+    description: "Read OS Set-of-Mark #1..#48 interactive controls (AXUIElement on macOS, EnumChildWindows on Windows) with exact pixel centers & sends overlaid frame.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "click_mark",
+    description: "0-pixel-error exact click on numbered Set-of-Mark element #id from get_som_marks! Auto-verifies pixel changedPct.",
+    parameters: { type: "OBJECT", properties: { id: { type: "INTEGER" } }, required: ["id"] }
+  },
+  {
+    name: "smart_click",
+    description: "Closed-loop 5-layer click: clicks markId, element query, or (nx,ny), checks before/after pixel changedPct, and auto-returns a 3x 560x560 zoom crop if uiChanged is false!",
+    parameters: { type: "OBJECT", properties: { markId: { type: "INTEGER" }, query: { type: "STRING" }, nx: { type: "NUMBER" }, ny: { type: "NUMBER" }, gridCell: { type: "STRING" }, button: { type: "STRING" }, clicks: { type: "INTEGER" } } }
+  },
+  {
+    name: "deep_think_plan",
+    description: "Pair with the smarter Frontier Reasoning Brain (gemini-4-carbon / 2.5-pro / 2.5-flash) using a full 1600px grid+SoM screenshot + UI mark table to plan Excel formulas, Minecraft strategies, Word/PPT decks, or pinpoint tricky buttons!",
+    parameters: { type: "OBJECT", properties: { goal: { type: "STRING" } }, required: ["goal"] }
+  },
+  {
+    name: "chess_state",
+    description: "Read the built-in FIDE Chess Arena position (FEN, turn, legal count, moves, check, result).",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "chess_play_move",
+    description: "Play a legal move (UCI like e2e4 or SAN like Nf3, 0-0) in the built-in FIDE Chess Arena — strictly validated by FIDE Laws E.I.01!",
+    parameters: { type: "OBJECT", properties: { move: { type: "STRING" } }, required: ["move"] }
+  },
+  {
+    name: "chess_best_move",
+    description: "Ask the built-in Master Alpha-Beta + Opening Book Chess Engine for the strongest FIDE-legal move & eval cp.",
+    parameters: { type: "OBJECT", properties: {} }
   }
 ];
 
@@ -450,6 +506,8 @@ async function loadInitialConfig() {
     $("quickKeyBar").style.display = "flex";
   }
   if (gl.model) $("modelSel").value = gl.model;
+  if (gl.plannerModel && $("plannerModelSel")) $("plannerModelSel").value = gl.plannerModel;
+  if (gl.domainMode && $("domainModeSel")) $("domainModeSel").value = gl.domainMode;
   if (gl.modality) $("modalitySel").value = gl.modality;
   if (gl.voice) $("voiceSel").value = gl.voice;
   if (gl.fps) $("fpsSel").value = String(gl.fps);
@@ -492,6 +550,8 @@ async function saveLiveSettings() {
     geminiLiveSettings: {
       apiKey: remember ? $("apiKeyInput").value.trim() : "",
       model: $("modelSel").value,
+      plannerModel: $("plannerModelSel")?.value || "gemini-4-carbon",
+      domainMode: $("domainModeSel")?.value || "precision",
       modality: $("modalitySel").value,
       voice: $("voiceSel").value,
       fps: Number($("fpsSel").value || 1),
@@ -965,6 +1025,79 @@ async function executeAuraTool(name, args = {}) {
     case "bank_safe": res = await apFetch("POST", "/api/bank_safe", {}); break;
     case "list_tool_packs": res = await apFetch("GET", "/api/packs"); break;
     case "run_workflow": res = await apFetch("POST", "/api/packs/workflow", { steps: args.steps || [], dryRun: !!args.dryRun }); break;
+    case "get_som_marks": {
+      const s = await apFetch("GET", "/api/som?image=1");
+      if (s.imageBase64 && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: "image/jpeg", data: s.imageBase64 } } }));
+        delete s.imageBase64;
+        s.imageSentToVision = true;
+      }
+      res = s;
+      break;
+    }
+    case "click_mark":
+    case "smart_click": {
+      const endpoint = name === "click_mark" ? "/api/click_mark" : "/api/smart_click";
+      const r = await apFetch("POST", endpoint, args);
+      if (r.verifyImageBase64 && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: "image/jpeg", data: r.verifyImageBase64 } } }));
+        delete r.verifyImageBase64;
+        r.verifySentToVision = true;
+      }
+      if (r.zoomImageBase64 && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: "image/jpeg", data: r.zoomImageBase64 } } }));
+        delete r.zoomImageBase64;
+        r.zoomSentToVision = true;
+      }
+      forceSendNextFrame = true;
+      res = r;
+      break;
+    }
+    case "chess_state":
+      res = window.LumenChess ? window.LumenChess.state() : { ok: false, error: "Chess engine unavailable" };
+      break;
+    case "chess_play_move":
+      if (window.LumenChess) {
+        window.LumenChess.open();
+        res = window.LumenChess.playByVoice(String(args.move || ""));
+      } else res = { ok: false, error: "Chess engine unavailable" };
+      break;
+    case "chess_best_move": {
+      if (!window.LumenChess) { res = { ok: false, error: "Chess engine unavailable" }; break; }
+      const p = window.LumenChess.hint();
+      res = p ? { ok: true, san: window.LumenChess.game.formatSAN(p.move, window.LumenChess.game.legalMoves()), uci: window.LumenChess.game.moveToUci(p.move), evalCp: p.evalCp, book: !!p.book } : { ok: false, error: "Game over" };
+      break;
+    }
+    case "deep_think_plan": {
+      const allKeys = ($("apiKeyInput").value || "").split(/[\s,;]+/).map((k) => k.trim()).filter((k) => k.length >= 16);
+      const pm = $("plannerModelSel")?.value || "gemini-4-carbon";
+      const [shot, som] = await Promise.all([
+        apFetch("GET", "/api/screenshot?format=jpeg&maxWidth=1600&quality=0.82&grid=1&som=1", null, 12000),
+        apFetch("GET", "/api/som", null, 8000).catch(() => ({ marks: [], app: "" }))
+      ]);
+      const prompt = `You are LumenDesk 7.0 Deep Planner (${pm}). Goal: ${String(args.goal || "")}\nActive App/Window: ${som.app || som.window || ""}\nOS Set-of-Mark #IDs: ${JSON.stringify((som.marks || []).slice(0, 48))}\nReturn concise, ordered, exact steps! Prefer click_mark(id), smart_click(query), exact xl_*/mc_*/word_*/ppt_* pack tool calls, or 3-decimal (nx, ny).`;
+      let planOut = null;
+      let lastErr = "No valid API key";
+      for (let i = 0; i < Math.max(1, allKeys.length); i++) {
+        const k = allKeys[((window.__ldKeyIdx || 0) + i) % allKeys.length];
+        if (!k) break;
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(pm)}:generateContent?key=${encodeURIComponent(k)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: shot.imageBase64 } }] }] })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok && j.candidates?.[0]?.content?.parts) {
+            planOut = { ok: true, model: pm, plan: j.candidates[0].content.parts.map((p) => p.text || "").join("\n") };
+            break;
+          }
+          lastErr = j.error?.message || `HTTP ${r.status}`;
+        } catch (e) { lastErr = String(e.message || e); }
+      }
+      res = planOut || { ok: false, model: pm, error: `Planner failed (${lastErr}). Try switching Planner to gemini-2.5-flash or gemini-2.5-pro.` };
+      break;
+    }
     case "run_pack_tool": {
       const target = String(args.tool || "").toLowerCase();
       const tArgs = (args.args && typeof args.args === "object") ? args.args : {};
@@ -1277,14 +1410,14 @@ $("displaySel").onchange = async (e) => {
   const next = { ...(cur.aurapilotConfig || {}), ...(cur.lumendeskConfig || {}), selectedDisplayId: apCfg.selectedDisplayId };
   await chrome.storage.local.set({ lumendeskConfig: next, aurapilotConfig: next });
 };
-for (const id of ["modelSel", "modalitySel", "voiceSel", "fpsSel", "previewFpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "voiceInterruptChk", "toolsChk", "mcProChk"]) {
+for (const id of ["modelSel", "plannerModelSel", "domainModeSel", "modalitySel", "voiceSel", "fpsSel", "previewFpsSel", "qualSel", "rememberKeyChk", "videoChk", "micChk", "voiceInterruptChk", "toolsChk", "mcProChk"]) {
   $(id)?.addEventListener("change", () => {
     saveLiveSettings();
     if (id === "voiceInterruptChk" && isLive) {
       addMsg("sys", `Interrupt Live responses ${$("voiceInterruptChk").checked ? "ON" : "OFF"} (reconnect stream to sync server VAD).`);
     }
-    if (id === "mcProChk" && isLive) {
-      addMsg("sys", `Minecraft Pro Mode ${$("mcProChk").checked ? "ON" : "OFF"} — click End Stream & Start Stream to apply.`);
+    if ((id === "mcProChk" || id === "domainModeSel") && isLive) {
+      addMsg("sys", `Brain Mode updated — click End Stream & Start Stream to apply.`);
     }
   });
 }
@@ -1489,5 +1622,21 @@ if ($("closeToolsModalBtn")) $("closeToolsModalBtn").onclick = closeToolsModal;
 if ($("toolsModal")) $("toolsModal").addEventListener("click", (e) => { if (e.target.id === "toolsModal") closeToolsModal(); });
 if ($("toolsSearchInput")) $("toolsSearchInput").addEventListener("input", renderToolsModal);
 window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeToolsModal(); });
+
+// Built-In FIDE Chess Arena bindings
+if ($("chessBtn")) $("chessBtn").onclick = () => window.LumenChess?.open();
+if ($("closeChessBtn")) $("closeChessBtn").onclick = () => window.LumenChess?.close();
+if ($("chessNewBtn")) $("chessNewBtn").onclick = () => window.LumenChess?.newGame(false);
+if ($("chess960Btn")) $("chess960Btn").onclick = () => window.LumenChess?.newGame(true);
+if ($("chessHintBtn")) $("chessHintBtn").onclick = () => window.LumenChess?.hint();
+if ($("chessUndoBtn")) $("chessUndoBtn").onclick = () => window.LumenChess?.undo();
+if ($("chessFlipBtn")) $("chessFlipBtn").onclick = () => window.LumenChess?.flip();
+if ($("chessDrawBtn")) $("chessDrawBtn").onclick = () => window.LumenChess?.offerDraw();
+if ($("chessResignBtn")) $("chessResignBtn").onclick = () => window.LumenChess?.resign();
+window.__ldOnChessMove = (info) => {
+  if (isLive && setupReady && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ realtimeInput: { text: `[Chess Arena]: I just played ${info.san} (eval ${(info.evalCp/100).toFixed(2)}${info.book ? ", book" : ""}${info.result ? `, GAME OVER: ${info.result.reason}` : ""}). Give 1 crisp grandmaster coaching sentence!` } }));
+  }
+};
 
 loadInitialConfig().then(() => refreshToolCatalogBadge()).catch((e) => setStatus(String(e.message || e), "err")).finally(() => previewPump());

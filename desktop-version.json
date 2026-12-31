@@ -1,12 +1,12 @@
 {
-  "versionCode": 650,
-  "versionName": "6.5.0",
-  "macVersionCode": 650,
-  "macVersionName": "6.5.0",
-  "winVersionCode": 650,
-  "winVersionName": "6.5.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v6.5.0/LumenDesk-macOS-v6.5.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0-Portable.zip",
-  "notes": "LumenDesk 6.5.0 (Mac Universal + Windows): 1,350 REAL Tools across 45 Packs (+1,000 System-Level Tools across 20 OS domains!) + Clickable Searchable All-Tools Explorer Modal (fixes '31 tools' badge!) + Composable Pipeline Engine + Hard Bank-Safe Lock!"
+  "versionCode": 700,
+  "versionName": "7.0.0",
+  "macVersionCode": 700,
+  "macVersionName": "7.0.0",
+  "winVersionCode": 700,
+  "winVersionName": "7.0.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.0.0/LumenDesk-macOS-v7.0.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.0.0/LumenDesk-Windows-v7.0.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.0.0/LumenDesk-Windows-v7.0.0-Portable.zip",
+  "notes": "LumenDesk 7.0.0 Dual-Brain Precision & Intelligence Engine (Windows + macOS Universal): Native OS Set-of-Mark #1..#48 overlays (AXUIElement on macOS, EnumChildWindows on Windows), 0-px click_mark, Closed-Loop smart_click (before/after changedPct + auto 3x 560x560 zoom crop on miss!), Dual-Brain deep_think_plan (gemini-4-carbon / 2.5-pro / 2.5-flash), Excel/Minecraft/Office Pro Playbooks + 1,350 real tools!"
 }

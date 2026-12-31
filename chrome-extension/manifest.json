@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "6.5.0",
-  "description": "LumenDesk Bridge 6.5 — 34 live schemas + 1,350 real tools (45 packs incl. 1,000 System-Level tools, 100 Mac-native, 50 Excel) + Clickable All-Tools Explorer!",
+  "version": "7.0.0",
+  "description": "LumenDesk Bridge 7.0 Dual-Brain — FIDE Chess Arena (E.I.01 + Alpha-Beta + Chess960), OS Set-of-Mark #IDs, smart_click Self-Heal, Deep Planner + 1,350 tools!",
   "permissions": [
     "storage",
     "activeTab",

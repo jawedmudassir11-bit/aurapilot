@@ -200,6 +200,7 @@ class AuraState:
         self.task_queue: List[Dict[str, Any]] = []
         self.cost_calls = 0
         self.est_usd = 0.0
+        self.last_marks: List[Dict[str, Any]] = []
 
     def is_banking_title(self, title: str) -> bool:
         t = (title or "").lower()
@@ -575,7 +576,63 @@ def _draw_precision_grid(img: "Image.Image", bounds: Dict[str, Any], display_id:
     return Image.alpha_composite(rgba, overlay).convert("RGB")
 
 
-def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False, marker: Optional[Tuple[float, float]] = None, silent: bool = False) -> Tuple[bytes, Dict[str, Any]]:
+def collect_som_marks(max_count: int = 48) -> Tuple[str, bool, List[Dict[str, Any]]]:
+    """Collect deduped Win32 interactive controls with exact hardware pixel centers for Set-of-Mark (#1..#48)."""
+    fg = active_window_title()
+    if STATE.is_banking_title(fg):
+        STATE.last_marks = []
+        return fg, True, []
+    items: List[Dict[str, Any]] = []
+    if IS_WIN:
+        try:
+            u32 = ctypes.windll.user32
+            hwnd = u32.GetForegroundWindow()
+            displays = list_displays(); mw = max(1, displays[0]["width"]); mh = max(1, displays[0]["height"])
+            ox, oy = displays[0]["x"], displays[0]["y"]
+            EnumProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+            def _cb(ch, _):
+                if len(items) >= max_count: return False
+                if not u32.IsWindowVisible(ch): return True
+                ln = u32.GetWindowTextLengthW(ch)
+                buf_t = ctypes.create_unicode_buffer(max(2, ln + 1))
+                if ln > 0: u32.GetWindowTextW(ch, buf_t, ln + 1)
+                cls_b = ctypes.create_unicode_buffer(64)
+                u32.GetClassNameW(ch, cls_b, 64)
+                rc = wt.RECT(); u32.GetWindowRect(ch, ctypes.byref(rc))
+                rw, rh = rc.right - rc.left, rc.bottom - rc.top
+                if rw >= 12 and rh >= 12:
+                    cx, cy = (rc.left + rc.right) / 2.0, (rc.top + rc.bottom) / 2.0
+                    nx = round(max(0.0, min(1.0, (cx - ox) / mw)), 3)
+                    ny = round(max(0.0, min(1.0, (cy - oy) / mh)), 3)
+                    if not any(abs(x["nx"] - nx) < 0.008 and abs(x["ny"] - ny) < 0.008 for x in items):
+                        items.append({"id": len(items) + 1, "label": buf_t.value.strip()[:48] or cls_b.value, "class": cls_b.value, "nx": nx, "ny": ny, "x": int(cx), "y": int(cy), "w": rw, "h": rh})
+                return True
+            u32.EnumChildWindows(hwnd, EnumProc(_cb), 0)
+        except Exception:
+            pass
+    STATE.last_marks = items
+    return fg, False, items
+
+
+def _draw_som_overlay(img: Any, marks: List[Dict[str, Any]]) -> Any:
+    if Image is None or not marks:
+        return img
+    rgba = img.convert("RGBA")
+    ov = Image.new("RGBA", rgba.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(ov)
+    w, h = rgba.size
+    for m in marks:
+        mid = int(m.get("id", 0))
+        px = int(float(m.get("nx", 0.5)) * w)
+        py = int(float(m.get("ny", 0.5)) * h)
+        bw, bh = (26 if mid >= 10 else 20), 16
+        x0, y0 = max(1, min(w - bw - 1, px - bw // 2)), max(1, min(h - bh - 1, py - bh // 2))
+        draw.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=4, fill=(10, 22, 46, 225), outline=(33, 216, 247, 245), width=2)
+        draw.text((x0 + 3, y0 + 2), f"#{mid}", fill=(255, 255, 255, 255))
+    return Image.alpha_composite(rgba, ov).convert("RGB")
+
+
+def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, display_id: Optional[int] = None, grid: bool = False, marker: Optional[Tuple[float, float]] = None, silent: bool = False, som: bool = False) -> Tuple[bytes, Dict[str, Any]]:
     if Image is None:
         raise RuntimeError("Pillow is required for screen capture on Windows. Run Setup-LumenDesk.bat or: pip install mss pillow")
 
@@ -607,6 +664,10 @@ def capture_frame(fmt: str = "jpeg", max_w: int = 1280, quality: float = 0.70, d
 
     if grid or marker is not None:
         img = _draw_precision_grid(img, mon_bounds, int(mon["id"]), draw_grid=grid, marker=marker)
+    if som:
+        _, blk, som_marks = collect_som_marks()
+        if not blk and som_marks:
+            img = _draw_som_overlay(img, som_marks)
 
     buf = io.BytesIO()
     if fmt.lower() == "png":
@@ -925,7 +986,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.5.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "7.0.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -933,7 +994,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.5.0 Studio</title>
+            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 7.0.0 Studio</title>
 <style>
 :root{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--green:#39d98a;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}
@@ -956,7 +1017,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
 .muted{font-size:11px;color:rgba(220,235,255,.68)}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 6.5.0 · Desktop Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 7.0.0 · Dual-Brain Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
   <div class='row'>
     <select id='previewFpsSel' title='Local Viewport Preview Rate (auto-sleeps when minimized)'>
       <option value='16' selected>60 FPS Local</option>
@@ -965,6 +1026,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
       <option value='950'>1 FPS Idle</option>
     </select>
     <button class='pill ghost' id='autoBtn' onclick='toggleAuto()'>Live Auto: ON</button>
+    <button class='pill ghost' onclick='openChessArena()'>♟ Chess</button>
     <button class='pill ghost' onclick='motionStrip()'>2×2 Motion Strip</button>
     <button class='pill ghost' onclick='checkUpd()'>Check Updates</button>
     <button class='pill danger' onclick="post('/api/pause',{})">Stop</button>
@@ -990,6 +1052,17 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
       </div>
       <div class='row' style='margin-top:8px'>
         <select id='liveFps'><option value='1'>1 FPS AI</option><option value='2' selected>2 FPS AI</option></select>
+        <select id='plannerModel' title='Deep Reasoning Brain paired with Live Voice'>
+          <option value='gemini-4-carbon' selected>Brain: gemini-4-carbon</option>
+          <option value='gemini-2.5-pro'>Brain: gemini-2.5-pro</option>
+          <option value='gemini-2.5-flash'>Brain: gemini-2.5-flash</option>
+        </select>
+        <select id='domainMode' title='Domain Mastery Playbook'>
+          <option value='precision' selected>Mode: 5-Layer Precision</option>
+          <option value='excel'>Mode: Excel Pro</option>
+          <option value='minecraft'>Mode: Minecraft Pro</option>
+          <option value='office'>Mode: Word / PPT Pro</option>
+        </select>
         <label class='muted'><input type='checkbox' id='liveMicChk' checked/> Mic</label>
         <label class='muted'><input type='checkbox' id='liveModChk'/> Text only</label>
         <button class='pill' id='streamBtn' onclick='toggleStream()'>Start Stream</button>
@@ -1043,6 +1116,21 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
   <div class='row'><strong>Live Timeline &amp; Audit Log</strong><button class='pill ghost' style='padding:4px 10px' onclick='refreshLog()'>Refresh</button></div>
   <div class='log' id='logBox'>Waiting for actions…</div>
 </div>
+<div id='chessModal' style='display:none;position:fixed;inset:0;z-index:9998;background:rgba(5,9,18,.8);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:14px'>
+  <div class='glass' style='width:min(860px,96vw);max-height:92vh;overflow:auto;display:grid;grid-template-columns:minmax(260px,430px) 1fr;gap:14px'>
+    <div style='display:flex;flex-direction:column;gap:8px'>
+      <div class='row'><span id='chessClkB' class='badge'>♚ 10:00</span><span id='chessStatus' class='muted'>White to move</span><span id='chessClkW' class='badge'>♔ 10:00</span></div>
+      <div style='height:6px;border-radius:999px;background:#1e293b;overflow:hidden'><div id='chessEvalFill' style='height:100%;width:50%;background:linear-gradient(90deg,#fff,#89c9f8)'></div></div>
+      <div id='chessBoard' style='display:grid;grid-template-columns:repeat(8,1fr);border-radius:12px;overflow:hidden;border:2px solid var(--border)'></div>
+    </div>
+    <div style='display:flex;flex-direction:column;gap:8px'>
+      <div class='row'><strong>♟ FIDE Chess Arena (E.I.01)</strong><button class='pill ghost' onclick='LumenChess.close()'>Close ✕</button></div>
+      <div class='row'><select id='chessDiffSel'><option value='1'>Casual D1</option><option value='2'>Club D2</option><option value='3' selected>Strong D3</option><option value='4'>Master D4</option></select><select id='chessSideSel'><option value='b' selected>Play White</option><option value='w'>Play Black</option></select><select id='chessTcSel'><option value='180,2'>Blitz 3+2</option><option value='600,5' selected>Rapid 10+5</option><option value='900,10'>Rapid 15+10</option></select></div>
+      <div class='row'><button class='pill' onclick='LumenChess.newGame(false)'>New Game</button><button class='pill ghost' onclick='LumenChess.newGame(true)'>Chess960</button><button class='pill ghost' onclick='LumenChess.hint()'>Hint</button><button class='pill ghost' onclick='LumenChess.undo()'>Undo</button><button class='pill ghost' onclick='LumenChess.flip()'>Flip</button><button class='pill ghost' onclick='LumenChess.offerDraw()'>Draw (=)</button><button class='pill danger' onclick='LumenChess.resign()'>Resign</button></div>
+      <div id='chessMoves' class='log' style='flex:1;min-height:110px'>No moves yet!</div>
+    </div>
+  </div>
+</div>
 <div id='toolsModal' style='display:none;position:fixed;inset:0;z-index:9999;background:rgba(5,9,18,.78);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:16px'>
   <div class='glass' style='width:min(940px,96vw);max-height:86vh;display:flex;flex-direction:column;gap:10px'>
     <div class='row'><strong id='toolsModalTitle'>All LumenDesk Tools</strong><button class='pill ghost' onclick="document.getElementById('toolsModal').style.display='none'">Close ✕</button></div>
@@ -1052,7 +1140,9 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
   </div>
 </div>
 </div>
+<script src='/chess.js?token=__TOKEN__'></script>
 <script>
+function openChessArena(){if(window.LumenChess)LumenChess.open();}
 let T='__TOKEN__';let autoOn=true;let prevTimer=null;let prevUrl=null;let latestBlob=null;let fpsArr=[];let packCatalog={};
 let ws=null,liveReady=false,videoTmr=null,keyIdx=0,failovers=0,micStream=null,micCtx=null,micNode=null,playCtx=null,nextPlay=0;
 try{const k=localStorage.getItem('ld_live_keys');if(k)document.getElementById('liveKeys').value=k;}catch(_){}
@@ -1161,7 +1251,11 @@ const LIVE_TOOLS=[
   {name:'bank_safe',description:'Emergency zero-trace pause.',parameters:{type:'OBJECT',properties:{}}},
   {name:'list_tool_packs',description:'List all 25 modular tool packs (350 real tools: 100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).',parameters:{type:'OBJECT',properties:{}}},
   {name:'run_pack_tool',description:'Run any of the 350 modular pack tools by name and JSON args.',parameters:{type:'OBJECT',properties:{tool:{type:'STRING'},args:{type:'OBJECT'}},required:['tool']}},
-  {name:'run_workflow',description:'Chain unlimited sequences of any of the 350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).',parameters:{type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT'}},dryRun:{type:'BOOLEAN'}},required:['steps']}}
+  {name:'get_som_marks',description:'Read OS Set-of-Mark #1..#48 interactive elements with exact hardware pixel centers.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'click_mark',description:'PIXEL-EXACT click on numbered Set-of-Mark element #id (zero visual guessing!).',parameters:{type:'OBJECT',properties:{id:{type:'INTEGER'}},required:['id']}},
+  {name:'smart_click',description:'Closed-loop 5-layer click: clicks mark/element/coords, checks before/after pixel changedPct, and auto-returns 3x zoom crop if uiChanged is false!',parameters:{type:'OBJECT',properties:{markId:{type:'INTEGER'},query:{type:'STRING'},nx:{type:'NUMBER'},ny:{type:'NUMBER'},gridCell:{type:'STRING'},button:{type:'STRING'},clicks:{type:'INTEGER'}}}},
+  {name:'deep_think_plan',description:'Hand complex Excel formulas, dashboards, Minecraft survival/crafting/redstone, Office layout, or tricky UI targets to the paired Frontier Reasoning Brain (full-res screenshot + Set-of-Mark table!).',parameters:{type:'OBJECT',properties:{goal:{type:'STRING'}},required:['goal']}},
+  {name:'run_workflow',description:'Chain unlimited sequences of any of the 1,350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).',parameters:{type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT'}},dryRun:{type:'BOOLEAN'}},required:['steps']}}
 ];
 function b64Bytes(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s);}
 function stopStream(){
@@ -1217,6 +1311,23 @@ async function execLiveTool(name,args){
   if(name==='list_tool_packs')return api('GET','/api/packs');
   if(name==='run_pack_tool')return api('POST','/api/packs/run',{tool:args.tool,args:args.args||{}});
   if(name==='run_workflow')return api('POST','/api/packs/workflow',{steps:args.steps||[],dryRun:!!args.dryRun});
+  if(name==='get_som_marks'){const s=await api('GET','/api/som?image=1');if(s.imageBase64&&ws&&ws.readyState===1){ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:s.imageBase64}}}));delete s.imageBase64;}return s;}
+  if(name==='click_mark'||name==='smart_click'){const r=await api('POST',name==='click_mark'?'/api/click_mark':'/api/smart_click',args||{});if(r.verifyImageBase64&&ws&&ws.readyState===1){ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:r.verifyImageBase64}}}));delete r.verifyImageBase64;}if(r.zoomImageBase64&&ws&&ws.readyState===1){ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:r.zoomImageBase64}}}));delete r.zoomImageBase64;}return r;}
+  if(name==='deep_think_plan'){
+    const keys=(document.getElementById('liveKeys').value||'').split(/[\s,;]+/).map(k=>k.trim()).filter(k=>k.length>=16);
+    const pm=document.getElementById('plannerModel').value||'gemini-4-carbon';
+    const [shot,som]=await Promise.all([api('GET','/api/screenshot?format=jpeg&maxWidth=1600&quality=0.82&grid=1&som=1'),api('GET','/api/som')]);
+    const prompt='Goal: '+String(args.goal||'')+'\\nActive Window: '+(som.window||'')+'\\nOS Set-of-Mark #IDs: '+JSON.stringify((som.marks||[]).slice(0,48))+'\\nReturn crisp ordered steps preferring click_mark(id), exact xl_*/mc_*/word_*/ppt_* tool calls, or exact 3-decimal (nx,ny).';
+    for(let i=0;i<keys.length;i++){
+      const k=keys[(keyIdx+i)%keys.length];
+      try{
+        const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(pm)+':generateContent?key='+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:'image/jpeg',data:shot.imageBase64}}]}]})});
+        const j=await r.json();
+        if(r.ok&&j.candidates&&j.candidates[0]){return {ok:true,model:pm,plan:j.candidates[0].content.parts.map(p=>p.text||'').join('\\n')};}
+      }catch(_){}
+    }
+    return {ok:false,error:'Planner unavailable on current keys/model — try gemini-2.5-flash or gemini-2.5-pro.'};
+  }
   if(name==='zoom_crop'){const z=await api('POST','/api/zoom_crop',args);if(z.imageBase64&&ws&&ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:z.imageBase64}}}));return {ok:true,x:z.x,y:z.y};}
   const map={click:'/api/click',move:'/api/move',scroll:'/api/scroll',type_text:'/api/type',press_key:'/api/key',open_app:'/api/open_app',reflex:'/api/reflex',click_element:'/api/click_element',window_action:'/api/window_action',system_volume:'/api/system_volume',game_burst:'/api/game/burst',bank_safe:'/api/bank_safe'};
   if(name==='drag')return api('POST','/api/drag',{from:{nx:args.from_nx,ny:args.from_ny},to:{nx:args.to_nx,ny:args.to_ny},duration:0.35});
@@ -1236,7 +1347,9 @@ function toggleStream(){
   document.getElementById('streamSt').textContent='Connecting…';
   document.getElementById('streamBtn').textContent='Stop Stream';
   ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
-  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 6.4.0 on Windows with direct desktop control, 350 real modular pack tools (100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word), and unlimited composable pipelines via run_workflow. Never touch banking/UPI windows. Be concise.'}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
+  const mode=document.getElementById('domainMode').value||'precision';
+  const modePrompt=mode==='excel'?' EXCEL PRO: For formulas/pivots/cleaning/charts use xl_* tools or jump cells cleanly with Ctrl+G (Name Box), NEVER eyeball cells blindly; call deep_think_plan for complex sheets!':(mode==='minecraft'?' MINECRAFT PRO (Fair-Play): Read F3 coords/HP/hotbar first; use mc_nether_portal_coord_calc, mc_anvil_xp_order_optimizer, mc_craft_recipe_grid, mc_biome_ore_ylevel_guide; hold shift on edges, shield offhand (F), water bucket for falls; call game_release_all before menus!':(mode==='office'?' OFFICE PRO: Use word_* / ppt_* tools for structured docs/decks, verify contrast & word density!':''));
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 7.0.0 Dual-Brain Studio (1,350 tools across 45 packs + run_workflow). 5-LAYER PRECISION PROTOCOL: (1) Call get_som_marks + click_mark(id) for exact OS pixel centers! (2) Otherwise smart_click(query or nx,ny) which checks pixel changedPct and auto-returns a 3x zoom crop on miss! (3) For tricky Excel/Minecraft/UI problems call deep_think_plan(goal) FIRST! Never touch banking/UPI windows.'+modePrompt}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
   ws.onmessage=async ev=>{
     const txt=typeof ev.data==='string'?ev.data:(ev.data instanceof Blob?await ev.data.text():'');
     let m;try{m=JSON.parse(txt);}catch(_){return;}
@@ -1315,7 +1428,7 @@ pumpPreview();loadPacks();refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "6.5.0", "updateAvailable": rem_code > 650 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "7.0.0", "updateAvailable": rem_code > 700 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1380,10 +1493,11 @@ pumpPreview();loadPacks();refreshLog();
             q = float((qs.get("quality") or ["0.70"])[0])
             did = int(qs["displayId"][0]) if qs.get("displayId") and qs["displayId"][0].isdigit() else None
             grid = (qs.get("grid") or ["0"])[0] in ("1", "true")
+            som = (qs.get("som") or ["0"])[0] in ("1", "true")
             if (qs.get("silent") or ["0"])[0] != "1":
                 STATE.touch_capture("AI Viewing Screen")
             try:
-                data, meta = capture_frame(fmt, mw, q, did, grid=grid)
+                data, meta = capture_frame(fmt, mw, q, did, grid=grid, som=som)
                 cx, cy = get_cursor()
                 self._send_json({
                     "ok": True,
@@ -1402,7 +1516,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.5.0",
+                "version": "7.0.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1426,6 +1540,36 @@ pumpPreview();loadPacks();refreshLog();
             if tool_packs is None:
                 self._send_json({"ok": False, "error": "tool_packs module unavailable"}, 500); return
             self._send_json(tool_packs.catalog_summary()); return
+        if path == "/chess.js":
+            candidates = [
+                pathlib.Path(getattr(sys, "_MEIPASS", _WIN_DIR)) / "chess.js",
+                pathlib.Path(_WIN_DIR) / "chess.js",
+                pathlib.Path(_WIN_DIR).parent / "chrome-extension" / "chess.js",
+            ]
+            cpath = next((p for p in candidates if p.is_file()), None)
+            if cpath is None:
+                self._send_json({"ok": False, "error": "chess.js missing"}, 404); return
+            js_data = cpath.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(js_data)))
+            self.end_headers()
+            self.wfile.write(js_data)
+            return
+
+        if path == "/api/som":
+            fg, blk, marks = collect_som_marks()
+            if blk:
+                self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+            out: Dict[str, Any] = {"ok": True, "window": fg, "count": len(marks), "marks": marks}
+            if (qs.get("image") or ["0"])[0] in ("1", "true"):
+                try:
+                    data, _ = capture_frame("jpeg", 1280, 0.78, None, grid=True, som=True, silent=True)
+                    out["imageBase64"] = base64.b64encode(data).decode("ascii")
+                    out["format"] = "jpeg"
+                except Exception:
+                    pass
+            self._send_json(out); return
         if path == "/api/system_info":
             import platform, shutil
             home = pathlib.Path.home()
@@ -1478,7 +1622,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.5.0",
+                "version": "7.0.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1622,6 +1766,57 @@ pumpPreview();loadPacks();refreshLog();
                 smooth_move(tx, ty, float(body.get("duration", 0.20)))
                 STATE.log("move", f"Move -> ({tx}, {ty})", "moving")
                 self._send_json({"ok": True, "x": tx, "y": ty, "displayID": did}); return
+            if path == "/api/click_mark" or path == "/api/smart_click":
+                fg = active_window_title()
+                if STATE.is_banking_title(fg):
+                    self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+                tx = ty = None; did = 1; chosen = None; resolved_by = "coords"
+                mid = int(body.get("id") or body.get("markId") or -1)
+                q = str(body.get("query", "")).strip().lower()
+                if mid > 0:
+                    if not STATE.last_marks: collect_som_marks()
+                    chosen = next((m for m in STATE.last_marks if m["id"] == mid), None)
+                    if chosen: tx, ty, resolved_by = chosen["x"], chosen["y"], "som_mark"
+                elif q:
+                    _, _, ms = collect_som_marks()
+                    chosen = next((m for m in ms if m["label"].lower() == q), None) or next((m for m in ms if q in m["label"].lower()), None)
+                    if chosen: tx, ty, resolved_by = chosen["x"], chosen["y"], "win32_query"
+                if tx is None and path == "/api/smart_click" and any(k in body for k in ("x", "nx", "imgX", "gridX", "gridCell")):
+                    tx, ty, did = resolve_point(body); resolved_by = "coords"
+                if tx is None:
+                    self._send_json({"ok": False, "error": "Mark/element not found. Call GET /api/som first."}, 404); return
+                before_thumb = STATE.last_thumb
+                btn = str(body.get("button", "left")); clicks = max(1, min(3, int(body.get("clicks", 1))))
+                smooth_move(tx, ty, float(body.get("moveDuration", 0.14)))
+                time.sleep(0.025); set_cursor_abs(tx, ty); time.sleep(0.012)
+                for i in range(clicks):
+                    mouse_button_event(btn, True); time.sleep(0.030); mouse_button_event(btn, False)
+                    if i + 1 < clicks: time.sleep(0.055)
+                time.sleep(0.16)
+                displays = list_displays(); mon = next((d for d in displays if int(d["id"]) == int(did)), displays[0])
+                nx = round(max(0.0, min(1.0, (tx - mon["x"]) / max(1, mon["width"]))), 4)
+                ny = round(max(0.0, min(1.0, (ty - mon["y"]) / max(1, mon["height"]))), 4)
+                resp_sc: Dict[str, Any] = {"ok": True, "resolvedBy": resolved_by, "x": tx, "y": ty, "nx": nx, "ny": ny, "button": btn, "clicks": clicks}
+                if chosen: resp_sc.update({"id": chosen["id"], "label": chosen["label"]})
+                changed_pct = 0.0
+                if Image is not None:
+                    try:
+                        vbytes, _ = capture_frame("jpeg", 1120, 0.72, int(did), grid=True, marker=(nx, ny))
+                        after_thumb = STATE.last_thumb
+                        if before_thumb and after_thumb and len(before_thumb) == len(after_thumb):
+                            changed_pct = round(sum(abs(a - b) for a, b in zip(before_thumb, after_thumb)) / (len(before_thumb) * 255) * 100.0, 2)
+                        resp_sc["verifyImageBase64"] = base64.b64encode(vbytes).decode("ascii")
+                    except Exception:
+                        pass
+                ui_changed = changed_pct >= 0.8
+                resp_sc.update({"changedPct": changed_pct, "uiChanged": ui_changed, "needsRetry": not ui_changed})
+                if not ui_changed and Image is not None:
+                    try:
+                        _, zinfo = capture_zoom_crop(nx, ny, int(did), 0.20)
+                        if zinfo.get("imageBase64"): resp_sc["zoomImageBase64"] = zinfo["imageBase64"]
+                    except Exception:
+                        pass
+                self._send_json(resp_sc); return
             if path == "/api/click":
                 if any(k in body for k in ("x", "nx", "imgX", "gridX", "gridCell")):
                     tx, ty, did = resolve_point(body)
@@ -2012,7 +2207,7 @@ def _open_studio_window(url: str) -> str:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 6.5.0 (Windows)")
+        _log("LumenDesk 7.0.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -2025,10 +2220,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.5.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "7.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 6.5.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 7.0.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -2049,7 +2244,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 6.5.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 7.0.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)
