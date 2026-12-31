@@ -1,15 +1,15 @@
 PackageIdentifier: LumenDesk.LumenDesk
-PackageVersion: 6.2.0
+PackageVersion: 6.3.0
 PackageLocale: en-US
 Publisher: LumenDesk
 PackageName: LumenDesk
 PackageUrl: https://jawedmudassir11-bit.github.io/aurapilot/
 License: MIT
-ShortDescription: Liquid Glass AI desktop control, OCR, Motion Strip & Universal Genre Brains
+ShortDescription: Standalone Windows App Window, built-in Gemini Live Stream, 100 modular Tool Packs (10x10), 60 FPS preview & Bank-Safe lock
 Installers:
   - Architecture: x64
     InstallerType: portable
-    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.2.0/LumenDesk-Windows-v6.2.0.exe
-    InstallerSha256: 494FDD98F931A931BC982EA236229D788DE1488361D7FE5C89E6C3DCF223408E
+    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.3.0/LumenDesk-Windows-v6.3.0.exe
+    InstallerSha256: 79A57D856D533F39DC4CC9013C8DA9F6B2AA891CE7E174F68522CA285BD9AB59
 ManifestType: singleton
 ManifestVersion: 1.6.0
