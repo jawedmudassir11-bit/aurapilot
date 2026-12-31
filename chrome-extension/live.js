@@ -1016,9 +1016,10 @@ async function handleServerMessage(rawEventData) {
     $("streamPill").textContent = "Live";
     $("streamPill").className = "pill live";
     const toolCount = ($("toolsChk").checked && apCfg.token) ? TOOL_DECLARATIONS.length : 0;
-    setStatus(`LIVE · ${$("fpsSel").value} FPS · ${toolCount} desktop tools active`, toolCount ? "live" : "err");
+    const totalAvail = (window.__ldPackTotal || 1350) + toolCount;
+    setStatus(`LIVE · ${$("fpsSel").value} FPS · ${toolCount} schemas (${totalAvail} tools)`, toolCount ? "live" : "err");
     addMsg("sys", toolCount
-      ? `Connected with ${toolCount} live desktop tools! Ask me to move your mouse in circles, click, zoom-verify, or open any app.`
+      ? `Connected with ${toolCount} compact schemas exposing ${window.__ldPackTotal || 1350} modular tools (click the tools chip above to browse all!).`
       : `Connected WITHOUT desktop tools (token missing). Open the LumenDesk popup, paste ~/.lumendesk/token, Save, and reconnect!`);
     startVideoStream();
     startMic();
@@ -1132,7 +1133,8 @@ async function startLive() {
       setup.tools = [{ functionDeclarations: TOOL_DECLARATIONS }];
     }
     if ($("toolsBadge")) {
-      $("toolsBadge").textContent = attachTools ? `${TOOL_DECLARATIONS.length} tools ON` : "NO TOOLS (pair token!)";
+      const pt = window.__ldPackTotal || 1350;
+      $("toolsBadge").textContent = attachTools ? `${TOOL_DECLARATIONS.length} · ${pt} tools ▾` : "NO TOOLS (pair token!)";
       $("toolsBadge").style.color = attachTools ? "#9df3b3" : "#ffd4d1";
     }
     ws.send(JSON.stringify({ setup }));
@@ -1374,4 +1376,118 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   }
 });
 
-loadInitialConfig().catch((e) => setStatus(String(e.message || e), "err")).finally(() => previewPump());
+// Clickable All-Tools Explorer Modal (shows EVERY live schema + all 1,350 modular pack tools!)
+window.__ldPackData = null;
+window.__ldPackTotal = 0;
+let selectedPackFilter = "__all__";
+
+async function refreshToolCatalogBadge() {
+  try {
+    const res = await apFetch("GET", "/api/packs", null, 5000);
+    if (res && res.ok) {
+      window.__ldPackData = res;
+      window.__ldPackTotal = Number(res.toolCount || 0);
+      if ($("toolsBadge")) {
+        $("toolsBadge").textContent = `${TOOL_DECLARATIONS.length} · ${window.__ldPackTotal.toLocaleString()} tools ▾`;
+        $("toolsBadge").style.color = "#bfe5ff";
+      }
+    }
+  } catch (_) {}
+}
+
+function renderToolsModal() {
+  const listEl = $("toolsModalList");
+  const chipsEl = $("toolsPackChips");
+  const q = ($("toolsSearchInput")?.value || "").trim().toLowerCase();
+  const data = window.__ldPackData;
+  const packs = data?.packs || {};
+  const packNames = Object.keys(packs).sort();
+
+  const totalModular = Number(data?.toolCount || 0);
+  $("toolsModalTitle").textContent = `All LumenDesk Tools (${TOOL_DECLARATIONS.length} Live + ${totalModular.toLocaleString()} Modular)`;
+  $("toolsModalSub").textContent = `${TOOL_DECLARATIONS.length} direct WebSocket schemas + ${packNames.length} modular packs (${totalModular.toLocaleString()} tools) + run_workflow pipeline engine`;
+
+  const makeChip = (id, label, count) => {
+    const active = selectedPackFilter === id;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = `${label} · ${count}`;
+    btn.style.cssText = `padding:4px 9px;border-radius:999px;font-size:10.5px;cursor:pointer;border:1px solid ${active ? "#21d8f7" : "rgba(255,255,255,0.16)"};background:${active ? "rgba(24,148,245,0.32)" : "rgba(255,255,255,0.06)"};color:#eef6ff;`;
+    btn.onclick = () => { selectedPackFilter = id; renderToolsModal(); };
+    return btn;
+  };
+  chipsEl.innerHTML = "";
+  chipsEl.appendChild(makeChip("__all__", "All", TOOL_DECLARATIONS.length + totalModular));
+  chipsEl.appendChild(makeChip("__live__", "Live Schemas", TOOL_DECLARATIONS.length));
+  for (const pk of packNames) chipsEl.appendChild(makeChip(pk, pk, packs[pk]?.count || 0));
+
+  const rows = [];
+  if (selectedPackFilter === "__all__" || selectedPackFilter === "__live__") {
+    for (const d of TOOL_DECLARATIONS) {
+      if (!q || d.name.toLowerCase().includes(q) || (d.description || "").toLowerCase().includes(q)) {
+        rows.push({ name: d.name, pack: "live_schema", desc: d.description || "Direct Gemini Live tool", isPack: false });
+      }
+    }
+  }
+  for (const pk of packNames) {
+    if (selectedPackFilter !== "__all__" && selectedPackFilter !== pk) continue;
+    for (const tn of packs[pk]?.tools || []) {
+      if (!q || tn.toLowerCase().includes(q) || pk.toLowerCase().includes(q)) {
+        rows.push({ name: tn, pack: pk, desc: `Pack: ${pk} (run via run_pack_tool)`, isPack: true });
+      }
+    }
+  }
+
+  listEl.innerHTML = "";
+  const shown = rows.slice(0, 400);
+  for (const item of shown) {
+    const card = document.createElement("div");
+    card.style.cssText = "padding:8px 10px;border-radius:12px;background:rgba(8,12,22,0.72);border:1px solid rgba(137,201,248,0.18);display:flex;flex-direction:column;gap:4px;";
+    const top = document.createElement("div");
+    top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;";
+    const nm = document.createElement("code");
+    nm.style.cssText = "font-size:11px;color:#bfe5ff;word-break:break-all;";
+    nm.textContent = item.name;
+    const tag = document.createElement("span");
+    tag.style.cssText = "font-size:9.5px;padding:2px 6px;border-radius:999px;background:rgba(24,148,245,0.2);color:#89c9f8;white-space:nowrap;";
+    tag.textContent = item.pack;
+    top.append(nm, tag);
+    const ds = document.createElement("div");
+    ds.style.cssText = "font-size:10.5px;color:rgba(220,235,255,0.68);";
+    ds.textContent = item.desc.slice(0, 105);
+    const cp = document.createElement("button");
+    cp.type = "button";
+    cp.textContent = "Copy Name";
+    cp.style.cssText = "align-self:flex-start;margin-top:2px;padding:2px 7px;font-size:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;";
+    cp.onclick = () => { navigator.clipboard?.writeText(item.name).catch(() => {}); cp.textContent = "Copied ✓"; setTimeout(() => (cp.textContent = "Copy Name"), 900); };
+    card.append(top, ds, cp);
+    listEl.appendChild(card);
+  }
+  if (rows.length > shown.length) {
+    const more = document.createElement("div");
+    more.style.cssText = "grid-column:1/-1;text-align:center;font-size:11px;color:#89c9f8;padding:8px;";
+    more.textContent = `Showing first ${shown.length} of ${rows.length} matches — type above to narrow search!`;
+    listEl.appendChild(more);
+  }
+}
+
+async function openToolsModal() {
+  if (!$("toolsModal")) return;
+  $("toolsModal").style.display = "flex";
+  if (!window.__ldPackData) await refreshToolCatalogBadge();
+  renderToolsModal();
+  $("toolsSearchInput")?.focus();
+}
+function closeToolsModal() {
+  if ($("toolsModal")) $("toolsModal").style.display = "none";
+}
+if ($("toolsBadge")) {
+  $("toolsBadge").addEventListener("click", openToolsModal);
+  $("toolsBadge").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openToolsModal(); } });
+}
+if ($("closeToolsModalBtn")) $("closeToolsModalBtn").onclick = closeToolsModal;
+if ($("toolsModal")) $("toolsModal").addEventListener("click", (e) => { if (e.target.id === "toolsModal") closeToolsModal(); });
+if ($("toolsSearchInput")) $("toolsSearchInput").addEventListener("input", renderToolsModal);
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeToolsModal(); });
+
+loadInitialConfig().then(() => refreshToolCatalogBadge()).catch((e) => setStatus(String(e.message || e), "err")).finally(() => previewPump());

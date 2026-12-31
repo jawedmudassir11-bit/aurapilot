@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.4** (works on macOS & Windows — zero API keys needed!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.5** (works on macOS & Windows — 1,350 real tools across 45 packs + Pipeline Engine!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):

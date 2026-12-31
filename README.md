@@ -1,8 +1,8 @@
-# LumenDesk 6.4 — Universal Liquid Glass AI Control Platform (350 Real Tools + Pipeline Engine)
+# LumenDesk 6.5 — Universal Liquid Glass AI Control Platform (1,350 Real Tools + Clickable Explorer)
 
-<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 6.4 — Liquid Glass AI Control &amp; Fair-Play Gaming Engine" width="100%" /></p>
+<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 6.5 — Liquid Glass AI Control &amp; Fair-Play Gaming Engine" width="100%" /></p>
 
-Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS 14+ (Intel & Apple Silicon Universal)**, **Android 8–15**, **iOS 17+**, and **Chrome/Brave/Arc/Edge** — built with Apple-style **Liquid Glass** UI, **350 real modular tools across 25 packs** (100 base + **100 Mac-native** + **50 Excel** + **30 Fair-Play Minecraft/Gaming** + **25 Precision** + **25 PowerPoint** + **20 Word**), **Composable Pipeline Engine** (`/api/packs/workflow` for unlimited chained workflows), Hard Banking/UPI Lock, and verifiable **SHA-256 checksums**.
+Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS 14+ (Intel & Apple Silicon Universal)**, **Android 8–15**, **iOS 17+**, and **Chrome/Brave/Arc/Edge** — built with Apple-style **Liquid Glass** UI, **1,350 real modular tools across 45 packs** (**1,000 system-level OS tools** + 100 Mac-native + 100 base + 50 Excel + 30 Fair-Play Minecraft/Gaming + 25 Precision + 25 PowerPoint + 20 Word), a **Clickable All-Tools Explorer Modal**, **Composable Pipeline Engine** (`/api/packs/workflow`), Hard Banking/UPI Lock, and verifiable **SHA-256 checksums**.
 
 **Website & Direct Downloads:** https://jawedmudassir11-bit.github.io/aurapilot/
 
@@ -11,12 +11,12 @@ Cross-platform AI desktop & mobile control engine for **Windows 10/11**, **macOS
 ## Downloads
 | Platform | File | Notes |
 |---|---|---|
-| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v6.4.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.4.0/LumenDesk-Windows-v6.4.0-Portable.zip) | Unzip & run — **350 Real Tools + Pipeline Engine**, App Window, Built-In Live Stream, 60 FPS preview |
-| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v6.4.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.4.0/LumenDesk-Windows-v6.4.0.exe) | Crash-safe, CI smoke-tested, `openpyxl` + `python-docx` + `python-pptx` bundled |
-| **macOS 14+ (Universal)** | [`LumenDesk-macOS-v6.4.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v6.4.0/LumenDesk-macOS-v6.4.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **100 Mac-Native + 50 Excel + 350 total tools + Bank Safe** |
+| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v6.5.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0-Portable.zip) | Unzip & run — **1,350 Real Tools + Clickable Explorer**, App Window, Built-In Live Stream |
+| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v6.5.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0.exe) | Crash-safe, CI smoke-tested, `openpyxl` + `python-docx` + `python-pptx` bundled |
+| **macOS 14+ (Universal)** | [`LumenDesk-macOS-v6.5.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v6.5.0/LumenDesk-macOS-v6.5.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **1,350 Real Tools (1,000 System + 100 Mac-Native + 50 Excel)** |
 | **Android 8–15 (APK — Install!)** | [`LumenDesk-Stream-v6.3.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.apk) | Signed APK — **74 schemas → 172 reachable actions (100 Tool Packs), 18-Step Bank-Proof Fortress (zero local LLMs)** |
 | **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v6.3.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.aab) | For Google Play Console **only** (cannot be opened directly on a phone — install the `.apk`!) |
-| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v6.4.zip`](./downloads/lumendesk-bridge-v6.4.zip) | Manifest V3 — **34 live schemas + 350 tools + Pipeline Engine (`run_workflow`), real `chrome.tabs`** |
+| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v6.5.zip`](./downloads/lumendesk-bridge-v6.5.zip) | Manifest V3 — **Clickable All-Tools Explorer (`34 · 1,350 tools`), `run_workflow`, real `chrome.tabs`** |
 | **iOS 17+ Companion** | [`ios/`](./ios/README.md) · [`ios-v5.0.0` IPA](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa) | SwiftUI source, single-engine `AVAudioEngine` AEC, `AppIntents`, AltStore feed |
 
 ---

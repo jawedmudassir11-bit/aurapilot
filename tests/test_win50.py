@@ -36,7 +36,7 @@ def test_live_http_health_and_studio():
             # Health + CORS header check
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
                 body = json.loads(r.read().decode("utf-8"))
-                assert body["ok"] is True and body["version"] == "6.4.0"
+                assert body["ok"] is True and body["version"] == "6.5.0"
                 assert r.headers.get("Access-Control-Allow-Origin") == "*"
             # OPTIONS preflight (critical for Chrome Extension & HTTPS AI sites!)
             opt_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", method="OPTIONS", headers={"Origin": "chrome-extension://abc"})
@@ -48,18 +48,25 @@ def test_live_http_health_and_studio():
             auth_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Authorization": f"Bearer \"{win.TOKEN}\" "})
             with urllib.request.urlopen(auth_req, timeout=3) as r:
                 st = json.loads(r.read().decode("utf-8"))
-                assert st["ok"] is True and st["version"] == "6.4.0"
+                assert st["ok"] is True and st["version"] == "6.5.0"
             # Diagnostics self-test
             d_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/diagnostics", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(d_req, timeout=3) as r:
                 diag = json.loads(r.read().decode("utf-8"))
-                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True and diag["packToolCount"] == 350 and diag["packCount"] == 25 and diag["workflowEngine"] is True and diag["localPreviewFps"] == 60
-            # 350 Real Modular Tools across 25 Packs
+                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True and diag["packToolCount"] == 1350 and diag["packCount"] == 45 and diag["workflowEngine"] is True and diag["localPreviewFps"] == 60
+            # 1,350 Real Modular Tools across 45 Packs (+1,000 System-Level Tools!)
             pk_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/packs", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(pk_req, timeout=3) as r:
                 pk = json.loads(r.read().decode("utf-8"))
-                assert pk["ok"] is True and pk["packCount"] == 25 and pk["toolCount"] == 350
+                assert pk["ok"] is True and pk["packCount"] == 45 and pk["toolCount"] == 1350
             for tname, targs in [
+                ("sys_cpu_count_logical", {}),
+                ("sys_storage_free_gb", {}),
+                ("sys_clipboard_text_slugify", {"text": "Hello Lumen Desk 6.5"}),
+                ("sys_office_data_cagr_calc", {"start": 100, "end": 200, "years": 4}),
+                ("sys_game_perf_mc_chunk_from_coord", {"x": 32, "z": -16}),
+                ("sys_security_audit_banking_lock_status", {}),
+                ("sys_env_paths_safe_env_keys", {}),
                 ("craft_recipe_lookup", {"item": "iron pickaxe"}),
                 ("word_stats", {"text": "hello world lumen desk"}),
                 ("create_note", {"title": "ci", "body": "note ok"}),
@@ -181,7 +188,7 @@ def test_live_http_health_and_studio():
             assert tool_packs.execute_pack_tool("word_stats", {"text": "test"}, bank_blocked=True).get("blockedBy") == "BANKING_LOCK"
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
                 html = r.read().decode("utf-8")
-                assert "Lumen" in html and "6.4.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html and "toggleStream" in html and "60 FPS" in html and "loadPacks" in html
+                assert "Lumen" in html and "6.5.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html and "toggleStream" in html and "60 FPS" in html and "loadPacks" in html and "openToolsModal" in html
         finally:
             srv.shutdown()
             srv.server_close()

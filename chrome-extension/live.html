@@ -60,7 +60,7 @@
         </label>
         <span id="fpsBadge" class="stat-chip">0 fps</span>
         <span id="mcBadge" class="stat-chip" style="display:none;color:#89c9f8;">MC PRO</span>
-        <span id="toolsBadge" class="stat-chip">31 tools</span>
+        <span id="toolsBadge" class="stat-chip" role="button" tabindex="0" title="Click to browse and search ALL tools (live schemas + 1,350 modular pack tools!)" style="cursor:pointer;border:1px solid rgba(137,201,248,0.45);color:#bfe5ff;">34 · 1,350 tools ▾</span>
         <span id="frameCounter" class="stat-chip" style="display:none;">0 sent</span>
       </div>
 
@@ -189,6 +189,22 @@
       <div id="reflexStatus" class="hint">Zero API cost — runs locally in &lt;10ms.</div>
     </div>
   </aside>
+
+  <!-- Clickable All-Tools Explorer Modal (shows every live schema + all 1,350 pack tools!) -->
+  <div id="toolsModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(5,9,18,0.72);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:18px;">
+    <div style="width:min(940px,96vw);max-height:86vh;display:flex;flex-direction:column;gap:10px;background:linear-gradient(155deg,rgba(255,255,255,0.12),rgba(13,17,26,0.92));border:1px solid rgba(137,201,248,0.34);border-radius:22px;padding:16px;box-shadow:0 24px 64px rgba(0,0,0,0.55);color:#eef6ff;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div>
+          <strong id="toolsModalTitle" style="font-size:16px;">All LumenDesk Tools</strong>
+          <div id="toolsModalSub" style="font-size:11px;color:#89c9f8;">Loading live schemas &amp; modular packs…</div>
+        </div>
+        <button id="closeToolsModalBtn" class="ghost xs" type="button">Close ✕</button>
+      </div>
+      <input id="toolsSearchInput" type="search" placeholder="Search 1,350+ tools (e.g. xl_, sys_cpu, mc_, finder_, word_, ppt_)…" style="width:100%;padding:8px 12px;border-radius:12px;background:rgba(7,11,20,0.8);border:1px solid rgba(137,201,248,0.28);color:#fff;font-size:12px;" />
+      <div id="toolsPackChips" style="display:flex;gap:6px;flex-wrap:wrap;max-height:92px;overflow:auto;"></div>
+      <div id="toolsModalList" style="flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:7px;padding-right:4px;"></div>
+    </div>
+  </div>
 
   <script src="live.js"></script>
 </body>

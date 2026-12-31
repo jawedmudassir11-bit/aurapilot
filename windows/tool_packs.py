@@ -115,6 +115,12 @@ try:
         CATALOG[_mk] = list(_mv)
 except Exception:
     mac_native_packs = None
+try:
+    import system_catalog_1000  # type: ignore
+    for _sk, _sv in system_catalog_1000.SYS_CATALOG.items():
+        CATALOG[_sk] = list(_sv)
+except Exception:
+    system_catalog_1000 = None
 
 ALL_TOOLS: Dict[str, str] = {t: pack for pack, tools in CATALOG.items() for t in tools}
 
@@ -228,6 +234,8 @@ def execute_pack_tool(
         return omp.execute_office_mc_precision_tool(t, args, store=store, save_store=_save_store, safe_path_fn=_safe_path, capture_png=capture_png)
     if mac_native_packs is not None and t in mac_native_packs.MAC_TOOLS:
         return mac_native_packs.execute_mac_tool(t, args, _safe_path)
+    if system_catalog_1000 is not None and t in system_catalog_1000.SYS_TOOLS:
+        return system_catalog_1000.execute_sys_tool(t, args, _safe_path)
 
     # ---- PACK 1: WORKSPACE ----
     if t == "list_workspaces":

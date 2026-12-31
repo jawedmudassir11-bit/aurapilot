@@ -925,7 +925,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.4.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.5.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -933,7 +933,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.4.0 Studio</title>
+            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.5.0 Studio</title>
 <style>
 :root{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--green:#39d98a;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}
@@ -956,7 +956,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
 .muted{font-size:11px;color:rgba(220,235,255,.68)}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 6.4.0 · Desktop Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 6.5.0 · Desktop Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
   <div class='row'>
     <select id='previewFpsSel' title='Local Viewport Preview Rate (auto-sleeps when minimized)'>
       <option value='16' selected>60 FPS Local</option>
@@ -1001,7 +1001,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
       <div class='log' id='liveLog' style='max-height:110px'>Ready — paste an AI Studio key and click Start Stream.</div>
     </div>
     <div class='glass'>
-      <div class='row'><strong>350 Modular Tool Packs (25 Packs + Pipeline Engine · Bank-Safe)</strong><span class='badge' id='packBadge'>Loading…</span></div>
+      <div class='row'><strong>1,350 Modular Tools (45 Packs + Pipeline · Bank-Safe)</strong><span class='badge' id='packBadge' style='cursor:pointer' onclick='openToolsModal()' title='Click to browse &amp; search all 1,350 tools!'>Loading…</span></div>
       <div class='row' style='margin-top:8px'>
         <select id='packSel' onchange='renderPackTools()' style='flex:1'></select>
         <select id='packToolSel' style='flex:1'></select>
@@ -1042,6 +1042,14 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
 <div class='glass'>
   <div class='row'><strong>Live Timeline &amp; Audit Log</strong><button class='pill ghost' style='padding:4px 10px' onclick='refreshLog()'>Refresh</button></div>
   <div class='log' id='logBox'>Waiting for actions…</div>
+</div>
+<div id='toolsModal' style='display:none;position:fixed;inset:0;z-index:9999;background:rgba(5,9,18,.78);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:16px'>
+  <div class='glass' style='width:min(940px,96vw);max-height:86vh;display:flex;flex-direction:column;gap:10px'>
+    <div class='row'><strong id='toolsModalTitle'>All LumenDesk Tools</strong><button class='pill ghost' onclick="document.getElementById('toolsModal').style.display='none'">Close ✕</button></div>
+    <input id='toolsSearch' placeholder='Search all 1,350 tools (sys_cpu, xl_, mc_, word_, ppt_, finder_)…' oninput='renderModalTools()'/>
+    <div id='toolsModalChips' class='row' style='justify-content:flex-start;max-height:92px;overflow:auto'></div>
+    <div id='toolsModalList' class='grid' style='flex:1;overflow:auto;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))'></div>
+  </div>
 </div>
 </div>
 <script>
@@ -1094,11 +1102,34 @@ async function loadPacks(){
     const d=await api('GET','/api/packs');
     if(!d.ok){document.getElementById('packBadge').textContent='Unavailable';return;}
     packCatalog=d.packs||{};
-    document.getElementById('packBadge').textContent=(d.packCount||0)+' packs · '+(d.toolCount||0)+' tools';
+    document.getElementById('packBadge').textContent=(d.packCount||0)+' packs · '+(d.toolCount||0)+' tools ▾';
     const sel=document.getElementById('packSel');
-    sel.innerHTML=Object.keys(packCatalog).map(k=>'<option value="'+k+'">'+k+' ('+(packCatalog[k].count||0)+')</option>').join('');
+    sel.innerHTML=Object.keys(packCatalog).sort().map(k=>'<option value="'+k+'">'+k+' ('+(packCatalog[k].count||0)+')</option>').join('');
     renderPackTools();
   }catch(_){document.getElementById('packBadge').textContent='Error';}
+}
+let modalPack='__all__';
+function openToolsModal(){document.getElementById('toolsModal').style.display='flex';renderModalTools();document.getElementById('toolsSearch').focus();}
+function renderModalTools(){
+  const q=(document.getElementById('toolsSearch').value||'').trim().toLowerCase();
+  const keys=Object.keys(packCatalog).sort();
+  let total=0;keys.forEach(k=>total+=(packCatalog[k].count||0));
+  document.getElementById('toolsModalTitle').textContent='All LumenDesk Tools ('+LIVE_TOOLS.length+' live schemas + '+total.toLocaleString()+' modular tools · '+keys.length+' packs)';
+  const chips=document.getElementById('toolsModalChips');
+  chips.innerHTML='';
+  ['__all__','__live__'].concat(keys).forEach(k=>{
+    const lbl=k==='__all__'?'All ('+(total+LIVE_TOOLS.length)+')':(k==='__live__'?'Live ('+LIVE_TOOLS.length+')':k+' ('+(packCatalog[k].count||0)+')');
+    const b=document.createElement('button');
+    b.className='pill '+(modalPack===k?'':'ghost');
+    b.style.cssText='padding:3px 9px;font-size:10.5px';
+    b.textContent=lbl;
+    b.onclick=()=>{modalPack=k;renderModalTools();};
+    chips.appendChild(b);
+  });
+  const items=[];
+  if(modalPack==='__all__'||modalPack==='__live__')LIVE_TOOLS.forEach(t=>{if(!q||t.name.toLowerCase().includes(q)||(t.description||'').toLowerCase().includes(q))items.push({name:t.name,pack:'live_schema'});});
+  keys.forEach(k=>{if(modalPack!=='__all__'&&modalPack!==k)return;(packCatalog[k].tools||[]).forEach(t=>{if(!q||t.toLowerCase().includes(q)||k.toLowerCase().includes(q))items.push({name:t,pack:k});});});
+  document.getElementById('toolsModalList').innerHTML=items.slice(0,400).map(it=>'<div class="chip"><b>'+it.name+'</b><br/><span class="muted">'+it.pack+'</span></div>').join('')+(items.length>400?'<div class="muted">Showing 400 of '+items.length+' — type to filter!</div>':'');
 }
 function renderPackTools(){
   const pk=document.getElementById('packSel').value;
@@ -1284,7 +1315,7 @@ pumpPreview();loadPacks();refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "6.4.0", "updateAvailable": rem_code > 640 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "6.5.0", "updateAvailable": rem_code > 650 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1371,7 +1402,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.4.0",
+                "version": "6.5.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1447,7 +1478,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.4.0",
+                "version": "6.5.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1981,7 +2012,7 @@ def _open_studio_window(url: str) -> str:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 6.4.0 (Windows)")
+        _log("LumenDesk 6.5.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1994,10 +2025,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.4.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.5.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 6.4.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 6.5.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -2018,7 +2049,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 6.4.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 6.5.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

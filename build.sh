@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_BUNDLE="$ROOT_DIR/LumenDesk.app"
 MACOS_DIR="$APP_BUNDLE/Contents/MacOS"
 RES_DIR="$APP_BUNDLE/Contents/Resources"
-VERSION="${LUMENDESK_VERSION:-6.4.0}"
+VERSION="${LUMENDESK_VERSION:-6.5.0}"
 UNIVERSAL="${UNIVERSAL:-0}"
 BUILD_DMG="${BUILD_DMG:-0}"
 
@@ -13,7 +13,7 @@ echo "[1/5] Preparing LumenDesk.app bundle (v${VERSION})..."
 rm -rf "$APP_BUNDLE" "$ROOT_DIR/AuraPilot.app"
 mkdir -p "$MACOS_DIR" "$RES_DIR" "$RES_DIR/packs"
 cp "$ROOT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-cp "$ROOT_DIR/windows/tool_packs.py" "$ROOT_DIR/windows/excel_pack.py" "$ROOT_DIR/windows/office_minecraft_packs.py" "$ROOT_DIR/windows/mac_native_packs.py" "$RES_DIR/packs/"
+cp "$ROOT_DIR/windows/tool_packs.py" "$ROOT_DIR/windows/excel_pack.py" "$ROOT_DIR/windows/office_minecraft_packs.py" "$ROOT_DIR/windows/mac_native_packs.py" "$ROOT_DIR/windows/system_catalog_1000.py" "$RES_DIR/packs/"
 if [ -f "$ROOT_DIR/assets/AppIcon.icns" ]; then
   cp "$ROOT_DIR/assets/AppIcon.icns" "$RES_DIR/AppIcon.icns"
 fi

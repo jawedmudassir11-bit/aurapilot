@@ -1,12 +1,12 @@
 {
-  "versionCode": 640,
-  "versionName": "6.4.0",
-  "macVersionCode": 640,
-  "macVersionName": "6.4.0",
-  "winVersionCode": 640,
-  "winVersionName": "6.4.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v6.4.0/LumenDesk-macOS-v6.4.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.4.0/LumenDesk-Windows-v6.4.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.4.0/LumenDesk-Windows-v6.4.0-Portable.zip",
-  "notes": "LumenDesk 6.4.0 (Mac Universal + Windows): 350 REAL modular tools across 25 packs (100 base + 100 Mac-native + 50 Excel Power Suite + 30 Fair-Play Minecraft/Gaming + 25 Precision + 25 PowerPoint + 20 Word) + Composable Pipeline Engine (/api/packs/workflow) for unlimited chained workflows + Hard Bank-Safe Lock!"
+  "versionCode": 650,
+  "versionName": "6.5.0",
+  "macVersionCode": 650,
+  "macVersionName": "6.5.0",
+  "winVersionCode": 650,
+  "winVersionName": "6.5.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v6.5.0/LumenDesk-macOS-v6.5.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0-Portable.zip",
+  "notes": "LumenDesk 6.5.0 (Mac Universal + Windows): 1,350 REAL Tools across 45 Packs (+1,000 System-Level Tools across 20 OS domains!) + Clickable Searchable All-Tools Explorer Modal (fixes '31 tools' badge!) + Composable Pipeline Engine + Hard Bank-Safe Lock!"
 }
