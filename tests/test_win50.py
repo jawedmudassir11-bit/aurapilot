@@ -91,6 +91,8 @@ def test_live_http_health_and_studio():
                 assert inst["ok"] is True and "safe_shelter" in inst["functions"]
                 dp_root = wdir / "datapacks" / "lumendesk_mc_pack"
                 assert (dp_root / "pack.mcmeta").is_file()
+                pm = json.loads((dp_root / "pack.mcmeta").read_text(encoding="utf-8"))
+                assert pm["pack"]["max_format"] == [121, 0] and "supported_formats" not in pm["pack"]
                 assert (dp_root / "data" / "lumendesk" / "function" / "safe_shelter.mcfunction").is_file()
                 assert (dp_root / "data" / "lumendesk" / "functions" / "starter_kit.mcfunction").is_file()
                 assert mc_rcon.install_datapack("../escape", mc_root)["ok"] is False

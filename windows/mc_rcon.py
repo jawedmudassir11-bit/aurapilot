@@ -21,6 +21,17 @@ CONFIG_PATH = pathlib.Path.home() / ".lumendesk" / "mc_rcon.json"
 
 
 def minecraft_dir() -> pathlib.Path:
+    env_dir = os.environ.get("LUMENDESK_MC_DIR", "").strip()
+    if env_dir:
+        return pathlib.Path(env_dir).expanduser()
+    if CONFIG_PATH.exists():
+        try:
+            d = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            custom = str(d.get("minecraftDir") or "").strip() if isinstance(d, dict) else ""
+            if custom:
+                return pathlib.Path(custom).expanduser()
+        except Exception:
+            pass
     if sys.platform == "win32":
         return pathlib.Path(os.environ.get("APPDATA", str(pathlib.Path.home()))) / ".minecraft"
     if sys.platform == "darwin":
@@ -52,11 +63,13 @@ def install_datapack(world_name: str, mc_root: Optional[pathlib.Path] = None) ->
     dest = target / "datapacks" / "lumendesk_mc_pack"
     dest.mkdir(parents=True, exist_ok=True)
 
-    # pack_format 48 works in 1.21+; include both function/ (1.21+) & functions/ (1.20)
+    # Minecraft 1.21.9+ / 26.3 uses min_format/max_format (data_major 121.0 in 26.3) without supported_formats!
+    # Include both function/ (1.21+) & functions/ (legacy) directories.
     pack_meta = {
         "pack": {
-            "pack_format": 48,
-            "supported_formats": {"min_inclusive": 15, "max_inclusive": 71},
+            "pack_format": 121,
+            "min_format": [88, 0],
+            "max_format": [121, 0],
             "description": "LumenDesk AI 7.1 — Fast Instant Minecraft Actions (Singleplayer/Own Server)",
         }
     }

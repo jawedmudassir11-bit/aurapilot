@@ -1,15 +1,15 @@
 PackageIdentifier: LumenDesk.LumenDesk
-PackageVersion: 6.5.0
+PackageVersion: 7.1.0
 PackageLocale: en-US
 Publisher: LumenDesk
 PackageName: LumenDesk
 PackageUrl: https://jawedmudassir11-bit.github.io/aurapilot/
 License: MIT
-ShortDescription: 1,350 real tools (+1,000 system-level OS tools), Clickable All-Tools Explorer, 50 Excel, Word/PPT, Minecraft, App Window & Live Stream
+ShortDescription: Direct Minecraft Datapack/RCON Bridge, Dual-Brain Planner, Set-of-Mark #IDs, FIDE Chess Arena & 1,350 real tools
 Installers:
   - Architecture: x64
     InstallerType: portable
-    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v6.5.0/LumenDesk-Windows-v6.5.0.exe
-    InstallerSha256: 70AB1A39F4702A09856DA3C9F814410F2EFB5C3D6279034061A64BDAD1352830
+    InstallerUrl: https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0.exe
+    InstallerSha256: 1BB4339FD6CDB9C5C618331C63F3CCBAB88938D7974F922B54CF4BCB7763BB15
 ManifestType: singleton
 ManifestVersion: 1.6.0
