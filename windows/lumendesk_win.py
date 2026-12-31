@@ -990,7 +990,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "7.1.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "7.2.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -998,7 +998,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 7.1.0 Studio</title>
+            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 7.2.0 Studio</title>
 <style>
 :root{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--green:#39d98a;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}
@@ -1021,7 +1021,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
 .muted{font-size:11px;color:rgba(220,235,255,.68)}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 7.1.0 · Dual-Brain Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 7.2.0 · Dual-Brain Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
   <div class='row'>
     <select id='previewFpsSel' title='Local Viewport Preview Rate (auto-sleeps when minimized)'>
       <option value='16' selected>60 FPS Local</option>
@@ -1133,21 +1133,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
   <div class='row'><strong>Live Timeline &amp; Audit Log</strong><button class='pill ghost' style='padding:4px 10px' onclick='refreshLog()'>Refresh</button></div>
   <div class='log' id='logBox'>Waiting for actions…</div>
 </div>
-<div id='chessModal' style='display:none;position:fixed;inset:0;z-index:9998;background:rgba(5,9,18,.8);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:14px'>
-  <div class='glass' style='width:min(860px,96vw);max-height:92vh;overflow:auto;display:grid;grid-template-columns:minmax(260px,430px) 1fr;gap:14px'>
-    <div style='display:flex;flex-direction:column;gap:8px'>
-      <div class='row'><span id='chessClkB' class='badge'>♚ 10:00</span><span id='chessStatus' class='muted'>White to move</span><span id='chessClkW' class='badge'>♔ 10:00</span></div>
-      <div style='height:6px;border-radius:999px;background:#1e293b;overflow:hidden'><div id='chessEvalFill' style='height:100%;width:50%;background:linear-gradient(90deg,#fff,#89c9f8)'></div></div>
-      <div id='chessBoard' style='display:grid;grid-template-columns:repeat(8,1fr);border-radius:12px;overflow:hidden;border:2px solid var(--border)'></div>
-    </div>
-    <div style='display:flex;flex-direction:column;gap:8px'>
-      <div class='row'><strong>♟ FIDE Chess Arena (E.I.01)</strong><button class='pill ghost' onclick='LumenChess.close()'>Close ✕</button></div>
-      <div class='row'><select id='chessDiffSel'><option value='1'>Casual D1</option><option value='2'>Club D2</option><option value='3' selected>Strong D3</option><option value='4'>Master D4</option></select><select id='chessSideSel'><option value='b' selected>Play White</option><option value='w'>Play Black</option></select><select id='chessTcSel'><option value='180,2'>Blitz 3+2</option><option value='600,5' selected>Rapid 10+5</option><option value='900,10'>Rapid 15+10</option></select></div>
-      <div class='row'><button class='pill' onclick='LumenChess.newGame(false)'>New Game</button><button class='pill ghost' onclick='LumenChess.newGame(true)'>Chess960</button><button class='pill ghost' onclick='LumenChess.hint()'>Hint</button><button class='pill ghost' onclick='LumenChess.undo()'>Undo</button><button class='pill ghost' onclick='LumenChess.flip()'>Flip</button><button class='pill ghost' onclick='LumenChess.offerDraw()'>Draw (=)</button><button class='pill danger' onclick='LumenChess.resign()'>Resign</button></div>
-      <div id='chessMoves' class='log' style='flex:1;min-height:110px'>No moves yet!</div>
-    </div>
-  </div>
-</div>
+<div id='chessModal' style='display:none'></div>
 <div id='toolsModal' style='display:none;position:fixed;inset:0;z-index:9999;background:rgba(5,9,18,.78);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:16px'>
   <div class='glass' style='width:min(940px,96vw);max-height:86vh;display:flex;flex-direction:column;gap:10px'>
     <div class='row'><strong id='toolsModalTitle'>All LumenDesk Tools</strong><button class='pill ghost' onclick="document.getElementById('toolsModal').style.display='none'">Close ✕</button></div>
@@ -1474,7 +1460,7 @@ pumpPreview();loadPacks();refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "7.1.0", "updateAvailable": rem_code > 710 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "7.2.0", "updateAvailable": rem_code > 720 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1562,7 +1548,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "7.1.0",
+                "version": "7.2.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1678,7 +1664,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "7.1.0",
+                "version": "7.2.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -2291,7 +2277,7 @@ def _open_studio_window(url: str) -> str:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 7.1.0 (Windows)")
+        _log("LumenDesk 7.2.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -2304,10 +2290,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "7.1.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "7.2.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 7.1.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 7.2.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -2328,7 +2314,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 7.1.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 7.2.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

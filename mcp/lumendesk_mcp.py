@@ -239,7 +239,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "lumendesk", "version": "7.1.0"},
+                "serverInfo": {"name": "lumendesk", "version": "7.2.0"},
             })
         elif method == "notifications/initialized":
             continue

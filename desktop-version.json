@@ -1,12 +1,12 @@
 {
-  "versionCode": 710,
-  "versionName": "7.1.0",
-  "macVersionCode": 710,
-  "macVersionName": "7.1.0",
-  "winVersionCode": 710,
-  "winVersionName": "7.1.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.1.0/LumenDesk-macOS-v7.1.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0-Portable.zip",
-  "notes": "LumenDesk 7.1.0 Direct Minecraft Integration + Dual-Brain Precision (Windows + macOS Universal): Drop-in Java Datapack (lumendesk_mc_pack, 1.20 + 1.21+) auto-installed to saves/<World>/datapacks/, pure-stdlib Local Source RCON TCP client (<5ms, 127.0.0.1:25575), distilled Minecraft Guide (v1.8 tips + modern 1.18-1.21 ore Y-levels) & Controls Chart, plus everything from 7.0.0 (OS Set-of-Mark #IDs, smart_click Self-Heal, deep_think_plan, FIDE Chess Arena, 1,350 real tools)!"
+  "versionCode": 720,
+  "versionName": "7.2.0",
+  "macVersionCode": 720,
+  "macVersionName": "7.2.0",
+  "winVersionCode": 720,
+  "winVersionName": "7.2.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.2.0/LumenDesk-macOS-v7.2.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.2.0/LumenDesk-Windows-v7.2.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.2.0/LumenDesk-Windows-v7.2.0-Portable.zip",
+  "notes": "LumenDesk 7.2.0: Chess.com-Style FIDE Arena (4 themes, crisp vector SVG Staunton pieces, drag-and-drop, right-click arrows/highlights, eval bar with M#, inline promotion picker, captured pieces + material diff, WebAudio move sounds, 4 bots 800-2050, opening classifier, move quality badges, 2-column scoresheet + history scrubber, PGN/FEN export, TT + Killer Move AI) + Minecraft 26.3 (data_major 121.0) & custom minecraftDir!"
 }

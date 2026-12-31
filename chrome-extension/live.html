@@ -219,43 +219,8 @@
     </div>
   </div>
 
-  <!-- Built-In FIDE Laws of Chess Arena (Play vs AI + Opening Book + Alpha-Beta + Chess960!) -->
-  <div id="chessModal" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(5,9,18,0.78);backdrop-filter:blur(14px);align-items:center;justify-content:center;padding:14px;">
-    <div style="width:min(880px,96vw);max-height:92vh;overflow:auto;display:grid;grid-template-columns:minmax(280px,460px) 1fr;gap:14px;background:linear-gradient(155deg,rgba(255,255,255,0.12),rgba(13,17,26,0.94));border:1px solid rgba(137,201,248,0.34);border-radius:24px;padding:16px;box-shadow:0 24px 64px rgba(0,0,0,0.6);color:#eef6ff;">
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-          <span id="chessClkB" style="padding:4px 10px;border-radius:999px;background:rgba(0,0,0,0.45);font-family:monospace;">♚ 10:00</span>
-          <span id="chessStatus" style="color:#89c9f8;font-weight:600;text-align:center;flex:1;padding:0 6px;">White to move</span>
-          <span id="chessClkW" style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.14);font-family:monospace;">♔ 10:00</span>
-        </div>
-        <div style="height:6px;border-radius:999px;background:#1e293b;overflow:hidden;"><div id="chessEvalFill" style="height:100%;width:50%;background:linear-gradient(90deg,#fff,#89c9f8);transition:width .25s;"></div></div>
-        <div id="chessBoard" style="display:grid;grid-template-columns:repeat(8,1fr);border-radius:14px;overflow:hidden;border:2px solid rgba(137,201,248,0.36);box-shadow:0 12px 30px rgba(0,0,0,0.45);"></div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:9px;font-size:12px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:15px;">♟ FIDE Chess Arena (E.I.01)</strong>
-          <button id="closeChessBtn" class="ghost xs" type="button">Close ✕</button>
-        </div>
-        <div style="color:rgba(220,235,255,0.72);font-size:11px;">Built-in Alpha-Beta AI + Quiescence + Opening Book + En Passant, Castling, Promotion, 3-fold/50-move/Dead-Position draws &amp; Chess960! <em>(Fair-play local arena only.)</em></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <select id="chessDiffSel"><option value="1">AI: Casual (D1)</option><option value="2">AI: Club (D2)</option><option value="3" selected>AI: Strong (D3)</option><option value="4">AI: Master (D4)</option></select>
-          <select id="chessSideSel"><option value="b" selected>Play as White</option><option value="w">Play as Black</option></select>
-          <select id="chessTcSel"><option value="60,0">Bullet 1+0</option><option value="180,2">Blitz 3+2</option><option value="300,0">Blitz 5+0</option><option value="600,5" selected>Rapid 10+5</option><option value="900,10">Rapid 15+10</option><option value="3600,0">Classical 60m</option></select>
-          <button id="chess960Btn" class="ghost xs" type="button">New Chess960</button>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button id="chessNewBtn" class="primary sm" type="button">New Game</button>
-          <button id="chessHintBtn" class="ghost xs" type="button">Best Hint</button>
-          <button id="chessUndoBtn" class="ghost xs" type="button">Undo</button>
-          <button id="chessFlipBtn" class="ghost xs" type="button">Flip</button>
-          <button id="chessDrawBtn" class="ghost xs" type="button">Offer Draw (=)</button>
-          <button id="chessResignBtn" class="danger" style="padding:4px 9px;font-size:11px;" type="button">Resign</button>
-        </div>
-        <div style="font-size:11px;color:#89c9f8;">Algebraic Scoresheet (FIDE Appendix C)</div>
-        <div id="chessMoves" style="flex:1;min-height:110px;max-height:200px;overflow:auto;padding:8px 10px;border-radius:12px;background:rgba(7,11,20,0.75);border:1px solid rgba(137,201,248,0.2);font-family:monospace;font-size:11px;line-height:1.55;">No moves yet — tap a piece to start!</div>
-      </div>
-    </div>
-  </div>
+  <!-- Built-In Chess.com-Style FIDE Arena (rendered dynamically by chess.js) -->
+  <div id="chessModal" style="display:none;"></div>
 
   <script src="chess.js"></script>
   <script src="live.js"></script>

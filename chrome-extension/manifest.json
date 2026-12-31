@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "7.1.0",
-  "description": "LumenDesk Bridge 7.1 Dual-Brain — Direct Minecraft Datapack/RCON + Guide, FIDE Chess Arena (E.I.01), OS Set-of-Mark #IDs, smart_click + 1,350 tools!",
+  "version": "7.2.0",
+  "description": "LumenDesk Bridge 7.2 — Chess.com-Style FIDE Arena (SVG Staunton, Arrows, Sounds, Eval Bar, Bots), Direct Minecraft Datapack/RCON + 1,350 tools!",
   "permissions": [
     "storage",
     "activeTab",
