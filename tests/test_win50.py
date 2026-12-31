@@ -36,7 +36,7 @@ def test_live_http_health_and_studio():
             # Health + CORS header check
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
                 body = json.loads(r.read().decode("utf-8"))
-                assert body["ok"] is True and body["version"] == "7.0.0"
+                assert body["ok"] is True and body["version"] == "7.1.0"
                 assert r.headers.get("Access-Control-Allow-Origin") == "*"
             # OPTIONS preflight (critical for Chrome Extension & HTTPS AI sites!)
             opt_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", method="OPTIONS", headers={"Origin": "chrome-extension://abc"})
@@ -48,7 +48,7 @@ def test_live_http_health_and_studio():
             auth_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Authorization": f"Bearer \"{win.TOKEN}\" "})
             with urllib.request.urlopen(auth_req, timeout=3) as r:
                 st = json.loads(r.read().decode("utf-8"))
-                assert st["ok"] is True and st["version"] == "7.0.0"
+                assert st["ok"] is True and st["version"] == "7.1.0"
             # Set-of-Mark (#ID) endpoint check
             sm_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/som", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(sm_req, timeout=3) as r:
@@ -58,7 +58,43 @@ def test_live_http_health_and_studio():
             d_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/diagnostics", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(d_req, timeout=3) as r:
                 diag = json.loads(r.read().decode("utf-8"))
-                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True and diag["packToolCount"] == 1350 and diag["packCount"] == 45 and diag["workflowEngine"] is True and diag["localPreviewFps"] == 60
+                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True and diag["packToolCount"] == 1350 and diag["packCount"] == 45 and diag["workflowEngine"] is True and diag["mcBridge"] is True and diag["localPreviewFps"] == 60
+            # Direct Minecraft bridge: status/worlds + datapack install + path-traversal rejection
+            mc_st_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/mc/status", headers={"Authorization": f"Bearer {win.TOKEN}"})
+            with urllib.request.urlopen(mc_st_req, timeout=3) as r:
+                mc_st = json.loads(r.read().decode("utf-8"))
+                assert mc_st["ok"] is True and "password" not in mc_st and "hasPassword" in mc_st
+            mc_w_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/mc/worlds", headers={"Authorization": f"Bearer {win.TOKEN}"})
+            with urllib.request.urlopen(mc_w_req, timeout=3) as r:
+                assert json.loads(r.read().decode("utf-8"))["ok"] is True
+            mc_bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/mc/install_datapack",
+                data=json.dumps({"world": "../etc"}).encode("utf-8"),
+                headers={"Authorization": f"Bearer {win.TOKEN}", "Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(mc_bad_req, timeout=3)
+                assert False, "Path traversal world name must be rejected"
+            except urllib.error.HTTPError as e:
+                assert e.code == 400
+            # Test mc_rcon.install_datapack directly in isolated fake .minecraft/saves
+            import mc_rcon
+            with tempfile.TemporaryDirectory() as mctd:
+                mc_root = pathlib.Path(mctd)
+                wdir = mc_root / "saves" / "TestWorld"
+                wdir.mkdir(parents=True)
+                (wdir / "level.dat").write_bytes(b"fake")
+                wlist = mc_rcon.list_worlds(mc_root)
+                assert len(wlist) == 1 and wlist[0]["name"] == "TestWorld" and wlist[0]["hasLumenDeskPack"] is False
+                inst = mc_rcon.install_datapack("TestWorld", mc_root)
+                assert inst["ok"] is True and "safe_shelter" in inst["functions"]
+                dp_root = wdir / "datapacks" / "lumendesk_mc_pack"
+                assert (dp_root / "pack.mcmeta").is_file()
+                assert (dp_root / "data" / "lumendesk" / "function" / "safe_shelter.mcfunction").is_file()
+                assert (dp_root / "data" / "lumendesk" / "functions" / "starter_kit.mcfunction").is_file()
+                assert mc_rcon.install_datapack("../escape", mc_root)["ok"] is False
+                assert mc_rcon.list_worlds(mc_root)[0]["hasLumenDeskPack"] is True
             # 1,350 Real Modular Tools across 45 Packs (+1,000 System-Level Tools!)
             pk_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/packs", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(pk_req, timeout=3) as r:
@@ -193,7 +229,7 @@ def test_live_http_health_and_studio():
             assert tool_packs.execute_pack_tool("word_stats", {"text": "test"}, bank_blocked=True).get("blockedBy") == "BANKING_LOCK"
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
                 html = r.read().decode("utf-8")
-                assert "Lumen" in html and "7.0.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html and "toggleStream" in html and "60 FPS" in html and "loadPacks" in html and "openToolsModal" in html and "plannerModel" in html and "domainMode" in html
+                assert "Lumen" in html and "7.1.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html and "toggleStream" in html and "60 FPS" in html and "loadPacks" in html and "openToolsModal" in html and "plannerModel" in html and "domainMode" in html and "mcInstallPack" in html and "mcSendRcon" in html
         finally:
             srv.shutdown()
             srv.server_close()

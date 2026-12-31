@@ -239,12 +239,12 @@ struct DesktopUpdateInfo: Codable {
 
 final class DesktopUpdater: ObservableObject {
     static let shared = DesktopUpdater()
-    static let localVersionCode = 700
-    static let localVersionName = "7.0.0"
+    static let localVersionCode = 710
+    static let localVersionName = "7.1.0"
     static let feedURL = URL(string: "https://jawedmudassir11-bit.github.io/aurapilot/desktop-version.json")!
 
     @Published var available: DesktopUpdateInfo?
-    @Published var statusText: String = "Up to date (v7.0.0)"
+    @Published var statusText: String = "Up to date (v7.1.0)"
     @Published var busy: Bool = false
 
     private init() {}

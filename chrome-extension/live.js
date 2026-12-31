@@ -2,7 +2,7 @@
 // Streams continuous ScreenCaptureKit JPEG frames + live 16kHz PCM mic audio + 24kHz PCM voice
 // playback + direct real-time LumenDesk macOS/Windows function calling (zero chat screenshot spam!).
 
-const SYSTEM_INSTRUCTION = `You are LumenDesk Live 7.0 Dual-Brain — a real-time voice and screen-control assistant with DIRECT desktop control, OS Set-of-Mark #IDs, Closed-Loop Verify Clicks, a paired Frontier Reasoning Brain (\`deep_think_plan\`), and 1,350 real modular tools across 45 packs.
+const SYSTEM_INSTRUCTION = `You are LumenDesk Live 7.1 Dual-Brain — a real-time voice and screen-control assistant with DIRECT desktop control, Direct Minecraft Datapack/RCON Bridge, OS Set-of-Mark #IDs, Closed-Loop Verify Clicks, a paired Frontier Reasoning Brain (\`deep_think_plan\`), and 1,350 real modular tools across 45 packs.
 - CRITICAL: NEVER say "I can't move your mouse", "I can't see your screen", or "I can't control Excel/Minecraft" — ALWAYS call the matching tool immediately!
 - **MANDATORY 5-LAYER PIXEL-PERFECT TARGETING (follow in exact order!):**
   1. **OS Set-of-Mark (\`#1..#48\`):** Call \`get_som_marks\` first on apps/menus/dialogs, then \`click_mark(id)\` for **0-pixel-error exact OS button centers**!
@@ -23,22 +23,25 @@ WORD & POWERPOINT PRO MODE ENABLED:
 - Use \`ppt_*\` (25 tools) for \`.pptx\` slide decks, speaker notes, WCAG contrast audits (\`ppt_check_slide_contrast\`), word density audits (\`ppt_check_word_density\`), and timed rehearsal scripts. Always call \`deep_think_plan\` first to outline persuasive multi-slide decks!`;
 
 const MINECRAFT_PRO_INSTRUCTION = `
-MINECRAFT PRO MODE ENABLED:
-- **Direct Slash Commands (NO Escape first!):** When in-game and commands are allowed, press \`/\` directly via \`press_key("/")\`, wait briefly via the tool turn, then \`type_text\` the exact command (WITHOUT a second leading \`/\`) and \`press_key("return")\`. Never hit \`escape\` before typing a command!
-- **Exact Verified Slash Syntax:**
-  - \`fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [hollow|outline|replace]\` (e.g. \`fill ~-4 ~ ~-4 ~4 ~4 ~4 spruce_planks hollow\`)
-  - \`setblock <x> <y> <z> <block>\` (e.g. \`setblock ~ ~ ~2 oak_door\`)
-  - \`tp @s <x> <y> <z>\` · \`time set day\` · \`weather clear\` · \`gamemode survival|creative\`
-  - \`give @s <item> <count>\` (e.g. \`give @s iron_pickaxe 1\`, \`give @s cooked_beef 32\`, \`give @s torch 64\`)
-  - \`effect give @s night_vision 600 0 true\`
-- **Survival Priorities & Tactics:**
-  - Day 1: punch oak/spruce logs → planks → crafting table → wooden pickaxe → mine 3+ cobble → stone tools + furnace → coal/charcoal for torches → build enclosed shelter with door + bed before night.
-  - Combat & defense: keep shield in offhand (\`f\` key) against skeletons/creepers; crit-hit by jumping (\`space\`) and striking while falling; carry a water bucket for MLG fall saves, lava obsidian, and extinguishing fire.
-  - Mining Y-levels (modern 1.18+): Iron \`Y=16\`, Coal \`Y=95\`, Diamonds \`Y=-59\` (avoid digging straight down!).
-  - Bridging/heights: ALWAYS hold \`shift\` to crouch/sneak on block edges so you never fall.
-- **Controls:**
-  - Hotbar slots \`1\`–\`9\`, Inventory \`e\`, Drop \`q\`, Swap offhand \`f\`, Jump \`space\`, Sneak \`shift\`, Sprint \`ctrl\`.
-  - Use \`game_key_hold\` (\`w\`,\`a\`,\`s\`,\`d\`,\`space\`,\`shift\`) for movement, \`game_mouse_rel\` for smooth 3D camera turning, \`game_rapid_click\` for combat/placing/mining bursts, and ALWAYS call \`game_release_all\` before opening menus or pause!`;
+MINECRAFT PRO MODE ENABLED (Ultimate Player's Guide + Controls Chart + Direct File/RCON Integration · Fair-Play):
+- **FASTEST PATH — Direct In-Minecraft Integration (NO slow clicking/chat typing!):**
+  - Call \`mc_list_worlds()\` to find installed Java worlds and check whether \`lumendesk_mc_pack\` is installed.
+  - Call \`mc_install_datapack(world)\` to drop real \`1.20\` + \`1.21+\` functions straight into \`saves/<world>/datapacks/\` — then ask the player to run \`/reload\` once for instant \`/function lumendesk:starter_kit\`, \`safe_shelter\`, \`mine_base\`, \`day_clear\`, \`night_vision\`, \`nether_prep\`, \`boss_prep\`, and \`heal_feed\`!
+  - On a local singleplayer/private server with \`enable-rcon=true\`, call \`mc_rcon_cmd(command)\` for **<5ms direct TCP execution** (zero chat spam, zero mis-clicks!).
+- **Manual Slash Command Fallback (only when RCON isn't set up, NO Escape first!):** Press \`/\` directly via \`press_key("/")\`, wait briefly, then \`type_text\` the command (without a second leading \`/\`) and \`press_key("return")\`.
+  - \`fill ~-4 ~ ~-4 ~4 ~4 ~4 spruce_planks hollow\` · \`setblock ~ ~ ~2 oak_door\` · \`tp @s <x> <y> <z>\` · \`time set day\` · \`weather clear\` · \`give @s <item> <count>\` · \`effect give @s night_vision 600 0 true\`.
+- **Guide Knowledge (*Ultimate Player's Guide 3rd Ed. [note: covers v1.8]* paired with modern \`1.18–1.21\` worldgen):**
+  - **HUD & Info:** \`F1\` Hide UI, \`F3\` GPS coords/biome/facing/light level, \`F3+H\` item durability tooltips, \`F5\` toggle camera angle.
+  - **Armor & Hunger:** 10 full armor icons = **80%** damage reduction. Hunger **18+** (9 shanks) regenerates ½ heart / 4s; **<6** (3 shanks) disables sprint! Milk cures food poisoning. Cake gives **0 saturation** (emergency only); Cooked Beef/Porkchop are top everyday food.
+  - **Tool Durability:** **Gold 33 · Wood 60 · Stone 132 · Iron 251 · Diamond 1,562**. Combine two worn identical tools in crafting grid/anvil to repair!
+  - **Storage:** Chest **27** slots, Double Chest **54**, Ender Chest **27** personal slots (\`8\` Obsidian + \`1\` Eye of Ender).
+  - **Mobs & Survival:** Creeper has a **1.5s** fuse (back **3+ blocks** to reset); Spiders climb flat 2-high walls (add a **1-block overhang lip**!); mobs detect players within **16 blocks**; Pillar Jump = look straight down, hold \`Space\` + spam RMB; ALWAYS hold \`Shift\` on edges so you never fall.
+  - **First-Night Priority:** Logs → planks → crafting table → wood pickaxe → 3+ cobble → stone tools + furnace → coal/charcoal torches → enclosed spider-proof shelter + bed. Keep **shield in offhand (\`F\`)**, crit-hit while falling after jumping, carry **water bucket** for MLG fall saves & lava.
+  - **Modern \`1.18–1.21\` Ore Y-Levels** *(replaces old v1.8 \`Y=11\` diamond!)*: **Coal \`Y=95\` · Copper \`Y=48\` · Iron \`Y=16\` · Gold \`Y=-16\` · Redstone/Diamond \`Y=-59\` · Ancient Debris (Nether) \`Y=15\`**. Never dig straight down!
+- **Official Keyboard, Mouse & Trackpad Controls Chart:**
+  - \`ESC\` Pause · \`F1\` Hide UI · \`F5\` Camera · \`1–9\` Hotbar · \`Q\` Drop · \`E\` Inventory · \`T\` Chat · \`/\` Commands · \`W/A/S/D\` Move · \`Space\` Jump / Double-tap Fly / Hold Fly Up · \`Shift\` Crouch / Fly Down.
+  - **Mouse:** LMB Mine/Attack · RMB Use/Place · Scroll Hotbar · Move Mouse Look. **Trackpad:** Mac/Chromebook **two-finger click = RMB** · Windows **bottom-right click = RMB**.
+  - Use \`game_key_hold\` / \`game_mouse_rel\` / \`game_rapid_click\`, and ALWAYS call \`game_release_all\` before opening menus!`;
 
 function getActiveSystemInstruction() {
   const mode = $("domainModeSel")?.value || "precision";
@@ -390,6 +393,21 @@ const TOOL_DECLARATIONS = [
     name: "chess_best_move",
     description: "Ask the built-in Master Alpha-Beta + Opening Book Chess Engine for the strongest FIDE-legal move & eval cp.",
     parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "mc_list_worlds",
+    description: "List installed Minecraft Java worlds and whether the LumenDesk instant datapack (lumendesk_mc_pack) is installed.",
+    parameters: { type: "OBJECT", properties: {} }
+  },
+  {
+    name: "mc_install_datapack",
+    description: "Install the drop-in lumendesk_mc_pack (1.20 + 1.21+) directly into saves/<world>/datapacks/ for instant /function lumendesk:* commands (zero slow clicking!).",
+    parameters: { type: "OBJECT", properties: { world: { type: "STRING" } }, required: ["world"] }
+  },
+  {
+    name: "mc_rcon_cmd",
+    description: "Send an instant <5ms TCP command to local Minecraft RCON (127.0.0.1:25575, singleplayer/own server only, password in ~/.lumendesk/mc_rcon.json).",
+    parameters: { type: "OBJECT", properties: { command: { type: "STRING" } }, required: ["command"] }
   }
 ];
 
@@ -1068,6 +1086,15 @@ async function executeAuraTool(name, args = {}) {
       res = p ? { ok: true, san: window.LumenChess.game.formatSAN(p.move, window.LumenChess.game.legalMoves()), uci: window.LumenChess.game.moveToUci(p.move), evalCp: p.evalCp, book: !!p.book } : { ok: false, error: "Game over" };
       break;
     }
+    case "mc_list_worlds":
+      res = await apFetch("GET", "/api/mc/worlds");
+      break;
+    case "mc_install_datapack":
+      res = await apFetch("POST", "/api/mc/install_datapack", { world: String(args.world || "") });
+      break;
+    case "mc_rcon_cmd":
+      res = await apFetch("POST", "/api/mc/command", { command: String(args.command || "") });
+      break;
     case "deep_think_plan": {
       const allKeys = ($("apiKeyInput").value || "").split(/[\s,;]+/).map((k) => k.trim()).filter((k) => k.length >= 16);
       const pm = $("plannerModelSel")?.value || "gemini-4-carbon";

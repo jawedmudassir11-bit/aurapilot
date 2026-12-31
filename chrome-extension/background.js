@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 7.0 Dual-Brain** (OS Set-of-Mark #IDs + Closed-Loop smart_click + 1,350 real tools across 45 packs!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 7.1 Dual-Brain** (Direct Minecraft Datapack/RCON + OS Set-of-Mark #IDs + Closed-Loop smart_click + 1,350 real tools across 45 packs!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
@@ -71,7 +71,8 @@ Available tools:
 - {"tool":"game_mouse_rel","dx":200,"dy":0,"steps":8,"durationMs":120}
 - {"tool":"game_rapid_click","count":5,"intervalMs":55}
 - {"tool":"game_release_all"}
-- {"tool":"list_tool_packs"} // 25 modular packs = 350 real tools (100 base, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word)!
+- {"tool":"list_tool_packs"} // 45 modular packs = 1,350 real tools (1,000 System-Level, 100 base, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word)!
+- {"tool":"mc_list_worlds"} / {"tool":"mc_install_datapack","world":"MyWorld"} / {"tool":"mc_rcon_cmd","command":"time set day"} // instant in-Minecraft integration (<5ms RCON + drop-in 1.20/1.21+ datapack!)
 - {"tool":"run_pack_tool","toolName":"xl_build_xlookup","args":{"lookupValue":"A2","lookupArray":"Sheet2!A:A","returnArray":"Sheet2!B:B"}}
 - {"tool":"run_workflow","steps":[{"tool":"mc_nether_portal_coord_calc","args":{"x":800,"y":64,"z":-400}},{"tool":"mc_craft_recipe_grid","args":{"item":"diamond pickaxe"}}]} // unlimited chained pipelines!
 - {"tool":"bank_safe"} // zero-trace emergency pause
@@ -276,6 +277,9 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "click_mark": result = await callAuraPilot("POST", "/api/click_mark", args); break;
     case "smart_click": result = await callAuraPilot("POST", "/api/smart_click", args); break;
     case "list_tool_packs": result = await callAuraPilot("GET", "/api/packs"); break;
+    case "mc_list_worlds": result = await callAuraPilot("GET", "/api/mc/worlds"); break;
+    case "mc_install_datapack": result = await callAuraPilot("POST", "/api/mc/install_datapack", { world: String(args.world || "") }); break;
+    case "mc_rcon_cmd": result = await callAuraPilot("POST", "/api/mc/command", { command: String(args.command || "") }); break;
     case "run_workflow": result = await callAuraPilot("POST", "/api/packs/workflow", args); break;
     case "run_pack_tool": {
       const targetTool = String(args.toolName || args.name || args.packTool || "").toLowerCase();

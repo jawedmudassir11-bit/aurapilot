@@ -1,12 +1,12 @@
 {
-  "versionCode": 700,
-  "versionName": "7.0.0",
-  "macVersionCode": 700,
-  "macVersionName": "7.0.0",
-  "winVersionCode": 700,
-  "winVersionName": "7.0.0",
-  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.0.0/LumenDesk-macOS-v7.0.0-Universal.dmg",
-  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.0.0/LumenDesk-Windows-v7.0.0.exe",
-  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.0.0/LumenDesk-Windows-v7.0.0-Portable.zip",
-  "notes": "LumenDesk 7.0.0 Dual-Brain Precision & Intelligence Engine (Windows + macOS Universal): Native OS Set-of-Mark #1..#48 overlays (AXUIElement on macOS, EnumChildWindows on Windows), 0-px click_mark, Closed-Loop smart_click (before/after changedPct + auto 3x 560x560 zoom crop on miss!), Dual-Brain deep_think_plan (gemini-4-carbon / 2.5-pro / 2.5-flash), Excel/Minecraft/Office Pro Playbooks + 1,350 real tools!"
+  "versionCode": 710,
+  "versionName": "7.1.0",
+  "macVersionCode": 710,
+  "macVersionName": "7.1.0",
+  "winVersionCode": 710,
+  "winVersionName": "7.1.0",
+  "macDmgUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.1.0/LumenDesk-macOS-v7.1.0-Universal.dmg",
+  "winExeUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0.exe",
+  "winPortableUrl": "https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0-Portable.zip",
+  "notes": "LumenDesk 7.1.0 Direct Minecraft Integration + Dual-Brain Precision (Windows + macOS Universal): Drop-in Java Datapack (lumendesk_mc_pack, 1.20 + 1.21+) auto-installed to saves/<World>/datapacks/, pure-stdlib Local Source RCON TCP client (<5ms, 127.0.0.1:25575), distilled Minecraft Guide (v1.8 tips + modern 1.18-1.21 ore Y-levels) & Controls Chart, plus everything from 7.0.0 (OS Set-of-Mark #IDs, smart_click Self-Heal, deep_think_plan, FIDE Chess Arena, 1,350 real tools)!"
 }

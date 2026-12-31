@@ -1,8 +1,8 @@
-# LumenDesk 7.0 — Dual-Brain Precision & Intelligence Platform (1,350 Real Tools + Set-of-Mark)
+# LumenDesk 7.1 — Direct Minecraft Bridge + Dual-Brain Precision (1,350 Real Tools + FIDE Chess Arena)
 
-<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 7.0 — Dual-Brain AI Control &amp; Fair-Play Gaming Engine" width="100%" /></p>
+<p align="center"><img src="assets/social-preview.png" alt="LumenDesk 7.1 — Direct Minecraft &amp; Dual-Brain AI Control Engine" width="100%" /></p>
 
-Cross-platform AI desktop & mobile control engine featuring **Dual-Brain Reasoning (`deep_think_plan`: Live voice + `gemini-4-carbon` / `2.5-pro` / `2.5-flash` Planner)**, **OS Set-of-Mark `#1..#48` overlays** (`AXUIElement` on macOS, `EnumChildWindows` on Windows), **Closed-Loop `smart_click` Self-Heal** (before/after `changedPct` + auto 3× `560×560` zoom crop on miss), **Domain Mastery Brains (`Excel Pro`, `Minecraft Pro`, `Word/PPT Pro`)**, **1,350 real tools across 45 packs**, Clickable All-Tools Explorer, and Hard Banking/UPI Lock!
+Cross-platform AI desktop & mobile control engine featuring **Direct Minecraft Integration (`lumendesk_mc_pack` Java Datapack for `1.20`/`1.21+` + `<5ms` Local Source RCON TCP client + distilled survival guide & controls chart)**, **Dual-Brain Reasoning (`deep_think_plan`: Live voice + `gemini-4-carbon` / `2.5-pro` / `2.5-flash` Planner)**, **OS Set-of-Mark `#1..#48` overlays**, **Closed-Loop `smart_click` Self-Heal**, **FIDE Chess Arena (`E.I.01` + Master Alpha-Beta + Chess960)**, **1,350 real tools across 45 packs**, Clickable All-Tools Explorer, and Hard Banking/UPI Lock!
 
 **Website & Direct Downloads:** https://jawedmudassir11-bit.github.io/aurapilot/
 
@@ -11,12 +11,13 @@ Cross-platform AI desktop & mobile control engine featuring **Dual-Brain Reasoni
 ## Downloads
 | Platform | File | Notes |
 |---|---|---|
-| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v7.0.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.0.0/LumenDesk-Windows-v7.0.0-Portable.zip) | Unzip & run — **Dual-Brain Planner + Set-of-Mark + `smart_click` + 1,350 Tools** |
-| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v7.0.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.0.0/LumenDesk-Windows-v7.0.0.exe) | Crash-safe, CI smoke-tested, `openpyxl` + `python-docx` + `python-pptx` bundled |
-| **macOS 14+ (Universal)** | [`LumenDesk-macOS-v7.0.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.0.0/LumenDesk-macOS-v7.0.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **Native `AXUIElement` Set-of-Mark + `smart_click` + 1,350 Tools** |
+| **Windows 10/11 (Recommended)** | [`LumenDesk-Windows-v7.1.0-Portable.zip`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0-Portable.zip) | Unzip & run — **Direct Minecraft Datapack/RCON + Dual-Brain + FIDE Chess + 1,350 Tools** |
+| **Windows 10/11 (Single EXE)** | [`LumenDesk-Windows-v7.1.0.exe`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/desktop-v7.1.0/LumenDesk-Windows-v7.1.0.exe) | Crash-safe, CI smoke-tested, `openpyxl` + `python-docx` + `python-pptx` bundled |
+| **macOS 14+ (Universal)** | [`LumenDesk-macOS-v7.1.0-Universal.dmg`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/macos-v7.1.0/LumenDesk-macOS-v7.1.0-Universal.dmg) | Apple Silicon (M1–M4) + Intel, **Direct Minecraft Datapack/RCON + `AXUIElement` SoM + 1,350 Tools** |
 | **Android 8–15 (APK — Install!)** | [`LumenDesk-Stream-v6.3.0.apk`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.apk) | Signed APK — **74 schemas → 172 reachable actions, Dual-Brain `deep_think_plan`, Bank-Proof Fortress** |
 | **Android Play Bundle (AAB)** | [`LumenDesk-Stream-v6.3.0.aab`](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/android-v6.3.0/LumenDesk-Stream-v6.3.0.aab) | For Google Play Console **only** (cannot be opened directly on a phone — install the `.apk`!) |
-| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v7.0.zip`](./downloads/lumendesk-bridge-v7.0.zip) | Manifest V3 — **41 schemas + FIDE Chess Arena (E.I.01) + Dual-Brain + SoM + `smart_click` + Explorer** |
+| **Chrome / Brave / Arc / Edge** | [`downloads/lumendesk-bridge-v7.1.zip`](./downloads/lumendesk-bridge-v7.1.zip) | Manifest V3 — **44 schemas + Direct MC Datapack/RCON + FIDE Chess Arena + Dual-Brain + Explorer** |
+| **Minecraft Direct Setup** | [`minecraft-bridge/README.md`](./minecraft-bridge/README.md) | 3 instant integrations (Drop-In Datapack, Local RCON `<5ms`, Baritone/Mineflayer notes) |
 | **iOS 17+ Companion** | [`ios/`](./ios/README.md) · [`ios-v5.0.0` IPA](https://github.com/jawedmudassir11-bit/aurapilot/releases/download/ios-v5.0.0/LumenDesk-Stream-iOS-v5.0.0-unsigned.ipa) | SwiftUI source, single-engine `AVAudioEngine` AEC, `AppIntents`, AltStore feed |
 
 ---

@@ -229,6 +229,12 @@ final class HTTPServer {
             case "/api/packs":
                 runPackBridge(conn: conn, mode: "catalog", payload: nil)
                 return
+            case "/api/mc/status":
+                runMinecraftBridge(conn: conn, mode: "status", payload: nil)
+                return
+            case "/api/mc/worlds":
+                runMinecraftBridge(conn: conn, mode: "worlds", payload: nil)
+                return
             case "/api/update_check":
                 DesktopUpdater.shared.check(silent: false) { [weak self] avail, errMsg in
                     if let errMsg = errMsg {
@@ -751,6 +757,18 @@ final class HTTPServer {
                 let bankBlocked = DesktopPrivacyShield.isFrontmostSensitive().blocked || AppState.shared.isPaused
                 runPackBridge(conn: conn, mode: "workflow", payload: ["steps": steps, "dryRun": dryRun, "bankBlocked": bankBlocked])
 
+            case "/api/mc/install_datapack":
+                let bankBlocked = DesktopPrivacyShield.isFrontmostSensitive().blocked || AppState.shared.isPaused
+                let world = (json["world"] as? String) ?? (json["worldName"] as? String) ?? ""
+                runMinecraftBridge(conn: conn, mode: "install_datapack", payload: ["world": world, "bankBlocked": bankBlocked])
+
+            case "/api/mc/command":
+                let bankBlocked = DesktopPrivacyShield.isFrontmostSensitive().blocked || AppState.shared.isPaused
+                var mcPayload: [String: Any] = ["command": (json["command"] as? String) ?? "", "bankBlocked": bankBlocked]
+                if let h = json["host"] as? String { mcPayload["host"] = h }
+                if let p = json["port"] as? Int { mcPayload["port"] = p }
+                runMinecraftBridge(conn: conn, mode: "command", payload: mcPayload)
+
             case "/api/resume":
                 AppState.shared.setPaused(false)
                 sendJSON(conn: conn, obj: ["ok": true, "paused": false])
@@ -852,9 +870,17 @@ final class HTTPServer {
     }
 
     private func runPackBridge(conn: NWConnection, mode: String, payload: [String: Any]?) {
-        guard let scriptURL = Bundle.main.resourceURL?.appendingPathComponent("packs/tool_packs.py"),
+        runBundledPythonBridge(conn: conn, scriptName: "packs/tool_packs.py", mode: mode, payload: payload)
+    }
+
+    private func runMinecraftBridge(conn: NWConnection, mode: String, payload: [String: Any]?) {
+        runBundledPythonBridge(conn: conn, scriptName: "packs/mc_rcon.py", mode: mode, payload: payload)
+    }
+
+    private func runBundledPythonBridge(conn: NWConnection, scriptName: String, mode: String, payload: [String: Any]?) {
+        guard let scriptURL = Bundle.main.resourceURL?.appendingPathComponent(scriptName),
               FileManager.default.fileExists(atPath: scriptURL.path) else {
-            sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": "Bundled tool_packs.py missing inside app Resources/packs/"])
+            sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": "Bundled \(scriptName) missing inside app Resources/"])
             return
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -880,7 +906,7 @@ final class HTTPServer {
                     let ok = (obj["ok"] as? Bool) ?? false
                     self?.sendJSON(conn: conn, status: blocked ? "403 Forbidden" : (ok ? "200 OK" : "400 Bad Request"), obj: obj)
                 } else {
-                    let errStr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Pack bridge error"
+                    let errStr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Bridge error"
                     self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": errStr.trimmingCharacters(in: .whitespacesAndNewlines)])
                 }
             } catch {

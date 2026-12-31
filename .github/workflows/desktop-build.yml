@@ -1,4 +1,4 @@
-name: Build Desktop Installers (Windows 7.0.0 + macOS 7.0.0 Universal)
+name: Build Desktop Installers (Windows 7.1.0 + macOS 7.1.0 Universal)
 
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
       - name: Install build dependencies (with Excel/Word/PowerPoint engines!)
         run: python -m pip install --upgrade pip pyinstaller pillow mss openpyxl python-docx python-pptx
 
-      - name: Run Windows 7.0 automated unit tests (SoM + smart_click + 1,350 tools + OOXML!)
+      - name: Run Windows 7.1 automated unit tests (MC Datapack/RCON + SoM + smart_click + 1,350 tools + OOXML!)
         run: python tests/test_win50.py
 
       - name: Build crash-safe EXE + instant-launch Portable ZIP + smoke test
@@ -51,6 +51,7 @@ jobs:
             "--hidden-import", "office_minecraft_packs",
             "--hidden-import", "mac_native_packs",
             "--hidden-import", "system_catalog_1000",
+            "--hidden-import", "mc_rcon",
             "--hidden-import", "openpyxl",
             "--hidden-import", "docx",
             "--hidden-import", "pptx",
@@ -69,9 +70,9 @@ jobs:
             "--hidden-import", "webbrowser",
             "windows/lumendesk_win.py"
           )
-          pyinstaller --onefile --name LumenDesk-Windows-v7.0.0 --distpath dist @commonArgs
-          pyinstaller --onedir --name LumenDesk-Windows-v7.0.0-Portable --distpath dist_dir @commonArgs
-          Compress-Archive -Path dist_dir\LumenDesk-Windows-v7.0.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v7.0.0-Portable.zip -Force
+          pyinstaller --onefile --name LumenDesk-Windows-v7.1.0 --distpath dist @commonArgs
+          pyinstaller --onedir --name LumenDesk-Windows-v7.1.0-Portable --distpath dist_dir @commonArgs
+          Compress-Archive -Path dist_dir\LumenDesk-Windows-v7.1.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v7.1.0-Portable.zip -Force
 
           function Test-Exe($exePath, $label) {
             Write-Host "=== Smoke testing $label ($exePath) ==="
@@ -86,7 +87,7 @@ jobs:
               }
               try {
                 $res = Invoke-RestMethod -Uri "http://127.0.0.1:47921/health" -TimeoutSec 2
-                if ($res.ok -eq $true -and $res.version -eq "7.0.0") {
+                if ($res.ok -eq $true -and $res.version -eq "7.1.0") {
                   Write-Host "$label PASSED:" ($res | ConvertTo-Json -Compress)
                   $ok = $true
                   break
@@ -103,38 +104,38 @@ jobs:
             }
             if (-not $ok) { throw "$label failed live /health smoke test!" }
           }
-          Test-Exe "dist_dir\LumenDesk-Windows-v7.0.0-Portable\LumenDesk-Windows-v7.0.0-Portable.exe" "Portable EXE"
-          Test-Exe "dist\LumenDesk-Windows-v7.0.0.exe" "Onefile EXE"
+          Test-Exe "dist_dir\LumenDesk-Windows-v7.1.0-Portable\LumenDesk-Windows-v7.1.0-Portable.exe" "Portable EXE"
+          Test-Exe "dist\LumenDesk-Windows-v7.1.0.exe" "Onefile EXE"
 
-          $h1 = (Get-FileHash dist\LumenDesk-Windows-v7.0.0.exe -Algorithm SHA256).Hash.ToLower()
-          $h2 = (Get-FileHash dist\LumenDesk-Windows-v7.0.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
-          @("$h1  LumenDesk-Windows-v7.0.0.exe", "$h2  LumenDesk-Windows-v7.0.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+          $h1 = (Get-FileHash dist\LumenDesk-Windows-v7.1.0.exe -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash dist\LumenDesk-Windows-v7.1.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
+          @("$h1  LumenDesk-Windows-v7.1.0.exe", "$h2  LumenDesk-Windows-v7.1.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
           Get-Content dist\SHA256SUMS-windows.txt
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Windows-v7.0.0
+          name: LumenDesk-Windows-v7.1.0
           path: |
-            dist/LumenDesk-Windows-v7.0.0.exe
-            dist/LumenDesk-Windows-v7.0.0-Portable.zip
+            dist/LumenDesk-Windows-v7.1.0.exe
+            dist/LumenDesk-Windows-v7.1.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           retention-days: 90
 
-      - name: Publish Windows 7.0.0 Release (smoke-tested!)
+      - name: Publish Windows 7.1.0 Release (smoke-tested!)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: desktop-v7.0.0
-          name: "LumenDesk Windows v7.0.0 Dual-Brain (Set-of-Mark #IDs + smart_click Self-Heal + Planner)"
+          tag_name: desktop-v7.1.0
+          name: "LumenDesk Windows v7.1.0 — Direct Minecraft Datapack/RCON + Dual-Brain + FIDE Chess"
           body: |
-            **LumenDesk 7.0.0 Dual-Brain Precision & Intelligence Upgrade:**
-            - **OS Set-of-Mark (`GET /api/som`, `?som=1`, `POST /api/click_mark`):** Draws `#1..#48` cyan pills straight from real Win32 control bounds — **0-pixel visual guessing error**!
-            - **Closed-Loop `smart_click` (`POST /api/smart_click`):** Clicks mark/element/coords, waits `160ms`, compares before/after pixel `changedPct`, and **auto-attaches a 3× `560×560` zoomed reticle crop** whenever `uiChanged: false`!
-            - **Dual-Brain `deep_think_plan`:** Fast Live voice hands complex **Excel, Minecraft, Word/PPT, or tricky click** problems to `gemini-4-carbon` / `gemini-2.5-pro` / `gemini-2.5-flash` with a full `1600px` grid+SoM screenshot + `#ID` table!
-            - **Domain Mastery Mode Switcher:** `5-Layer Precision`, `Excel Pro`, `Minecraft Pro`, `Word / PPT Pro` + all **1,350 real tools** + Clickable Explorer!
+            **LumenDesk 7.1.0 Direct Minecraft Integration + Dual-Brain Precision:**
+            - **Drop-In Minecraft Java Datapack (`lumendesk_mc_pack`, `1.20` + `1.21+`):** Scan worlds & install directly into `saves/<World>/datapacks/` for instant `/function lumendesk:*` (`starter_kit`, `safe_shelter`, `mine_base`, `day_clear`, `night_vision`, `nether_prep`, `boss_prep`, `heal_feed`) — zero slow clicking!
+            - **Local Source RCON TCP Client (`127.0.0.1:25575`, `<5ms`):** Direct command bridge for your own singleplayer/private server (password strictly in `~/.lumendesk/mc_rcon.json` or `LUMENDESK_MC_RCON_PASS`, never exposed!).
+            - **Minecraft Survival Brain Upgrade:** Distilled *Ultimate Player's Guide (3rd Ed., v1.8)* + Mojang Keyboard/Trackpad Controls Chart + updated `1.18–1.21` ore Y-levels (`Coal 95`, `Copper 48`, `Iron 16`, `Gold -16`, `Diamond -59`, `Ancient Debris 15`).
+            - Includes everything from **7.0.0**: OS Set-of-Mark `#1..#48`, `smart_click` Self-Heal, Dual-Brain `deep_think_plan`, FIDE Chess Arena (`E.I.01`), 1,350 real tools & Hard Bank-Safe Lock!
           files: |
-            dist/LumenDesk-Windows-v7.0.0.exe
-            dist/LumenDesk-Windows-v7.0.0-Portable.zip
+            dist/LumenDesk-Windows-v7.1.0.exe
+            dist/LumenDesk-Windows-v7.1.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           make_latest: "true"
 
@@ -144,37 +145,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Universal macOS 7.0.0 DMG (arm64 + x86_64)
+      - name: Build Universal macOS 7.1.0 DMG (arm64 + x86_64)
         env:
           UNIVERSAL: "1"
           BUILD_DMG: "1"
-          LUMENDESK_VERSION: "7.0.0"
+          LUMENDESK_VERSION: "7.1.0"
         run: |
           chmod +x build.sh
           ./build.sh
-          shasum -a 256 LumenDesk-macOS-v7.0.0-Universal.dmg > SHA256SUMS-macos.txt
+          shasum -a 256 LumenDesk-macOS-v7.1.0-Universal.dmg > SHA256SUMS-macos.txt
           cat SHA256SUMS-macos.txt
 
       - name: Upload macOS Universal DMG Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-macOS-v7.0.0-Universal
+          name: LumenDesk-macOS-v7.1.0-Universal
           path: |
-            LumenDesk-macOS-v7.0.0-Universal.dmg
+            LumenDesk-macOS-v7.1.0-Universal.dmg
             SHA256SUMS-macos.txt
           retention-days: 90
 
-      - name: Publish macOS 7.0.0 Universal Release
+      - name: Publish macOS 7.1.0 Universal Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: macos-v7.0.0
-          name: "LumenDesk macOS v7.0.0 Universal Dual-Brain (AXUIElement Set-of-Mark + smart_click)"
+          tag_name: macos-v7.1.0
+          name: "LumenDesk macOS v7.1.0 Universal — Direct Minecraft Datapack/RCON + Dual-Brain"
           body: |
-            **LumenDesk 7.0.0 macOS Universal (Apple Silicon M1-M4 + Intel):**
-            - **Native `AXUIElement` Set-of-Mark (`GET /api/som`, `POST /api/click_mark`):** Draws `#1..#48` pill badges over real macOS buttons, text fields, tabs, checkboxes & links for **exact Retina pixel clicks**!
-            - **Closed-Loop `smart_click` (`POST /api/smart_click`):** Auto-measures `frameDiffPct` and returns a **3× zoom crop** when a click misses!
-            - Bundled **1,350 Real Tools across 45 Packs** (100 Mac-native + 1,000 System-Level + 50 Excel + 30 Minecraft + 25 Precision + 25 PPT + 20 Word) + Pipeline Engine + Hard Bank-Safe Lock!
+            **LumenDesk 7.1.0 macOS Universal (Apple Silicon M1-M4 + Intel):**
+            - **Direct Minecraft Datapack + Local RCON Bridge** (`/api/mc/status`, `/api/mc/worlds`, `/api/mc/install_datapack`, `/api/mc/command`) bundled into `Resources/packs/mc_rcon.py` — zero slow clicking!
+            - **Native `AXUIElement` Set-of-Mark (`GET /api/som`, `POST /api/click_mark`)** + **Closed-Loop `smart_click` Self-Heal** + **1,350 Real Tools across 45 Packs** + Hard Bank-Safe Lock!
           files: |
-            LumenDesk-macOS-v7.0.0-Universal.dmg
+            LumenDesk-macOS-v7.1.0-Universal.dmg
             SHA256SUMS-macos.txt
           make_latest: "false"

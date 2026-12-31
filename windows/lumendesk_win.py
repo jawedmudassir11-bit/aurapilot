@@ -44,6 +44,10 @@ try:
     import tool_packs  # type: ignore
 except Exception:
     tool_packs = None
+try:
+    import mc_rcon  # type: ignore
+except Exception:
+    mc_rcon = None
 
 IS_WIN = sys.platform == "win32"
 
@@ -986,7 +990,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "7.0.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "7.1.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -994,7 +998,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 7.0.0 Studio</title>
+            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 7.1.0 Studio</title>
 <style>
 :root{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--green:#39d98a;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}
@@ -1017,7 +1021,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
 .muted{font-size:11px;color:rgba(220,235,255,.68)}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 7.0.0 · Dual-Brain Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 7.1.0 · Dual-Brain Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
   <div class='row'>
     <select id='previewFpsSel' title='Local Viewport Preview Rate (auto-sleeps when minimized)'>
       <option value='16' selected>60 FPS Local</option>
@@ -1084,6 +1088,19 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
         <button class='pill' onclick='runPackTool()'>Run Tool</button>
       </div>
       <div id='packOut' class='muted' style='margin-top:6px;word-break:break-word'></div>
+    </div>
+    <div class='glass'>
+      <div class='row'><strong>Minecraft Direct Bridge (Zero Slow Clicking)</strong><span class='badge' id='mcBridgeBadge'>Datapack + RCON</span></div>
+      <div class='row' style='margin-top:8px'>
+        <select id='mcWorldSel' style='flex:1'><option value=''>Click Scan Worlds…</option></select>
+        <button class='pill ghost' onclick='mcScanWorlds()'>Scan Worlds</button>
+        <button class='pill' onclick='mcInstallPack()'>Install Datapack</button>
+      </div>
+      <div class='row' style='margin-top:8px'>
+        <input id='mcRconIn' placeholder='RCON cmd (e.g. time set day)' style='flex:1;font-family:Consolas,monospace' onkeydown="if(event.key==='Enter')mcSendRcon()"/>
+        <button class='pill ghost' onclick='mcSendRcon()'>Run RCON</button>
+      </div>
+      <div id='mcBridgeOut' class='muted' style='margin-top:6px;word-break:break-word'>Singleplayer/own local server only · RCON pass lives in ~/.lumendesk/mc_rcon.json</div>
     </div>
     <div class='glass'>
       <strong>Security &amp; Smart Controls</strong>
@@ -1232,6 +1249,29 @@ async function runPackTool(){
   const d=await api('POST','/api/packs/run',{tool,args});
   document.getElementById('packOut').textContent=JSON.stringify(d).slice(0,320);
 }
+async function mcScanWorlds(){
+  const d=await api('GET','/api/mc/worlds');
+  const sel=document.getElementById('mcWorldSel');
+  if(d.ok&&d.worlds&&d.worlds.length){
+    sel.innerHTML=d.worlds.map(w=>'<option value="'+String(w.name).replace(/"/g,'&quot;')+'">'+w.name+(w.hasLumenDeskPack?' ✓':'')+'</option>').join('');
+    document.getElementById('mcBridgeOut').textContent='Found '+d.worlds.length+' world(s). Select one & click Install Datapack!';
+  }else{
+    sel.innerHTML='<option value="">No Java worlds found</option>';
+    document.getElementById('mcBridgeOut').textContent=d.error||'No Java saves found in .minecraft/saves.';
+  }
+}
+async function mcInstallPack(){
+  const world=document.getElementById('mcWorldSel').value;
+  if(!world){document.getElementById('mcBridgeOut').textContent='Scan & select a world first.';return;}
+  const d=await api('POST','/api/mc/install_datapack',{world});
+  document.getElementById('mcBridgeOut').textContent=d.ok?('Installed lumendesk_mc_pack in '+d.world+'! Run /reload in-game, then /function lumendesk:safe_shelter'):(d.error||'Install failed');
+}
+async function mcSendRcon(){
+  const cmd=document.getElementById('mcRconIn').value.trim();
+  if(!cmd)return;
+  const d=await api('POST','/api/mc/command',{command:cmd});
+  document.getElementById('mcBridgeOut').textContent=d.ok?('RCON OK: '+(d.response||'(empty)')):(d.error||'RCON failed');
+}
 const LIVE_TOOLS=[
   {name:'click',description:'Click screen at normalized nx,ny (0..1) or gridCell A1..J10.',parameters:{type:'OBJECT',properties:{nx:{type:'NUMBER'},ny:{type:'NUMBER'},gridCell:{type:'STRING'},button:{type:'STRING'},clicks:{type:'INTEGER'}}}},
   {name:'move',description:'Move mouse to nx,ny (0..1).',parameters:{type:'OBJECT',properties:{nx:{type:'NUMBER'},ny:{type:'NUMBER'}},required:['nx','ny']}},
@@ -1249,8 +1289,11 @@ const LIVE_TOOLS=[
   {name:'system_volume',description:'Adjust volume: up, down, mute.',parameters:{type:'OBJECT',properties:{action:{type:'STRING'}},required:['action']}},
   {name:'game_burst',description:'Fast 18ms-paced game action burst.',parameters:{type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT'}}},required:['steps']}},
   {name:'bank_safe',description:'Emergency zero-trace pause.',parameters:{type:'OBJECT',properties:{}}},
-  {name:'list_tool_packs',description:'List all 25 modular tool packs (350 real tools: 100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).',parameters:{type:'OBJECT',properties:{}}},
-  {name:'run_pack_tool',description:'Run any of the 350 modular pack tools by name and JSON args.',parameters:{type:'OBJECT',properties:{tool:{type:'STRING'},args:{type:'OBJECT'}},required:['tool']}},
+  {name:'list_tool_packs',description:'List all 45 modular tool packs (1,350 real tools: 1,000 System-Level, 100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).',parameters:{type:'OBJECT',properties:{}}},
+  {name:'run_pack_tool',description:'Run any of the 1,350 modular pack tools by name and JSON args.',parameters:{type:'OBJECT',properties:{tool:{type:'STRING'},args:{type:'OBJECT'}},required:['tool']}},
+  {name:'mc_list_worlds',description:'List local Minecraft Java worlds & whether lumendesk_mc_pack is installed.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'mc_install_datapack',description:'Install drop-in lumendesk_mc_pack (1.20 + 1.21+) into saves/<world>/datapacks/ for instant /function lumendesk:* actions.',parameters:{type:'OBJECT',properties:{world:{type:'STRING'}},required:['world']}},
+  {name:'mc_rcon_cmd',description:'Send an instant <5ms TCP command to local Minecraft RCON (127.0.0.1:25575; own singleplayer/server only).',parameters:{type:'OBJECT',properties:{command:{type:'STRING'}},required:['command']}},
   {name:'get_som_marks',description:'Read OS Set-of-Mark #1..#48 interactive elements with exact hardware pixel centers.',parameters:{type:'OBJECT',properties:{}}},
   {name:'click_mark',description:'PIXEL-EXACT click on numbered Set-of-Mark element #id (zero visual guessing!).',parameters:{type:'OBJECT',properties:{id:{type:'INTEGER'}},required:['id']}},
   {name:'smart_click',description:'Closed-loop 5-layer click: clicks mark/element/coords, checks before/after pixel changedPct, and auto-returns 3x zoom crop if uiChanged is false!',parameters:{type:'OBJECT',properties:{markId:{type:'INTEGER'},query:{type:'STRING'},nx:{type:'NUMBER'},ny:{type:'NUMBER'},gridCell:{type:'STRING'},button:{type:'STRING'},clicks:{type:'INTEGER'}}}},
@@ -1311,6 +1354,9 @@ async function execLiveTool(name,args){
   if(name==='list_tool_packs')return api('GET','/api/packs');
   if(name==='run_pack_tool')return api('POST','/api/packs/run',{tool:args.tool,args:args.args||{}});
   if(name==='run_workflow')return api('POST','/api/packs/workflow',{steps:args.steps||[],dryRun:!!args.dryRun});
+  if(name==='mc_list_worlds')return api('GET','/api/mc/worlds');
+  if(name==='mc_install_datapack')return api('POST','/api/mc/install_datapack',{world:args.world||''});
+  if(name==='mc_rcon_cmd')return api('POST','/api/mc/command',{command:args.command||''});
   if(name==='get_som_marks'){const s=await api('GET','/api/som?image=1');if(s.imageBase64&&ws&&ws.readyState===1){ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:s.imageBase64}}}));delete s.imageBase64;}return s;}
   if(name==='click_mark'||name==='smart_click'){const r=await api('POST',name==='click_mark'?'/api/click_mark':'/api/smart_click',args||{});if(r.verifyImageBase64&&ws&&ws.readyState===1){ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:r.verifyImageBase64}}}));delete r.verifyImageBase64;}if(r.zoomImageBase64&&ws&&ws.readyState===1){ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:r.zoomImageBase64}}}));delete r.zoomImageBase64;}return r;}
   if(name==='deep_think_plan'){
@@ -1348,12 +1394,12 @@ function toggleStream(){
   document.getElementById('streamBtn').textContent='Stop Stream';
   ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
   const mode=document.getElementById('domainMode').value||'precision';
-  const modePrompt=mode==='excel'?' EXCEL PRO: For formulas/pivots/cleaning/charts use xl_* tools or jump cells cleanly with Ctrl+G (Name Box), NEVER eyeball cells blindly; call deep_think_plan for complex sheets!':(mode==='minecraft'?' MINECRAFT PRO (Fair-Play): Read F3 coords/HP/hotbar first; use mc_nether_portal_coord_calc, mc_anvil_xp_order_optimizer, mc_craft_recipe_grid, mc_biome_ore_ylevel_guide; hold shift on edges, shield offhand (F), water bucket for falls; call game_release_all before menus!':(mode==='office'?' OFFICE PRO: Use word_* / ppt_* tools for structured docs/decks, verify contrast & word density!':''));
-  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 7.0.0 Dual-Brain Studio (1,350 tools across 45 packs + run_workflow). 5-LAYER PRECISION PROTOCOL: (1) Call get_som_marks + click_mark(id) for exact OS pixel centers! (2) Otherwise smart_click(query or nx,ny) which checks pixel changedPct and auto-returns a 3x zoom crop on miss! (3) For tricky Excel/Minecraft/UI problems call deep_think_plan(goal) FIRST! Never touch banking/UPI windows.'+modePrompt}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
+  const modePrompt=mode==='excel'?' EXCEL PRO: For formulas/pivots/cleaning/charts use xl_* tools or jump cells cleanly with Ctrl+G (Name Box), NEVER eyeball cells blindly; call deep_think_plan for complex sheets!':(mode==='minecraft'?' MINECRAFT PRO (Fair-Play): Prefer mc_list_worlds + mc_install_datapack + mc_rcon_cmd (<5ms!) over slow clicking. Guide facts: HUD F1/F3/F3+H; Armor 10=80%; Hunger 18+ regens, <6 no sprint, milk cures poison; Durability Gold 33, Wood 60, Stone 132, Iron 251, Diamond 1562; Creeper 1.5s fuse/3-block reset; Spiders climb flat walls (add overhang); modern 1.18-1.21 ores Coal Y=95, Iron Y=16, Gold Y=-16, Diamond Y=-59, Debris Y=15 (note: PDF was v1.8). Controls: WASD, Space jump/fly, Shift crouch/edges, E inv, Q drop, T chat, / cmd, F5 cam, 1-9 hotbar, LMB mine/hit, RMB use/place (Mac 2-finger, Win bottom-right). Call game_release_all before menus!':(mode==='office'?' OFFICE PRO: Use word_* / ppt_* tools for structured docs/decks, verify contrast & word density!':''));
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 7.1.0 Dual-Brain Studio (1,350 tools across 45 packs + Direct Minecraft Datapack/RCON + run_workflow). 5-LAYER PRECISION PROTOCOL: (1) Call get_som_marks + click_mark(id) for exact OS pixel centers! (2) Otherwise smart_click(query or nx,ny) which checks pixel changedPct and auto-returns a 3x zoom crop on miss! (3) For tricky Excel/Minecraft/UI problems call deep_think_plan(goal) FIRST! Never touch banking/UPI windows.'+modePrompt}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
   ws.onmessage=async ev=>{
     const txt=typeof ev.data==='string'?ev.data:(ev.data instanceof Blob?await ev.data.text():'');
     let m;try{m=JSON.parse(txt);}catch(_){return;}
-    if(m.setupComplete){liveReady=true;failovers=0;document.getElementById('streamSt').textContent='LIVE';document.getElementById('streamBtn').textContent='Stop Stream';logLive('Connected ('+LIVE_TOOLS.length+' schemas + 350 pack tools + Pipeline Engine!).');pushVideo();if(mod==='AUDIO')startLiveMic();return;}
+    if(m.setupComplete){liveReady=true;failovers=0;document.getElementById('streamSt').textContent='LIVE';document.getElementById('streamBtn').textContent='Stop Stream';logLive('Connected ('+LIVE_TOOLS.length+' schemas + 1,350 pack tools + MC Bridge!).');pushVideo();if(mod==='AUDIO')startLiveMic();return;}
     if(m.toolCall&&m.toolCall.functionCalls){
       const res=[];
       for(const fc of m.toolCall.functionCalls){
@@ -1428,7 +1474,7 @@ pumpPreview();loadPacks();refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "7.0.0", "updateAvailable": rem_code > 700 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "7.1.0", "updateAvailable": rem_code > 710 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1516,7 +1562,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "7.0.0",
+                "version": "7.1.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1529,6 +1575,7 @@ pumpPreview();loadPacks();refreshLog();
                 "packCount": pinfo.get("packCount", 0),
                 "packToolCount": pinfo.get("toolCount", 0),
                 "workflowEngine": True,
+                "mcBridge": mc_rcon is not None,
                 "corsPnaEnabled": True,
                 "bankingLock": True,
                 "tokenLength": len(TOKEN),
@@ -1540,6 +1587,15 @@ pumpPreview();loadPacks();refreshLog();
             if tool_packs is None:
                 self._send_json({"ok": False, "error": "tool_packs module unavailable"}, 500); return
             self._send_json(tool_packs.catalog_summary()); return
+        if path == "/api/mc/status":
+            if mc_rcon is None:
+                self._send_json({"ok": False, "error": "mc_rcon module unavailable"}, 500); return
+            self._send_json(mc_rcon.rcon_status()); return
+        if path == "/api/mc/worlds":
+            if mc_rcon is None:
+                self._send_json({"ok": False, "error": "mc_rcon module unavailable"}, 500); return
+            ws = mc_rcon.list_worlds()
+            self._send_json({"ok": True, "count": len(ws), "worlds": ws}); return
         if path == "/chess.js":
             candidates = [
                 pathlib.Path(getattr(sys, "_MEIPASS", _WIN_DIR)) / "chess.js",
@@ -1622,7 +1678,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "7.0.0",
+                "version": "7.1.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -2073,6 +2129,20 @@ pumpPreview();loadPacks();refreshLog();
                 )
                 code = 403 if res.get("blockedBy") == "BANKING_LOCK" else (200 if res.get("ok") else 400)
                 self._send_json(res, code); return
+            if path in ("/api/mc/install_datapack", "/api/mc/command"):
+                if mc_rcon is None:
+                    self._send_json({"ok": False, "error": "mc_rcon module unavailable"}, 500); return
+                if STATE.is_banking_title(active_window_title()):
+                    self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+                if path == "/api/mc/install_datapack":
+                    res = mc_rcon.install_datapack(str(body.get("world") or body.get("worldName") or "").strip())
+                else:
+                    res = mc_rcon.send_rcon_command(
+                        str(body.get("command") or ""),
+                        host=body.get("host") or None,
+                        port=int(body["port"]) if body.get("port") else None,
+                    )
+                self._send_json(res, 200 if res.get("ok") else 400); return
             if path == "/api/packs/workflow":
                 if tool_packs is None:
                     self._send_json({"ok": False, "error": "tool_packs module unavailable"}, 500); return
@@ -2091,6 +2161,20 @@ pumpPreview();loadPacks();refreshLog();
                 )
                 code = 403 if res.get("blockedBy") == "BANKING_LOCK" else (200 if res.get("ok") else 400)
                 self._send_json(res, code); return
+            if path in ("/api/mc/install_datapack", "/api/mc/command"):
+                if mc_rcon is None:
+                    self._send_json({"ok": False, "error": "mc_rcon module unavailable"}, 500); return
+                if STATE.is_banking_title(active_window_title()):
+                    self._send_json({"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked on banking/UPI window."}, 403); return
+                if path == "/api/mc/install_datapack":
+                    res = mc_rcon.install_datapack(str(body.get("world") or body.get("worldName") or "").strip())
+                else:
+                    res = mc_rcon.send_rcon_command(
+                        str(body.get("command") or ""),
+                        host=body.get("host") or None,
+                        port=int(body["port"]) if body.get("port") else None,
+                    )
+                self._send_json(res, 200 if res.get("ok") else 400); return
             if path == "/api/macros":
                 name = str(body.get("name", "")).strip()[:40]
                 steps = body.get("steps") or []
@@ -2207,7 +2291,7 @@ def _open_studio_window(url: str) -> str:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 7.0.0 (Windows)")
+        _log("LumenDesk 7.1.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -2220,10 +2304,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "7.0.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "7.1.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 7.0.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 7.1.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -2244,7 +2328,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 7.0.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 7.1.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)
