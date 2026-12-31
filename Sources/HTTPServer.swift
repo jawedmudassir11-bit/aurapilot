@@ -212,6 +212,9 @@ final class HTTPServer {
             case "/api/genres":
                 sendJSON(conn: conn, obj: ["ok": true, "genres": UniversalDesktopGames.jsonArray()])
                 return
+            case "/api/packs":
+                runPackBridge(conn: conn, mode: "catalog", payload: nil)
+                return
             case "/api/update_check":
                 DesktopUpdater.shared.check(silent: false) { [weak self] avail, errMsg in
                     if let errMsg = errMsg {
@@ -645,6 +648,25 @@ final class HTTPServer {
                 AppState.shared.setPaused(true, reason: json["reason"] as? String)
                 sendJSON(conn: conn, obj: ["ok": true, "paused": true])
 
+            case "/api/bank_safe":
+                AppState.shared.setPaused(true, reason: "Bank Safe Zero-Trace Shutdown")
+                GameEngine.shared.releaseAllKeys()
+                GlowOverlayManager.shared.applyState(mode: .paused, text: "Bank Safe", active: false)
+                DesktopHubState.shared.clearTimeline()
+                sendJSON(conn: conn, obj: ["ok": true, "paused": true, "bankingLock": true, "note": "Control paused, keys released, overlay hidden & timeline cleared."])
+
+            case "/api/packs/run":
+                let tName = (json["tool"] as? String) ?? ""
+                let tArgs = (json["args"] as? [String: Any]) ?? [:]
+                let bankBlocked = DesktopPrivacyShield.isFrontmostSensitive().blocked || AppState.shared.isPaused
+                runPackBridge(conn: conn, mode: "run", payload: ["tool": tName, "args": tArgs, "bankBlocked": bankBlocked])
+
+            case "/api/packs/workflow":
+                let steps = (json["steps"] as? [[String: Any]]) ?? []
+                let dryRun = (json["dryRun"] as? Bool) ?? false
+                let bankBlocked = DesktopPrivacyShield.isFrontmostSensitive().blocked || AppState.shared.isPaused
+                runPackBridge(conn: conn, mode: "workflow", payload: ["steps": steps, "dryRun": dryRun, "bankBlocked": bankBlocked])
+
             case "/api/resume":
                 AppState.shared.setPaused(false)
                 sendJSON(conn: conn, obj: ["ok": true, "paused": false])
@@ -743,6 +765,44 @@ final class HTTPServer {
                 closeLock.unlock()
             }
         })
+    }
+
+    private func runPackBridge(conn: NWConnection, mode: String, payload: [String: Any]?) {
+        guard let scriptURL = Bundle.main.resourceURL?.appendingPathComponent("packs/tool_packs.py"),
+              FileManager.default.fileExists(atPath: scriptURL.path) else {
+            sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": "Bundled tool_packs.py missing inside app Resources/packs/"])
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            proc.arguments = [scriptURL.path, mode]
+            let inPipe = Pipe()
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardInput = inPipe
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            do {
+                try proc.run()
+                if let p = payload, let data = try? JSONSerialization.data(withJSONObject: p) {
+                    inPipe.fileHandleForWriting.write(data)
+                }
+                inPipe.fileHandleForWriting.closeFile()
+                proc.waitUntilExit()
+                let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+                if let obj = (try? JSONSerialization.jsonObject(with: outData)) as? [String: Any] {
+                    let blocked = (obj["blockedBy"] as? String) == "BANKING_LOCK"
+                    let ok = (obj["ok"] as? Bool) ?? false
+                    self?.sendJSON(conn: conn, status: blocked ? "403 Forbidden" : (ok ? "200 OK" : "400 Bad Request"), obj: obj)
+                } else {
+                    let errStr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Pack bridge error"
+                    self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": errStr.trimmingCharacters(in: .whitespacesAndNewlines)])
+                }
+            } catch {
+                self?.sendJSON(conn: conn, status: "500 Internal Server Error", obj: ["ok": false, "error": error.localizedDescription])
+            }
+        }
     }
 
     private func sendJSON(conn: NWConnection, status: String = "200 OK", obj: [String: Any]) {

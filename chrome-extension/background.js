@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
   actionLog: []
 };
 
-const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.3** (works on macOS & Windows — zero API keys needed!).
+const TOOL_SCHEMA_PROMPT = `You are connected to my desktop via **LumenDesk Bridge 6.4** (works on macOS & Windows — zero API keys needed!).
 Whenever I ask you to see my screen, click accurately, type, scroll, open apps, or run desktop tasks, respond with fenced \`\`\`lumendesk JSON blocks. Multi-step blocks run strictly in order!
 
 PRECISION CLICKING RULES (ALWAYS follow for dead-center accuracy):
@@ -71,8 +71,9 @@ Available tools:
 - {"tool":"game_mouse_rel","dx":200,"dy":0,"steps":8,"durationMs":120}
 - {"tool":"game_rapid_click","count":5,"intervalMs":55}
 - {"tool":"game_release_all"}
-- {"tool":"list_tool_packs"} // 10 modular packs x 10 tools = 100 extra tools!
-- {"tool":"run_pack_tool","toolName":"craft_recipe_lookup","args":{"item":"iron pickaxe"}} // also real chrome.tabs tools: list_tabs, focus_tab, close_tab, mute_tab, pin_tab, group_tabs_by_domain, save_tab_session
+- {"tool":"list_tool_packs"} // 25 modular packs = 350 real tools (100 base, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word)!
+- {"tool":"run_pack_tool","toolName":"xl_build_xlookup","args":{"lookupValue":"A2","lookupArray":"Sheet2!A:A","returnArray":"Sheet2!B:B"}}
+- {"tool":"run_workflow","steps":[{"tool":"mc_nether_portal_coord_calc","args":{"x":800,"y":64,"z":-400}},{"tool":"mc_craft_recipe_grid","args":{"item":"diamond pickaxe"}}]} // unlimited chained pipelines!
 - {"tool":"bank_safe"} // zero-trace emergency pause
 - {"tool":"glow","on":true,"themeID":"liquid_blue"}
 - {"tool":"session","active":true,"durationSeconds":60,"label":"AI Active"}
@@ -272,6 +273,7 @@ async function dispatchTool(cmdObj, skipLog = false) {
     case "fs_write": result = await callAuraPilot("POST", "/api/fs/write", args); break;
     case "bank_safe": result = await callAuraPilot("POST", "/api/bank_safe", {}, 8000, 0); break;
     case "list_tool_packs": result = await callAuraPilot("GET", "/api/packs"); break;
+    case "run_workflow": result = await callAuraPilot("POST", "/api/packs/workflow", args); break;
     case "run_pack_tool": {
       const targetTool = String(args.toolName || args.name || args.packTool || "").toLowerCase();
       const tArgs = (args.args && typeof args.args === "object") ? args.args : args;

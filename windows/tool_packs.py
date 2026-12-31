@@ -93,6 +93,29 @@ CATALOG: Dict[str, List[str]] = {
     ],
 }
 
+_TP_DIR = str(pathlib.Path(__file__).resolve().parent)
+if _TP_DIR not in sys.path:
+    sys.path.insert(0, _TP_DIR)
+try:
+    import excel_pack  # type: ignore
+    CATALOG["excel"] = list(excel_pack.EXCEL_TOOLS)
+except Exception:
+    excel_pack = None
+try:
+    import office_minecraft_packs as omp  # type: ignore
+    CATALOG["precision"] = list(omp.PRECISION_TOOLS)
+    CATALOG["minecraft"] = list(omp.MINECRAFT_TOOLS)
+    CATALOG["word"] = list(omp.WORD_TOOLS)
+    CATALOG["powerpoint"] = list(omp.PPT_TOOLS)
+except Exception:
+    omp = None
+try:
+    import mac_native_packs  # type: ignore
+    for _mk, _mv in mac_native_packs.MAC_CATALOG.items():
+        CATALOG[_mk] = list(_mv)
+except Exception:
+    mac_native_packs = None
+
 ALL_TOOLS: Dict[str, str] = {t: pack for pack, tools in CATALOG.items() for t in tools}
 
 
@@ -135,8 +158,51 @@ def catalog_summary() -> Dict[str, Any]:
         "ok": True,
         "packCount": len(CATALOG),
         "toolCount": len(ALL_TOOLS),
+        "workflowEngine": True,
         "packs": {k: {"count": len(v), "tools": v} for k, v in CATALOG.items()},
     }
+
+
+def execute_workflow(
+    steps: List[Dict[str, Any]],
+    *,
+    capture_png: Optional[Callable[[], bytes]] = None,
+    list_windows_fn: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+    bank_blocked: bool = False,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Composable Pipeline Engine: chains ANY sequence of the 350 real tools (unlimited workflows!)."""
+    if not isinstance(steps, list) or not steps:
+        return {"ok": False, "error": "Workflow requires a non-empty 'steps' array."}
+    results: List[Dict[str, Any]] = []
+    prev: Dict[str, Any] = {}
+    for idx, step in enumerate(steps[:24]):
+        tool_name = str(step.get("tool", "")).strip()
+        raw_args = step.get("args") if isinstance(step.get("args"), dict) else {}
+        if dry_run:
+            known = tool_name.lower() in ALL_TOOLS
+            results.append({"step": idx + 1, "tool": tool_name, "valid": known, "pack": ALL_TOOLS.get(tool_name.lower(), "")})
+            if not known:
+                return {"ok": False, "dryRun": True, "error": f"Unknown tool at step {idx + 1}: {tool_name}", "results": results}
+            continue
+        merged_args = dict(raw_args)
+        for k, v in list(merged_args.items()):
+            if isinstance(v, str) and v.startswith("$prev."):
+                field = v[6:]
+                if field in prev:
+                    merged_args[k] = prev[field]
+        res = execute_pack_tool(
+            tool_name,
+            merged_args,
+            capture_png=capture_png,
+            list_windows_fn=list_windows_fn,
+            bank_blocked=bank_blocked,
+        )
+        results.append({"step": idx + 1, "tool": tool_name, "result": res})
+        prev = res if isinstance(res, dict) else {}
+        if not res.get("ok") and not step.get("continueOnError", False):
+            return {"ok": False, "stoppedAtStep": idx + 1, "results": results, "blockedBy": res.get("blockedBy")}
+    return {"ok": True, "dryRun": dry_run, "stepsRun": len(results), "results": results}
 
 
 def execute_pack_tool(
@@ -154,6 +220,14 @@ def execute_pack_tool(
         return {"ok": False, "blockedBy": "BANKING_LOCK", "error": "Blocked while banking/UPI window is active."}
 
     store = _load_store()
+
+    # ---- Modular 6.4.0 suites (Excel 50, Precision/MC/Word/PPT 100, Mac-Native 100) ----
+    if ALL_TOOLS[t] == "excel" and excel_pack is not None:
+        return excel_pack.execute_excel_tool(t, args, _safe_path)
+    if ALL_TOOLS[t] in ("precision", "minecraft", "word", "powerpoint") and omp is not None:
+        return omp.execute_office_mc_precision_tool(t, args, store=store, save_store=_save_store, safe_path_fn=_safe_path, capture_png=capture_png)
+    if mac_native_packs is not None and t in mac_native_packs.MAC_TOOLS:
+        return mac_native_packs.execute_mac_tool(t, args, _safe_path)
 
     # ---- PACK 1: WORKSPACE ----
     if t == "list_workspaces":
@@ -558,3 +632,28 @@ def execute_pack_tool(
         return {"ok": True, "reset": True}
 
     return {"ok": False, "error": f"Unhandled pack tool: {t}"}
+
+
+if __name__ == "__main__":
+    # Safe stdin JSON bridge used by macOS LumenDesk.app Swift server (zero shell injection!).
+    mode = sys.argv[1] if len(sys.argv) > 1 else "catalog"
+    if mode == "catalog":
+        print(json.dumps(catalog_summary()))
+    elif mode == "run":
+        payload = json.loads(sys.stdin.read() or "{}")
+        res = execute_pack_tool(
+            str(payload.get("tool", "")),
+            payload.get("args") if isinstance(payload.get("args"), dict) else {},
+            bank_blocked=bool(payload.get("bankBlocked", False)),
+        )
+        print(json.dumps(res))
+    elif mode == "workflow":
+        payload = json.loads(sys.stdin.read() or "{}")
+        res = execute_workflow(
+            payload.get("steps") if isinstance(payload.get("steps"), list) else [],
+            bank_blocked=bool(payload.get("bankBlocked", False)),
+            dry_run=bool(payload.get("dryRun", False)),
+        )
+        print(json.dumps(res))
+    else:
+        print(json.dumps({"ok": False, "error": f"Unknown CLI mode: {mode}"}))

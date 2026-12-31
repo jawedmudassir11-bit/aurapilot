@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LumenDesk Bridge — Smart Desktop Control",
   "short_name": "LumenDesk",
-  "version": "6.3.0",
-  "description": "LumenDesk Bridge 6.3 — 33 live schemas + 100 modular tool packs (131 reachable actions), real chrome.tabs pack tools, 60 FPS local preview, Bank Safe & Multi-Key Failover.",
+  "version": "6.4.0",
+  "description": "LumenDesk Bridge 6.4 — 34 live schemas + 350 real modular tools (25 packs: 100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word) + Composable Pipeline Engine!",
   "permissions": [
     "storage",
     "activeTab",

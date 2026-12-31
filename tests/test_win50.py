@@ -36,7 +36,7 @@ def test_live_http_health_and_studio():
             # Health + CORS header check
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as r:
                 body = json.loads(r.read().decode("utf-8"))
-                assert body["ok"] is True and body["version"] == "6.3.0"
+                assert body["ok"] is True and body["version"] == "6.4.0"
                 assert r.headers.get("Access-Control-Allow-Origin") == "*"
             # OPTIONS preflight (critical for Chrome Extension & HTTPS AI sites!)
             opt_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", method="OPTIONS", headers={"Origin": "chrome-extension://abc"})
@@ -48,21 +48,26 @@ def test_live_http_health_and_studio():
             auth_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Authorization": f"Bearer \"{win.TOKEN}\" "})
             with urllib.request.urlopen(auth_req, timeout=3) as r:
                 st = json.loads(r.read().decode("utf-8"))
-                assert st["ok"] is True and st["version"] == "6.3.0"
+                assert st["ok"] is True and st["version"] == "6.4.0"
             # Diagnostics self-test
             d_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/diagnostics", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(d_req, timeout=3) as r:
                 diag = json.loads(r.read().decode("utf-8"))
-                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True and diag["packToolCount"] == 100 and diag["localPreviewFps"] == 60
-            # 100 Modular Tool Packs (10x10)
+                assert diag["ok"] is True and diag["gridMode"] == "20x20" and diag["corsPnaEnabled"] is True and diag["zoomCropSize"] == 560 and diag["bankingLock"] is True and diag["packToolCount"] == 350 and diag["packCount"] == 25 and diag["workflowEngine"] is True and diag["localPreviewFps"] == 60
+            # 350 Real Modular Tools across 25 Packs
             pk_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/packs", headers={"Authorization": f"Bearer {win.TOKEN}"})
             with urllib.request.urlopen(pk_req, timeout=3) as r:
                 pk = json.loads(r.read().decode("utf-8"))
-                assert pk["ok"] is True and pk["packCount"] == 10 and pk["toolCount"] == 100
+                assert pk["ok"] is True and pk["packCount"] == 25 and pk["toolCount"] == 350
             for tname, targs in [
                 ("craft_recipe_lookup", {"item": "iron pickaxe"}),
                 ("word_stats", {"text": "hello world lumen desk"}),
                 ("create_note", {"title": "ci", "body": "note ok"}),
+                ("xl_build_xlookup", {"lookupValue": "A2", "lookupArray": "Sheet2!A:A", "returnArray": "Sheet2!B:B"}),
+                ("mc_nether_portal_coord_calc", {"x": 800, "y": 64, "z": -400}),
+                ("mc_anvil_xp_order_optimizer", {"bookCosts": [1, 2, 3, 4]}),
+                ("ppt_check_slide_contrast", {"fg": "#FFFFFF", "bg": "#0D111A"}),
+                ("prec_subpixel_nudge", {"nx": 0.5, "ny": 0.5, "dxPx": 10, "dyPx": -5}),
             ]:
                 pr = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/packs/run",
@@ -72,6 +77,41 @@ def test_live_http_health_and_studio():
                 )
                 with urllib.request.urlopen(pr, timeout=3) as r:
                     assert json.loads(r.read().decode("utf-8"))["ok"] is True, tname
+            # Composable Pipeline Engine dry-run + live run
+            wf_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/packs/workflow",
+                data=json.dumps({"steps": [{"tool": "mc_nether_portal_coord_calc", "args": {"x": 800, "y": 64, "z": -400}}, {"tool": "mc_craft_recipe_grid", "args": {"item": "diamond pickaxe"}}]}).encode("utf-8"),
+                headers={"Authorization": f"Bearer {win.TOKEN}", "Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(wf_req, timeout=3) as r:
+                wf = json.loads(r.read().decode("utf-8"))
+                assert wf["ok"] is True and wf["stepsRun"] == 2
+            # Real stdlib OOXML round-trip for Excel, Word & PowerPoint inside sandboxed Downloads!
+            dl_dir = pathlib.Path.home() / "Downloads"
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=str(dl_dir)) as otd:
+                xp = str(pathlib.Path(otd) / "ci_test.xlsx")
+                dp = str(pathlib.Path(otd) / "ci_test.docx")
+                pp = str(pathlib.Path(otd) / "ci_test.pptx")
+                for tn, ta in [
+                    ("xl_create_sheet", {"path": xp, "sheet": "Sales", "rows": [["Region", "Amt"], ["North", 100], ["North", 50], ["South", 200]]}),
+                    ("xl_group_by_aggregate", {"path": xp, "sheet": "Sales", "groupCol": 0, "valueCol": 1}),
+                    ("xl_build_kpi_summary_card", {"path": xp, "sheet": "Sales", "valueCol": 1}),
+                    ("word_new_from_template", {"path": dp, "title": "CI Report", "body": "Hello world. This was tested cleanly."}),
+                    ("word_check_readability", {"path": dp}),
+                    ("ppt_new_deck_from_outline", {"path": pp, "slides": [{"title": "Intro", "body": "LumenDesk 6.4", "notes": "Keep crisp"}]}),
+                    ("ppt_check_word_density", {"path": pp}),
+                ]:
+                    pr = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/packs/run",
+                        data=json.dumps({"tool": tn, "args": ta}).encode("utf-8"),
+                        headers={"Authorization": f"Bearer {win.TOKEN}", "Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(pr, timeout=5) as r:
+                        res_o = json.loads(r.read().decode("utf-8"))
+                        assert res_o["ok"] is True, f"{tn}: {res_o}"
             # Pack sandbox blocks ~/.ssh
             pk_bad = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/packs/run",
@@ -141,7 +181,7 @@ def test_live_http_health_and_studio():
             assert tool_packs.execute_pack_tool("word_stats", {"text": "test"}, bank_blocked=True).get("blockedBy") == "BANKING_LOCK"
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/studio?token={win.TOKEN}", timeout=3) as r:
                 html = r.read().decode("utf-8")
-                assert "Lumen" in html and "6.3.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html and "toggleStream" in html and "60 FPS" in html and "loadPacks" in html
+                assert "Lumen" in html and "6.4.0" in html and "copyTok" in html and "rotateTok" in html and "runDiag" in html and "bankSafe" in html and "toggleStream" in html and "60 FPS" in html and "loadPacks" in html
         finally:
             srv.shutdown()
             srv.server_close()

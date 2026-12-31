@@ -92,6 +92,7 @@ final class DesktopHubState: ObservableObject {
 
     func auditJSON() -> [[String: Any]] { lock.lock(); defer { lock.unlock() }; return audit }
     func timelineJSON() -> [[String: Any]] { lock.lock(); defer { lock.unlock() }; return timeline }
+    func clearTimeline() { lock.lock(); timeline.removeAll(); lock.unlock(); DispatchQueue.main.async { self.timelineCount = 0 } }
     func costJSON() -> [String: Any] {
         lock.lock(); defer { lock.unlock() }
         return [

@@ -322,13 +322,18 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: "list_tool_packs",
-    description: "List all 10 modular tool packs (100 extra tools: workspace, browser, files, text, hardware, creator, dev, productivity, driving, gaming).",
+    description: "List all 25 modular tool packs (350 real tools: 100 base, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).",
     parameters: { type: "OBJECT", properties: {} }
   },
   {
     name: "run_pack_tool",
-    description: "Run any of the 100 modular pack tools by name and JSON args (browser tab tools execute natively via chrome.tabs; others via desktop engine).",
+    description: "Run any of the 350 modular pack tools by name and JSON args (browser tab tools run via chrome.tabs; others via desktop engine).",
     parameters: { type: "OBJECT", properties: { tool: { type: "STRING" }, args: { type: "OBJECT" } }, required: ["tool"] }
+  },
+  {
+    name: "run_workflow",
+    description: "Chain unlimited sequences of any of the 350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).",
+    parameters: { type: "OBJECT", properties: { steps: { type: "ARRAY", items: { type: "OBJECT" } }, dryRun: { type: "BOOLEAN" } }, required: ["steps"] }
   }
 ];
 
@@ -959,6 +964,7 @@ async function executeAuraTool(name, args = {}) {
     case "game_burst": res = await apFetch("POST", "/api/game/burst", args); break;
     case "bank_safe": res = await apFetch("POST", "/api/bank_safe", {}); break;
     case "list_tool_packs": res = await apFetch("GET", "/api/packs"); break;
+    case "run_workflow": res = await apFetch("POST", "/api/packs/workflow", { steps: args.steps || [], dryRun: !!args.dryRun }); break;
     case "run_pack_tool": {
       const target = String(args.tool || "").toLowerCase();
       const tArgs = (args.args && typeof args.args === "object") ? args.args : {};

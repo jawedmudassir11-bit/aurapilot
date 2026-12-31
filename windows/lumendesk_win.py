@@ -925,7 +925,7 @@ class AuraHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.3.0", "platform": "windows", "port": PORT})
+            self._send_json({"ok": True, "name": "LumenDesk", "version": "6.4.0", "platform": "windows", "port": PORT})
             return
         if not self._auth_ok(qs):
             self._send_json({"ok": False, "error": "Unauthorized. Supply Bearer token from ~/.lumendesk/token."}, 401)
@@ -933,7 +933,7 @@ class AuraHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/live", "/studio"):
             tq = urllib.parse.quote(TOKEN)
-            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.3.0 Studio</title>
+            html = """<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>LumenDesk 6.4.0 Studio</title>
 <style>
 :root{--bg:#0d111a;--sky:#89c9f8;--blue:#1894f5;--cyan:#21d8f7;--red:#d9384e;--green:#39d98a;--glass:rgba(255,255,255,.06);--border:rgba(137,201,248,.24)}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif}
@@ -956,7 +956,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
 .muted{font-size:11px;color:rgba(220,235,255,.68)}
 </style></head><body><div class='wrap'>
 <div class='glass row'>
-  <div class='brand'>Lumen<span>Desk</span> 6.3.0 · Desktop Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
+  <div class='brand'>Lumen<span>Desk</span> 6.4.0 · Desktop Studio <span class='badge' id='st'>Ready</span> <span class='badge' id='fpsBadge'>60 FPS local · 1–2 FPS AI</span></div>
   <div class='row'>
     <select id='previewFpsSel' title='Local Viewport Preview Rate (auto-sleeps when minimized)'>
       <option value='16' selected>60 FPS Local</option>
@@ -1001,7 +1001,7 @@ input,select,textarea{background:rgba(8,12,20,.72);color:#fff;border:1px solid v
       <div class='log' id='liveLog' style='max-height:110px'>Ready — paste an AI Studio key and click Start Stream.</div>
     </div>
     <div class='glass'>
-      <div class='row'><strong>100 Modular Tool Packs (10×10 · Bank-Safe)</strong><span class='badge' id='packBadge'>Loading…</span></div>
+      <div class='row'><strong>350 Modular Tool Packs (25 Packs + Pipeline Engine · Bank-Safe)</strong><span class='badge' id='packBadge'>Loading…</span></div>
       <div class='row' style='margin-top:8px'>
         <select id='packSel' onchange='renderPackTools()' style='flex:1'></select>
         <select id='packToolSel' style='flex:1'></select>
@@ -1128,8 +1128,9 @@ const LIVE_TOOLS=[
   {name:'system_volume',description:'Adjust volume: up, down, mute.',parameters:{type:'OBJECT',properties:{action:{type:'STRING'}},required:['action']}},
   {name:'game_burst',description:'Fast 18ms-paced game action burst.',parameters:{type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT'}}},required:['steps']}},
   {name:'bank_safe',description:'Emergency zero-trace pause.',parameters:{type:'OBJECT',properties:{}}},
-  {name:'list_tool_packs',description:'List all 10 modular tool packs (100 extra tools).',parameters:{type:'OBJECT',properties:{}}},
-  {name:'run_pack_tool',description:'Run any of the 100 modular pack tools by name and JSON args.',parameters:{type:'OBJECT',properties:{tool:{type:'STRING'},args:{type:'OBJECT'}},required:['tool']}}
+  {name:'list_tool_packs',description:'List all 25 modular tool packs (350 real tools: 100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).',parameters:{type:'OBJECT',properties:{}}},
+  {name:'run_pack_tool',description:'Run any of the 350 modular pack tools by name and JSON args.',parameters:{type:'OBJECT',properties:{tool:{type:'STRING'},args:{type:'OBJECT'}},required:['tool']}},
+  {name:'run_workflow',description:'Chain unlimited sequences of any of the 350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).',parameters:{type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT'}},dryRun:{type:'BOOLEAN'}},required:['steps']}}
 ];
 function b64Bytes(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s);}
 function stopStream(){
@@ -1184,6 +1185,7 @@ function pushVideo(){
 async function execLiveTool(name,args){
   if(name==='list_tool_packs')return api('GET','/api/packs');
   if(name==='run_pack_tool')return api('POST','/api/packs/run',{tool:args.tool,args:args.args||{}});
+  if(name==='run_workflow')return api('POST','/api/packs/workflow',{steps:args.steps||[],dryRun:!!args.dryRun});
   if(name==='zoom_crop'){const z=await api('POST','/api/zoom_crop',args);if(z.imageBase64&&ws&&ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{video:{mimeType:'image/jpeg',data:z.imageBase64}}}));return {ok:true,x:z.x,y:z.y};}
   const map={click:'/api/click',move:'/api/move',scroll:'/api/scroll',type_text:'/api/type',press_key:'/api/key',open_app:'/api/open_app',reflex:'/api/reflex',click_element:'/api/click_element',window_action:'/api/window_action',system_volume:'/api/system_volume',game_burst:'/api/game/burst',bank_safe:'/api/bank_safe'};
   if(name==='drag')return api('POST','/api/drag',{from:{nx:args.from_nx,ny:args.from_ny},to:{nx:args.to_nx,ny:args.to_ny},duration:0.35});
@@ -1203,11 +1205,11 @@ function toggleStream(){
   document.getElementById('streamSt').textContent='Connecting…';
   document.getElementById('streamBtn').textContent='Stop Stream';
   ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
-  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 6.3.0 on Windows with direct desktop control and 100 modular pack tools via list_tool_packs + run_pack_tool. Never touch banking/UPI windows. Be concise.'}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:document.getElementById('liveModel').value,generationConfig:{responseModalities:[mod]},systemInstruction:{parts:[{text:'You are LumenDesk 6.4.0 on Windows with direct desktop control, 350 real modular pack tools (100 core, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word), and unlimited composable pipelines via run_workflow. Never touch banking/UPI windows. Be concise.'}]},tools:[{functionDeclarations:LIVE_TOOLS}]}}));
   ws.onmessage=async ev=>{
     const txt=typeof ev.data==='string'?ev.data:(ev.data instanceof Blob?await ev.data.text():'');
     let m;try{m=JSON.parse(txt);}catch(_){return;}
-    if(m.setupComplete){liveReady=true;failovers=0;document.getElementById('streamSt').textContent='LIVE';document.getElementById('streamBtn').textContent='Stop Stream';logLive('Connected ('+LIVE_TOOLS.length+' schemas + 100 pack tools!).');pushVideo();if(mod==='AUDIO')startLiveMic();return;}
+    if(m.setupComplete){liveReady=true;failovers=0;document.getElementById('streamSt').textContent='LIVE';document.getElementById('streamBtn').textContent='Stop Stream';logLive('Connected ('+LIVE_TOOLS.length+' schemas + 350 pack tools + Pipeline Engine!).');pushVideo();if(mod==='AUDIO')startLiveMic();return;}
     if(m.toolCall&&m.toolCall.functionCalls){
       const res=[];
       for(const fc of m.toolCall.functionCalls){
@@ -1282,7 +1284,7 @@ pumpPreview();loadPacks();refreshLog();
                 rem_code = int(info.get("winVersionCode") or info.get("versionCode") or 0)
                 rem_name = str(info.get("winVersionName") or info.get("versionName") or "")
                 dl_url = str(info.get("winPortableUrl") or info.get("winExeUrl") or "")
-                self._send_json({"ok": True, "current": "6.3.0", "updateAvailable": rem_code > 630 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
+                self._send_json({"ok": True, "current": "6.4.0", "updateAvailable": rem_code > 640 and dl_url.startswith("https://"), "latest": rem_name, "winExeUrl": info.get("winExeUrl"), "winPortableUrl": info.get("winPortableUrl"), "notes": info.get("notes")})
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)}, 502)
             return
@@ -1369,7 +1371,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.3.0",
+                "version": "6.4.0",
                 "platform": "windows",
                 "port": PORT,
                 "displayCount": len(dlist),
@@ -1381,6 +1383,7 @@ pumpPreview();loadPacks();refreshLog();
                 "aiStreamFpsNote": "Gemini Live cloud WebSocket accepts ~1-2 FPS; local viewport runs up to 60 FPS.",
                 "packCount": pinfo.get("packCount", 0),
                 "packToolCount": pinfo.get("toolCount", 0),
+                "workflowEngine": True,
                 "corsPnaEnabled": True,
                 "bankingLock": True,
                 "tokenLength": len(TOKEN),
@@ -1444,7 +1447,7 @@ pumpPreview();loadPacks();refreshLog();
             self._send_json({
                 "ok": True,
                 "name": "LumenDesk",
-                "version": "6.3.0",
+                "version": "6.4.0",
                 "platform": "windows",
                 "port": PORT,
                 "mode": STATE.mode,
@@ -1844,6 +1847,24 @@ pumpPreview();loadPacks();refreshLog();
                 )
                 code = 403 if res.get("blockedBy") == "BANKING_LOCK" else (200 if res.get("ok") else 400)
                 self._send_json(res, code); return
+            if path == "/api/packs/workflow":
+                if tool_packs is None:
+                    self._send_json({"ok": False, "error": "tool_packs module unavailable"}, 500); return
+                steps = body.get("steps") if isinstance(body.get("steps"), list) else []
+                dry_run = bool(body.get("dryRun", False))
+                bank_blocked = STATE.is_banking_title(active_window_title()) or STATE.paused
+                def _cap_png_wf() -> bytes:
+                    data, _ = capture_frame("png", 1280, 0.9, None, grid=False, silent=True)
+                    return data
+                res = tool_packs.execute_workflow(
+                    steps,
+                    capture_png=_cap_png_wf,
+                    list_windows_fn=lambda: [{"ownerName": active_window_title(), "title": active_window_title()}],
+                    bank_blocked=bank_blocked,
+                    dry_run=dry_run,
+                )
+                code = 403 if res.get("blockedBy") == "BANKING_LOCK" else (200 if res.get("ok") else 400)
+                self._send_json(res, code); return
             if path == "/api/macros":
                 name = str(body.get("name", "")).strip()[:40]
                 steps = body.get("steps") or []
@@ -1960,7 +1981,7 @@ def _open_studio_window(url: str) -> str:
 def main() -> None:
     global PORT
     if "--version" in sys.argv:
-        _log("LumenDesk 6.3.0 (Windows)")
+        _log("LumenDesk 6.4.0 (Windows)")
         return
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1973,10 +1994,10 @@ def main() -> None:
 
         server, bound_port = _bind_server_safe(PORT)
         PORT = bound_port
-        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.3.0", "platform": "windows"}, indent=2), encoding="utf-8")
+        SERVER_INFO_PATH.write_text(json.dumps({"port": PORT, "url": f"http://127.0.0.1:{PORT}", "pid": os.getpid(), "version": "6.4.0", "platform": "windows"}, indent=2), encoding="utf-8")
         start_overlay_thread()
         start_kill_switch_thread()
-        _log(f"LumenDesk 6.3.0 Windows listening on http://127.0.0.1:{PORT}")
+        _log(f"LumenDesk 6.4.0 Windows listening on http://127.0.0.1:{PORT}")
 
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -1997,7 +2018,7 @@ def main() -> None:
         _log("Shutdown requested via Ctrl+C.")
     except Exception as e:
         import traceback
-        err = f"LumenDesk 6.3.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
+        err = f"LumenDesk 6.4.0 failed to start:\n\n{e}\n\nLog saved at:\n{CONFIG_DIR / 'windows.log'}"
         _log(err + "\n" + traceback.format_exc())
         _show_error_box("LumenDesk Error", err)
         sys.exit(1)

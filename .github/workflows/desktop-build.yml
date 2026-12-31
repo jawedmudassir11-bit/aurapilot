@@ -1,10 +1,13 @@
-name: Build Desktop Installers (Windows EXE + Portable ZIP)
+name: Build Desktop Installers (Windows 6.4.0 + macOS 6.4.0 Universal)
 
 on:
   push:
     branches: [main]
     paths:
       - "windows/**"
+      - "Sources/**"
+      - "Info.plist"
+      - "build.sh"
       - "tests/test_win50.py"
       - "desktop-version.json"
       - ".github/workflows/desktop-build.yml"
@@ -25,10 +28,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install build dependencies
-        run: python -m pip install --upgrade pip pyinstaller pillow mss
+      - name: Install build dependencies (with Excel/Word/PowerPoint engines!)
+        run: python -m pip install --upgrade pip pyinstaller pillow mss openpyxl python-docx python-pptx
 
-      - name: Run Windows 6.3 automated unit tests
+      - name: Run Windows 6.4 automated unit tests (350 tools + Excel/Word/PPT + Pipeline!)
         run: python tests/test_win50.py
 
       - name: Build crash-safe EXE + instant-launch Portable ZIP + smoke test
@@ -43,6 +46,12 @@ jobs:
             "--icon", "windows/lumendesk.ico",
             "--collect-all", "mss",
             "--hidden-import", "tool_packs",
+            "--hidden-import", "excel_pack",
+            "--hidden-import", "office_minecraft_packs",
+            "--hidden-import", "mac_native_packs",
+            "--hidden-import", "openpyxl",
+            "--hidden-import", "docx",
+            "--hidden-import", "pptx",
             "--hidden-import", "csv",
             "--hidden-import", "difflib",
             "--hidden-import", "zipfile",
@@ -58,11 +67,10 @@ jobs:
             "--hidden-import", "webbrowser",
             "windows/lumendesk_win.py"
           )
-          pyinstaller --onefile --name LumenDesk-Windows-v6.3.0 --distpath dist @commonArgs
-          pyinstaller --onedir --name LumenDesk-Windows-v6.3.0-Portable --distpath dist_dir @commonArgs
-          Compress-Archive -Path dist_dir\LumenDesk-Windows-v6.3.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v6.3.0-Portable.zip -Force
+          pyinstaller --onefile --name LumenDesk-Windows-v6.4.0 --distpath dist @commonArgs
+          pyinstaller --onedir --name LumenDesk-Windows-v6.4.0-Portable --distpath dist_dir @commonArgs
+          Compress-Archive -Path dist_dir\LumenDesk-Windows-v6.4.0-Portable\* -DestinationPath dist\LumenDesk-Windows-v6.4.0-Portable.zip -Force
 
-          # REAL LIVE SMOKE TEST on BOTH Portable EXE and Single-File EXE!
           function Test-Exe($exePath, $label) {
             Write-Host "=== Smoke testing $label ($exePath) ==="
             Remove-Item "$env:USERPROFILE\.lumendesk\windows.log" -ErrorAction SilentlyContinue
@@ -76,7 +84,7 @@ jobs:
               }
               try {
                 $res = Invoke-RestMethod -Uri "http://127.0.0.1:47921/health" -TimeoutSec 2
-                if ($res.ok -eq $true -and $res.version -eq "6.3.0") {
+                if ($res.ok -eq $true -and $res.version -eq "6.4.0") {
                   Write-Host "$label PASSED:" ($res | ConvertTo-Json -Compress)
                   $ok = $true
                   break
@@ -93,37 +101,76 @@ jobs:
             }
             if (-not $ok) { throw "$label failed live /health smoke test!" }
           }
-          Test-Exe "dist_dir\LumenDesk-Windows-v6.3.0-Portable\LumenDesk-Windows-v6.3.0-Portable.exe" "Portable EXE"
-          Test-Exe "dist\LumenDesk-Windows-v6.3.0.exe" "Onefile EXE"
+          Test-Exe "dist_dir\LumenDesk-Windows-v6.4.0-Portable\LumenDesk-Windows-v6.4.0-Portable.exe" "Portable EXE"
+          Test-Exe "dist\LumenDesk-Windows-v6.4.0.exe" "Onefile EXE"
 
-          $h1 = (Get-FileHash dist\LumenDesk-Windows-v6.3.0.exe -Algorithm SHA256).Hash.ToLower()
-          $h2 = (Get-FileHash dist\LumenDesk-Windows-v6.3.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
-          @("$h1  LumenDesk-Windows-v6.3.0.exe", "$h2  LumenDesk-Windows-v6.3.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+          $h1 = (Get-FileHash dist\LumenDesk-Windows-v6.4.0.exe -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash dist\LumenDesk-Windows-v6.4.0-Portable.zip -Algorithm SHA256).Hash.ToLower()
+          @("$h1  LumenDesk-Windows-v6.4.0.exe", "$h2  LumenDesk-Windows-v6.4.0-Portable.zip") | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
           Get-Content dist\SHA256SUMS-windows.txt
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumenDesk-Windows-v6.3.0
+          name: LumenDesk-Windows-v6.4.0
           path: |
-            dist/LumenDesk-Windows-v6.3.0.exe
-            dist/LumenDesk-Windows-v6.3.0-Portable.zip
+            dist/LumenDesk-Windows-v6.4.0.exe
+            dist/LumenDesk-Windows-v6.4.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           retention-days: 90
 
-      - name: Publish Windows 6.3.0 Release (smoke-tested!)
+      - name: Publish Windows 6.4.0 Release (smoke-tested!)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: desktop-v6.3.0
-          name: "LumenDesk Windows v6.3.0 (Standalone App Window + Built-In Live Stream + 100 Tool Packs + 60 FPS)"
+          tag_name: desktop-v6.4.0
+          name: "LumenDesk Windows v6.4.0 (350 Real Tools + 50 Excel + Word/PPT + Minecraft + Pipeline Engine)"
           body: |
-            **LumenDesk 6.3.0 Windows Upgrade (Zero Extension Needed + Bank-Safe Locked!):**
-            - **Standalone Desktop App Window:** Automatically launches inside a chromeless Edge/Chrome `--app=` window (zero browser tabs or address bar!). Opt out with `--browser`.
-            - **Built-In Gemini Live Stream Console:** Paste 1 or multiple AI Studio API keys straight inside Windows Studio with auto-failover, live mic (`AudioWorkletNode`), 24 kHz voice playback & 18 compact tool schemas!
-            - **100 Modular Tool Packs (10 packs × 10 tools):** `/api/packs` & `/api/packs/run` (`workspace`, `browser`, `files`, `text`, `hardware`, `creator`, `dev`, `productivity`, `driving`, `gaming`) with sandboxed FS + Hard Banking/UPI Lock!
-            - **60 FPS Local Viewport + Honest AI Stream Rate:** 60 FPS (`16ms`) local preview slider that auto-sleeps when minimized; Gemini Live cloud WebSocket receives ~1–2 FPS smart frames!
+            **LumenDesk 6.4.0 Windows Upgrade (350 Real Tools + Unlimited Pipelines + Zero Extension Needed!):**
+            - **25 Modular Tool Packs = 350 Real Tools:** 100 base + **50 Excel Power tools (`openpyxl` + OOXML)** + **30 Fair-Play Minecraft/Gaming** + **25 Precision** + **25 PowerPoint (`python-pptx`)** + **20 Word (`python-docx`)** + **100 Mac-Native definitions**!
+            - **Composable Pipeline Engine (`/api/packs/workflow`):** Chain unlimited sequences of any of the 350 tools with `$prev.field` passing & `dryRun`!
+            - Standalone Edge/Chrome `--app=` Desktop Window, Built-In Gemini Live Stream Console, 60 FPS local preview & Hard Bank-Safe Lock.
           files: |
-            dist/LumenDesk-Windows-v6.3.0.exe
-            dist/LumenDesk-Windows-v6.3.0-Portable.zip
+            dist/LumenDesk-Windows-v6.4.0.exe
+            dist/LumenDesk-Windows-v6.4.0-Portable.zip
             dist/SHA256SUMS-windows.txt
           make_latest: "true"
+
+  build-macos-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal macOS 6.4.0 DMG (arm64 + x86_64)
+        env:
+          UNIVERSAL: "1"
+          BUILD_DMG: "1"
+          LUMENDESK_VERSION: "6.4.0"
+        run: |
+          chmod +x build.sh
+          ./build.sh
+          shasum -a 256 LumenDesk-macOS-v6.4.0-Universal.dmg > SHA256SUMS-macos.txt
+          cat SHA256SUMS-macos.txt
+
+      - name: Upload macOS Universal DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumenDesk-macOS-v6.4.0-Universal
+          path: |
+            LumenDesk-macOS-v6.4.0-Universal.dmg
+            SHA256SUMS-macos.txt
+          retention-days: 90
+
+      - name: Publish macOS 6.4.0 Universal Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: macos-v6.4.0
+          name: "LumenDesk macOS v6.4.0 Universal (350 Real Tools + 100 Mac-Native + 50 Excel + Bank Safe)"
+          body: |
+            **LumenDesk 6.4.0 macOS Universal (Apple Silicon M1-M4 + Intel):**
+            - Bundled `Resources/packs/` with **350 Real Tools across 25 Packs** (100 Mac-native AppleScript/Spotlight/CoreAudio/pmset/sips/git/dev + 100 cross-platform + **50 Excel** + **30 Fair-Play Minecraft/Gaming** + **25 Precision** + **25 PowerPoint** + **20 Word**)!
+            - **Composable Pipeline Engine (`/api/packs/workflow`)** + **1-Click `Bank Safe` (`/api/bank_safe`)**!
+          files: |
+            LumenDesk-macOS-v6.4.0-Universal.dmg
+            SHA256SUMS-macos.txt
+          make_latest: "false"

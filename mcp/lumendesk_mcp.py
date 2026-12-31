@@ -96,8 +96,9 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "lumendesk_fs_read", "description": "Read a text file inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}}}},
     {"name": "lumendesk_fs_write", "description": "Write a text file (<=200KB) inside sandboxed Downloads/Desktop/Documents only.", "inputSchema": {"type": "object", "required": ["path", "content"], "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}},
     {"name": "lumendesk_bank_safe", "description": "Emergency Bank Safe: pause control, release held keys, hide overlays, wipe RAM thumbnail & timeline.", "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "lumendesk_packs_list", "description": "List all 10 modular LumenDesk 6.3 tool packs (100 extra tools).", "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "lumendesk_pack_run", "description": "Run any of the 100 modular LumenDesk 6.3 pack tools by name and args object (Bank-Safe + FS sandboxed).", "inputSchema": {"type": "object", "required": ["tool"], "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}}},
+    {"name": "lumendesk_packs_list", "description": "List all 25 modular LumenDesk 6.4 tool packs (350 real tools: 100 base, 100 Mac-native, 50 Excel, 30 Minecraft/Gaming, 25 Precision, 25 PowerPoint, 20 Word).", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "lumendesk_pack_run", "description": "Run any of the 350 modular LumenDesk 6.4 pack tools by name and args object (Bank-Safe + FS sandboxed).", "inputSchema": {"type": "object", "required": ["tool"], "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}}},
+    {"name": "lumendesk_workflow_run", "description": "Chain unlimited sequences of any of the 350 real pack tools into one multi-step pipeline (supports $prev.field passing & dryRun).", "inputSchema": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "dryRun": {"type": "boolean"}}}},
 ]
 
 
@@ -184,6 +185,7 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "lumendesk_fs_write": "/api/fs/write",
         "lumendesk_bank_safe": "/api/bank_safe",
         "lumendesk_pack_run": "/api/packs/run",
+        "lumendesk_workflow_run": "/api/packs/workflow",
     }
     if name not in route_map:
         return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
@@ -217,7 +219,7 @@ def main() -> None:
             _reply(msg_id, {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "lumendesk", "version": "6.3.0"},
+                "serverInfo": {"name": "lumendesk", "version": "6.4.0"},
             })
         elif method == "notifications/initialized":
             continue
